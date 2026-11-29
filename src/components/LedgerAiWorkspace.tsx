@@ -22,6 +22,7 @@ export default function LedgerAiWorkspace({userId,onClose}:{userId:string;onClos
  useEffect(()=>{const urls=files.map(file=>URL.createObjectURL(file));setPreviews(urls);return()=>urls.forEach(url=>URL.revokeObjectURL(url))},[files])
  const clearResult=()=>{setBatch(null);setModel('');setElapsed(null);setNotice('')}
  const addFiles=(incoming:File[])=>{
+  if(inFlight.current)return
   const combined=[...files,...incoming]
   if(combined.length>6||combined.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||!f.size||f.size>3*1024*1024)||combined.reduce((n,f)=>n+f.size,0)>6*1024*1024){setNotice('支持 PNG、JPEG、WebP；最多6张，单张3 MiB，合计6 MiB');return}
   setFiles(combined);clearResult()
@@ -52,7 +53,7 @@ export default function LedgerAiWorkspace({userId,onClose}:{userId:string;onClos
   finally{clearTimeout(timeout);if(inFlight.current===controller){inFlight.current=null;setElapsed(Math.round(performance.now()-started));setBusy(false)}}
  }
  const copy=async()=>{if(!batch)return;try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==userId){clearResult();setNotice('账号已变化，请重新识别');return}await navigator.clipboard.writeText(JSON.stringify(batch,null,2));setNotice('已复制 v1 草稿，粘贴到 Qi-Ledger、浏览器扩展或 MCP 导入入口')}catch{setNotice('复制失败，请使用下方 JSON 手动复制')}}
- const close=()=>{if(!busy)onClose()}
+ const close=()=>{if(!inFlight.current)onClose()}
  return <dialog ref={dialog} className="ledger-ai-dialog" onCancel={e=>{e.preventDefault();close()}}>
   <header><div><h2>账单智能识别</h2><p>使用共享 AI 模型库的文字或视觉任务线路</p></div><button className="btn btn-ghost" disabled={busy} onClick={close}>关闭</button></header>
   <main>
