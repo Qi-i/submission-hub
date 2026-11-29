@@ -9,3 +9,5 @@ export function checkedEndpoint(raw:string,protocol:AiProtocol,model:string,reso
 export function routeFields(row:Record<string,unknown>):{protocol:AiProtocol;auth:AiAuth;tokenField:ChatTokenField};
 export function buildAiRequest(route:{model:string;key?:string;secret?:string;protocol?:string;auth?:string;tokenField?:string},options:{system?:string;user:string;maxTokens?:number;temperature?:number;images?:{mime:string;data:string}[]}):{headers:Record<string,string>;body:Record<string,unknown>};
 export function extractAiText(protocol:unknown,data:unknown):string|null;
+export type AiUsage={input:number|null;output:number|null;total:number|null;cached:number|null;cacheWrite:number|null;reasoning:number|null};
+export function extractAiUsage(protocol:unknown,data:unknown):AiUsage|null;

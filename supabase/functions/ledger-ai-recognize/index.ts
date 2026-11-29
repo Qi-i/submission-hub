@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
-import {buildAiRequest,extractAiText,checkedEndpoint,routeFields} from '../_shared/ai-protocol.mjs'
+import {buildAiRequest,extractAiText,extractAiUsage,checkedEndpoint,routeFields,type AiUsage} from '../_shared/ai-protocol.mjs'
 import {taskPolicy,endpointEligible} from '../_shared/ai-task-policy.mjs'
 import {ledgerEvidenceId,buildLedgerDraft} from '../_shared/ai-ledger-draft.mjs'
 const cors={'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'https://qi-i.github.io','access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type'}
@@ -63,6 +63,7 @@ Deno.serve(async req=>{
  if(list.error)return reply({error:'线路配置暂不可用'},503)
  const deadline=Date.now()+105000
  let attempted=0
+ const attempts:Array<{model:string;protocol:string;elapsedMs:number;status:string;usage:AiUsage|null}>=[]
  for(const id of policy.routes){
   if(deadline-Date.now()<12000)break
   let route:{model:string;key:string;url:string;protocol?:string;auth?:string;tokenField?:string;name:string}|null=null
@@ -85,18 +86,26 @@ Deno.serve(async req=>{
   const timeout=Math.min(90000,Math.max(1000,deadline-Date.now()-8000),Math.max(20000,Number(prefs.data.ai_max_wait_seconds||65)*1000))
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout)
   attempted++
+  const attempt={model:route.name,protocol:route.protocol||'chat',elapsedMs:0,status:'unconfirmed',usage:null as AiUsage|null}
+  const started=Date.now()
+  attempts.push(attempt)
   try{
    const request=buildAiRequest(route,{system:SYSTEM,user:text||'识别选中的账单图片，按实际交易去重。',images,maxTokens:8192})
    const result=await fetch(route.url,{method:'POST',headers:request.headers,body:JSON.stringify(request.body),redirect:'error',signal:controller.signal})
-   if(!result.ok){await result.body?.cancel();continue}
-   const output=extractAiText(route.protocol,JSON.parse(await boundedText(result.body,2*1024*1024)))
+   if(!result.ok){attempt.status='http_'+result.status;await result.body?.cancel();continue}
+   const response=JSON.parse(await boundedText(result.body,2*1024*1024))
+   attempt.usage=extractAiUsage(route.protocol,response)
+   const output=extractAiText(route.protocol,response)
+   attempt.status='incomplete'
    if(!output)continue
    const transactions=drafts(output)
    const batch=await buildLedgerDraft(batchId,transactions)
+   attempt.status='success'
+   attempt.elapsedMs=Date.now()-started
    // The response is only a proposed draft. This function never writes ledger
    // data, stores images, returns provider secrets or receives ledger tokens.
-   return reply({ok:true,task,model:route.name,transactions,batch,committed:false})
-  }catch{continue}finally{clearTimeout(timer)}
+   return reply({ok:true,task,model:route.name,transactions,batch,committed:false,attempts})
+  }catch{attempt.status=controller.signal.aborted?'timeout':'unconfirmed';continue}finally{attempt.elapsedMs=Date.now()-started;clearTimeout(timer)}
  }
- return reply({error:attempted?'候选模型未返回完整账单结果，请检查 Web 配置或分批重试':'没有符合此任务能力与付费许可的已验证线路，请在 Web 配置'},attempted?422:409)
+ return reply({error:attempted?'候选模型未返回完整账单结果，请检查 Web 配置或分批重试':'没有符合此任务能力与付费许可的已验证线路，请在 Web 配置',attempts},attempted?422:409)
 })
