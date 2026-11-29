@@ -108,6 +108,23 @@ export function extractAiText(protocol,data){
   const text=parts.filter(x=>typeof x==='string').join('')
   return text.trim()?text:null
 }
+// Preserve the provider's reported counters without inventing missing tokens.
+// Anthropic cache creation/read counters are separate billing categories;
+// Gemini thought tokens are separate from visible candidate tokens.
+export function extractAiUsage(protocol,data){
+  protocol=protocolOf(protocol)
+  const u=protocol==='gemini'?data?.usageMetadata:data?.usage
+  const count=n=>Number.isSafeInteger(n)&&n>=0?n:null
+  if(!u||typeof u!=='object')return null
+  const input=count(protocol==='chat'?u.prompt_tokens:protocol==='gemini'?u.promptTokenCount:u.input_tokens)
+  const output=count(protocol==='chat'?u.completion_tokens:protocol==='gemini'?u.candidatesTokenCount:u.output_tokens)
+  const total=count(protocol==='gemini'?u.totalTokenCount:u.total_tokens)
+  const cached=count(protocol==='chat'?u.prompt_tokens_details?.cached_tokens:protocol==='responses'?u.input_tokens_details?.cached_tokens:protocol==='messages'?u.cache_read_input_tokens:u.cachedContentTokenCount)
+  const cacheWrite=count(protocol==='messages'?u.cache_creation_input_tokens:null)
+  const reasoning=count(protocol==='chat'?u.completion_tokens_details?.reasoning_tokens:protocol==='responses'?u.output_tokens_details?.reasoning_tokens:protocol==='gemini'?u.thoughtsTokenCount:null)
+  if([input,output,total,cached,cacheWrite,reasoning].every(n=>n===null))return null
+  return {input,output,total,cached,cacheWrite,reasoning}
+}
 export function routeFields(row){
   const protocol=protocolOf(row.api_protocol)
   return {protocol,auth:authOf(protocol,row.auth_scheme),tokenField:row.chat_token_field??'max_tokens'}
