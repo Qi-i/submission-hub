@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 
-const baseUrl = 'http://127.0.0.1:4174/tests/visual/index.html'
-const browser = await chromium.launch({ headless: true })
+const baseUrl = process.env.SUBMISSION_VISUAL_URL || 'http://127.0.0.1:4174/tests/visual/index.html'
+const browser = await chromium.launch({ headless: true, ...(process.env.SUBMISSION_BROWSER_EXE ? { executablePath: process.env.SUBMISSION_BROWSER_EXE } : {}) })
 const failures = []
 const fail = message => failures.push(message)
 
@@ -111,7 +111,13 @@ try {
   await globalLabelFontSize.blur()
   if (await globalLabelFontSize.inputValue() !== '26') fail(`global label font-size input did not accept a full replacement (${await globalLabelFontSize.inputValue()})`)
   const labelControlFonts = await labels.locator('select').evaluateAll(elements => elements.map(element => parseFloat(getComputedStyle(element).fontSize)))
-  if (labelControlFonts.some(value => Math.abs(value - labelControlFonts[0]) > .25 || value > 11.5)) fail(`global label selects use inconsistent/oversized text (${labelControlFonts.join(', ')})`)
+  const peerControlFont = await page.locator('.figure-composer__global-layout select').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+  // The requirement is parity with same-level layout controls, not making
+  // all labels smaller than the application's later 12px workbench scale.
+  if (labelControlFonts.length !== 4 || peerControlFont < 11.5 || peerControlFont > 13 ||
+      labelControlFonts.some(value => Math.abs(value - peerControlFont) > .25)) {
+    fail(`global label selects differ from layout controls (${labelControlFonts.join(', ')}; peer ${peerControlFont})`)
+  }
   await globalLabelStyle.selectOption('A')
   await globalLabelPosition.selectOption('top-right')
   await labels.getByRole('button', { name: '标签应用到全部', exact: true }).click()

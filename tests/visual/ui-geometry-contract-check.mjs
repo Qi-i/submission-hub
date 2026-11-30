@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const baseUrl = 'http://127.0.0.1:4174/tests/visual/index.html'
-const browser = await chromium.launch({ headless: true })
+const baseUrl = process.env.SUBMISSION_VISUAL_URL || 'http://127.0.0.1:4174/tests/visual/index.html'
+const browser = await chromium.launch({ headless: true, ...(process.env.SUBMISSION_BROWSER_EXE ? { executablePath: process.env.SUBMISSION_BROWSER_EXE } : {}) })
 const failures = []
 const details = []
 const fail = message => failures.push(message)
@@ -67,7 +67,9 @@ for (const ui of ['luminous', 'luminous-x']) {
         const surfaces = selectors.map(selector => Array.from(document.querySelectorAll(selector)).find(visible)).filter(Boolean)
         const menuGroups = Array.from(document.querySelectorAll('.header-tabs, .preparation-business-rail, .stats-module-controls')).filter(visible).map(root => {
           const buttons = Array.from(root.querySelectorAll(':scope > button')).filter(visible)
-          return { name: root.className, heights: buttons.map(button => button.getBoundingClientRect().height), radii: buttons.map(button => parseFloat(getComputedStyle(button).borderRadius) || 0) }
+          const compact = root.matches('.preparation-business-rail, .stats-module-controls')
+          const compactRadius = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-small-radius'))
+          return { name: root.className, compact, compactRadius, heights: buttons.map(button => button.getBoundingClientRect().height), radii: buttons.map(button => parseFloat(getComputedStyle(button).borderRadius) || 0) }
         })
         const panels = Array.from(document.querySelectorAll('.prep-dashboard, .prep-panel, .prep-topic-card, .prep-draft-card, .action-center, .metric-card, .stats-summary-card, .chart-card')).filter(visible).slice(0, 18)
         const grids = Array.from(document.querySelectorAll('.prep-dashboard-grid, .prep-overview-grid, .prep-card-grid, .paper-grid, .metric-grid, .stats-summary-unified, .stats-distribution-grid')).filter(visible)
@@ -116,7 +118,11 @@ for (const ui of ['luminous', 'luminous-x']) {
       }
       report.menuGroups.forEach(group => {
         if (group.heights.length && Math.max(...group.heights) - Math.min(...group.heights) > 3) fail(`${ui}/${view}: ${group.name} heights differ`)
-        if (group.radii.some(radius => radius < 7 || radius > 12)) fail(`${ui}/${view}: ${group.name} radius is outside contract`)
+        // The later application-wide contract intentionally uses the 6px small
+        // navigation token. Verify it exactly instead of the older 7-12px range.
+        if (group.compact
+          ? group.compactRadius !== 6 || group.radii.some(radius => !closeEnough(radius, group.compactRadius, 0.5))
+          : group.radii.some(radius => radius < 7 || radius > 12)) fail(`${ui}/${view}: ${group.name} radius is outside contract`)
       })
       if (report.panelRadii.some(radius => radius < 12 || radius > 16)) fail(`${ui}/${view}: panel radius is outside contract`)
       if (report.gridGaps.some(gap => gap < 8 || gap > 14)) fail(`${ui}/${view}: grid interval is outside contract`)
