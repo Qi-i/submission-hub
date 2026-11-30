@@ -101,3 +101,46 @@ test('actual PostgreSQL: monotonic versions, atomic promotion, retry, rollback a
     await assert.rejects(promote(version), /permission denied/)
   } finally { await db.close() }
 })
+
+test('academic reference integrity: backfill, account isolation, unlink and account cascade', async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+      grant usage on schema auth to authenticated;
+      create table public.papers(id uuid primary key, user_id uuid not null references auth.users(id) on delete cascade);
+    `)
+    await db.exec(readFileSync(new URL('../supabase/008_preparation_workspace.sql', import.meta.url), 'utf8'))
+    await db.exec('grant select,insert,update,delete on all tables in schema public to authenticated')
+    await db.query('insert into auth.users values ($1),($2)', [owner,other])
+    await db.query('insert into public.journal_profiles(id,user_id,name) values($1,$2,$3)', [journalId,owner,'Synthetic journal'])
+    await db.query('insert into public.research_topics(id,user_id,title) values($1,$2,$3)', [topicId,owner,'Synthetic topic'])
+    await db.query('insert into public.papers values($1,$2)', [paperId,owner])
+    await db.query('insert into public.manuscript_drafts(id,user_id,title,target_journal_ids,topic_id,submitted_paper_id) values($1,$2,$3,$4,$5,$6)', [draftId,owner,'Synthetic draft',[journalId,journalId],topicId,paperId])
+    await db.exec(readFileSync(new URL('../supabase/046_academic_reference_integrity.sql', import.meta.url), 'utf8'))
+    assert.equal(Number((await db.query('select count(*) n from academic_integrity.draft_target_journals')).rows[0].n),1)
+    await db.exec('set role authenticated')
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner])
+    await assert.rejects(db.query('delete from public.journal_profiles where id=$1',[journalId]), /target_journal_fk/)
+    await assert.rejects(db.query('delete from academic_integrity.draft_target_journals'), /permission denied/)
+    await db.query("update public.manuscript_drafts set target_journal_ids='{}',primary_journal_id=$2 where id=$1",[draftId,journalId])
+    await assert.rejects(db.query('delete from public.journal_profiles where id=$1',[journalId]), /academic_draft_primary_journal_fk/)
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[other])
+    const foreignDraft = '00000000-0000-4000-8000-000000000007'
+    for (const [col,val] of [['target_journal_ids',[journalId]],['primary_journal_id',journalId],['topic_id',topicId],['submitted_paper_id',paperId]]) {
+      await assert.rejects(db.query(`insert into public.manuscript_drafts(id,user_id,title,${col}) values($1,$2,$3,$4)`,[foreignDraft,other,'Foreign link',val]), /foreign key constraint/)
+    }
+    await db.exec('reset role')
+    await db.query('delete from public.research_topics where id=$1',[topicId])
+    await db.query('delete from public.papers where id=$1',[paperId])
+    assert.deepEqual((await db.query('select topic_id,submitted_paper_id from public.manuscript_drafts where id=$1',[draftId])).rows[0],{topic_id:null,submitted_paper_id:null})
+    await db.query('update public.manuscript_drafts set target_journal_ids=$2 where id=$1',[draftId,[journalId]])
+    await db.query('delete from auth.users where id=$1',[owner])
+    assert.equal(Number((await db.query('select count(*) n from academic_integrity.draft_target_journals')).rows[0].n),0)
+  } finally { await db.close() }
+})
