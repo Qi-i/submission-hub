@@ -8,24 +8,21 @@ import { mergePreparationSnapshots } from './preparation-backup'
 const validStatuses = new Set<string>(STATUSES.map(status => status.key))
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null
 
-async function loadPreparation(): Promise<PreparationSnapshot> {
-  const [journals, topics, drafts] = await Promise.all([
-    (supabase.from('journal_profiles') as any).select('*'),
-    (supabase.from('research_topics') as any).select('*'),
-    (supabase.from('manuscript_drafts') as any).select('*'),
-  ])
-  const error = journals.error || topics.error || drafts.error
-  if (error) throw new Error(`投稿准备数据读取失败：${error.message}`)
-  return {
-    journals: journals.data || [],
-    topics: topics.data || [],
-    drafts: drafts.data || [],
+async function loadAcademicSnapshot(userId: string): Promise<{ papers: Paper[]; preparation: PreparationSnapshot }> {
+  const { data, error } = await (supabase as any).rpc('export_academic_snapshot', { p_owner: userId })
+  if (error) throw new Error(`完整备份快照读取失败（请确认数据库迁移 047 已安装）：${error.message}`)
+  if (!data || !Array.isArray(data.papers) || !data.preparation ||
+      !['journals','topics','drafts'].every(key => Array.isArray(data.preparation[key]))) {
+    throw new Error('服务器未返回完整备份快照，已停止操作。')
   }
+  if ([...data.papers, ...data.preparation.journals, ...data.preparation.topics, ...data.preparation.drafts]
+      .some((row: any) => row?.user_id !== userId)) throw new Error('备份快照账号不一致，已停止操作。')
+  return data
 }
 
-export async function createOnlineBackup(papers: Paper[]) {
-  const preparation = await loadPreparation()
-  return createBackup(papers, 'online', preparation)
+export async function createOnlineBackup(userId: string) {
+  const snapshot = await loadAcademicSnapshot(userId)
+  return createBackup(snapshot.papers, 'online', snapshot.preparation)
 }
 
 function normalizePaperRows(source: unknown[], userId: string, existingIds: Set<string>) {
@@ -75,20 +72,14 @@ function normalizePaperRows(source: unknown[], userId: string, existingIds: Set<
   return { rows: normalized, idMap }
 }
 
-async function insertChunks(table: string, rows: any[]) {
-  for (let index = 0; index < rows.length; index += 200) {
-    const { error } = await (supabase.from(table) as any).insert(rows.slice(index, index + 200))
-    if (error) throw error
-  }
-}
-
-export async function importOnlineBackup(json: string, userId: string, existingPapers: Paper[]) {
+export async function importOnlineBackup(json: string, userId: string) {
   const bundle = parseBackupBundle(json)
-  const existingPaperIds = new Set(existingPapers.map(paper => paper.id))
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json))),
+    byte => byte.toString(16).padStart(2, '0')).join('')
+  // Never use the dashboard's stale or truncated list to determine existing IDs.
+  const snapshot = await loadAcademicSnapshot(userId)
+  const existingPaperIds = new Set(snapshot.papers.map(paper => paper.id))
   const { rows: paperRows, idMap: paperIdMap } = normalizePaperRows(bundle.papers, userId, existingPaperIds)
-
-  let existingPreparation: PreparationSnapshot = { journals: [], topics: [], drafts: [] }
-  if (bundle.preparation) existingPreparation = await loadPreparation()
 
   const validPaperIds = new Set(existingPaperIds)
   paperRows.forEach(row => validPaperIds.add(row.id))
@@ -102,18 +93,17 @@ export async function importOnlineBackup(json: string, userId: string, existingP
     })),
   } : null
   const prepMerge = mappedPreparation
-    ? mergePreparationSnapshots(existingPreparation, mappedPreparation, userId, validPaperIds)
+    ? mergePreparationSnapshots(snapshot.preparation, mappedPreparation, userId, validPaperIds)
     : { added: { journals: [], topics: [], drafts: [] } }
 
-  await insertChunks('papers', paperRows)
-  await insertChunks('journal_profiles', prepMerge.added.journals)
-  await insertChunks('research_topics', prepMerge.added.topics)
-  await insertChunks('manuscript_drafts', prepMerge.added.drafts)
-
-  return {
-    papers: paperRows.length,
-    journals: prepMerge.added.journals.length,
-    topics: prepMerge.added.topics.length,
-    drafts: prepMerge.added.drafts.length,
+  const { data, error } = await (supabase as any).rpc('restore_academic_snapshot', {
+    p_owner: userId, p_digest: digest, p_papers: paperRows, p_journals: prepMerge.added.journals,
+    p_topics: prepMerge.added.topics, p_drafts: prepMerge.added.drafts,
+  })
+  if (error) throw new Error(`导入尚未确认：${error.message}。请使用原始备份文件重试，不要重新生成备份。`)
+  if (!data || typeof data.alreadyRestored !== 'boolean' ||
+      !['papers','journals','topics','drafts'].every(key => Number.isSafeInteger(data[key]) && data[key] >= 0)) {
+    throw new Error('服务器未返回有效导入回执，请使用同一备份文件核对或重试。')
   }
+  return data as { papers: number; journals: number; topics: number; drafts: number; alreadyRestored: boolean }
 }

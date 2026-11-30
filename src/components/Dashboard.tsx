@@ -246,7 +246,8 @@ export default function Dashboard() {
     if (transferring) return
     setTransferring(true)
     try {
-      const content = await createOnlineBackup(papers)
+      if (!user || isDemo) throw new Error('请登录实际账号后导出在线备份。')
+      const content = await createOnlineBackup(user.id)
       const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
       const anchor = document.createElement('a')
       anchor.href = url
@@ -272,9 +273,9 @@ export default function Dashboard() {
       if (!file || !user) return
       setTransferring(true)
       try {
-        const result = await importOnlineBackup(await file.text(), user.id, papers)
+        const result = await importOnlineBackup(await file.text(), user.id)
         await Promise.all([loadPapers(), loadJournalProfiles()])
-        alert(`导入完成：投稿 ${result.papers} 条、期刊 ${result.journals} 条、选题 ${result.topics} 条、草稿 ${result.drafts} 条。`)
+        alert(`${result.alreadyRestored ? '该备份已导入，本次未重复写入' : '导入完成'}：投稿 ${result.papers} 条、期刊 ${result.journals} 条、选题 ${result.topics} 条、草稿 ${result.drafts} 条。`)
       } catch (error) {
         console.error('Import backup failed:', error)
         alert(error instanceof Error ? `导入失败：${error.message}` : '导入失败。')

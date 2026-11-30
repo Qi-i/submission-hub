@@ -144,3 +144,44 @@ test('academic reference integrity: backfill, account isolation, unlink and acco
     assert.equal(Number((await db.query('select count(*) n from academic_integrity.draft_target_journals')).rows[0].n),0)
   } finally { await db.close() }
 })
+
+test('atomic backup snapshot, restore rollback, exact-file retry and account isolation', async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(`
+      create role anon; create role authenticated;
+      create schema auth; create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+      grant usage on schema auth to authenticated;
+      create table public.papers(id uuid primary key,user_id uuid not null references auth.users(id) on delete cascade,
+        title text not null,prev_id uuid references public.papers(id) on delete set null);
+      alter table public.papers enable row level security;
+      create policy owned on public.papers to authenticated using (user_id=auth.uid()) with check(user_id=auth.uid());
+    `)
+    for(const file of ['008_preparation_workspace.sql','046_academic_reference_integrity.sql','047_atomic_academic_backup.sql']){
+      await db.exec(readFileSync(new URL('../supabase/'+file,import.meta.url),'utf8'))
+    }
+    await db.exec('grant select,insert,update,delete on public.papers,public.journal_profiles,public.research_topics,public.manuscript_drafts to authenticated')
+    await db.query('insert into auth.users values($1),($2)',[owner,other])
+    await db.exec('set role authenticated')
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner])
+    const papers=[{id:paperId,user_id:owner,title:'Synthetic paper'}]
+    const journals=[{id:journalId,user_id:owner,name:'Synthetic journal'}]
+    const badDraft=[{id:draftId,user_id:owner,title:'Synthetic draft',target_journal_ids:[topicId]}]
+    const goodDraft=[{...badDraft[0],target_journal_ids:[journalId]}]
+    const restore=(digest,ps,js,ds)=>db.query('select public.restore_academic_snapshot($1,$2,$3::jsonb,$4::jsonb,\'[]\'::jsonb,$5::jsonb) as result',
+      [owner,digest,JSON.stringify(ps),JSON.stringify(js),JSON.stringify(ds)])
+    const snapshot=async()=>(await db.query('select public.export_academic_snapshot($1) as data',[owner])).rows[0].data
+    await assert.rejects(restore('a'.repeat(64),papers,journals,badDraft),/foreign key constraint/)
+    assert.deepEqual(await snapshot(),{papers:[],preparation:{journals:[],topics:[],drafts:[]}})
+    const first=(await restore('a'.repeat(64),papers,journals,goodDraft)).rows[0].result
+    assert.deepEqual(first,{papers:1,journals:1,topics:0,drafts:1,alreadyRestored:false})
+    const retry=(await restore('a'.repeat(64),[{...papers[0],id:topicId}],[],[])).rows[0].result
+    assert.equal(retry.alreadyRestored,true)
+    assert.equal((await snapshot()).papers.length,1)
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[other])
+    await assert.rejects(snapshot(),/Academic account changed/)
+    await assert.rejects(restore('b'.repeat(64),papers,[],[]),/Academic account changed/)
+  } finally {await db.close()}
+})
