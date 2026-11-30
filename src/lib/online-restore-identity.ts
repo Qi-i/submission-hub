@@ -51,6 +51,7 @@ export async function prepareOnlineRestore(bundle:ParsedBackupBundle,owner:strin
   const topics=await mapRows(prep?.topics??[],owner,'topics',bundle.version)
   const drafts=await mapRows(prep?.drafts??[],owner,'drafts',bundle.version)
   const normalized={
+    version:bundle.version,
     papers:papers.rows.map(row=>({...row,prevId:resolveRef(row.prevId??row.prev_id,papers.ids),prev_id:resolveRef(row.prevId??row.prev_id,papers.ids)})),
     preparation:prep?{
       journals:journals.rows,topics:topics.rows,
