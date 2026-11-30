@@ -28,7 +28,7 @@
     "check:release": "node scripts/check-release-consistency.mjs",
     "check:journal-selection": "node scripts/check-journal-selection-metadata.mjs",
     "check:journal-rank-display": "node scripts/check-journal-rank-display.mjs",
-    "check:figure-studio": "node tests/figure-studio-contract.mjs && node tests/ratio-tiling-tests.mjs",
+    "check:figure-studio": "node tests/figure-studio-contract.mjs && node tests/ratio-tiling-tests.mjs && node tests/figure-ratio-layout.test.mjs",
     "check:preparation-unified": "node tests/preparation-unified-contract.mjs",
     "check:workspace-recovery": "node tests/workspace-recovery-contract.mjs",
     "check:backup-structure": "node tests/backup-structure.test.mjs",
