@@ -68,7 +68,7 @@ export default function LedgerAiWorkspace({userId,onClose}:{userId:string;onClos
   }catch(e){setNotice(controller.signal.aborted?'请求已停止；远端可能已完成调用，请勿立即重复发起付费识别':e instanceof Error?e.message:'识别失败')}
   finally{clearTimeout(timeout);if(inFlight.current===controller){inFlight.current=null;setElapsed(Math.round(performance.now()-started));setBusy(false)}}
  }
- const copy=async()=>{if(!batch)return;try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==userId){clearResult();setNotice('账号已变化，请重新识别');return}await navigator.clipboard.writeText(JSON.stringify(batch,null,2));setNotice('已复制 v1 草稿，粘贴到 Qi-Ledger、浏览器扩展或 MCP 导入入口')}catch{setNotice('复制失败，请使用下方 JSON 手动复制')}}
+ const copy=async()=>{if(!batch)return;const revision=evidenceRevision.current;try{const {data,error}=await supabase.auth.getSession();if(revision!==evidenceRevision.current)return;if(error||data.session?.user.id!==userId){clearResult();setNotice('账号已变化，请重新识别');return}await navigator.clipboard.writeText(JSON.stringify(batch,null,2));if(revision===evidenceRevision.current)setNotice('已复制 v1 草稿，粘贴到 Qi-Ledger、浏览器扩展或 MCP 导入入口')}catch{if(revision===evidenceRevision.current)setNotice('复制失败，请使用下方 JSON 手动复制')}}
  const sendDraft=async()=>{
   if(!handoff||!batch||busy||sending.current||handoffState==='received')return
   const opener=window.opener
