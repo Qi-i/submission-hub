@@ -1,12 +1,13 @@
-import { type ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { ThemeProvider } from './lib/theme'
 import { AuthProvider, useAuth } from './lib/auth'
 import Login from './components/Login'
-import Dashboard from './components/Dashboard'
 import ApcAutoConverter from './components/ApcAutoConverter'
-import { OnlineFirstRunGuideGate } from './components/FirstRunGuide'
 import NavigationMemory from './components/NavigationMemory'
 import AccountLinkResult from './components/AccountLinkResult'
+const Dashboard = lazy(() => import('./components/Dashboard'))
+const OnlineFirstRunGuideGate = lazy(() => import('./components/FirstRunGuide').then(module => ({ default: module.OnlineFirstRunGuideGate })))
+const loadingWorkspace = <div className="loading-screen" role="status"><div className="spinner" /><span>正在加载工作区…</span></div>
 
 function AccountThemeProvider({ children }: { children: ReactNode }) {
   const { user, isDemo, experiencePreferences, updateExperiencePreferences } = useAuth()
@@ -38,9 +39,9 @@ function AppContent() {
   if (!user) return <Login />
   return <>
     <NavigationMemory scope={`online:${user.id}`} disabled={isDemo} />
-    <Dashboard key={`${isDemo?'demo':'online'}:${user.id}`} />
+    <Suspense fallback={loadingWorkspace}><Dashboard key={`${isDemo?'demo':'online'}:${user.id}`} /></Suspense>
     <AccountLinkResult />
-    <OnlineFirstRunGuideGate />
+    <Suspense fallback={null}><OnlineFirstRunGuideGate /></Suspense>
   </>
 }
 

@@ -9,16 +9,15 @@ import type { JournalProfile } from '../lib/preparation'
 import { findJournalProfile } from '../lib/journal-paper-sync'
 import { inferMainSubmissionStatus, inferRevisionRound } from '../lib/submission-intelligence'
 import { changedPaperFields, nextPaperUpdatedAt, rebasePaperFields } from '../lib/paper-field-merge'
-import { createOnlineBackup, importOnlineBackup } from '../lib/online-backup'
 import { DEMO_PAPERS } from '../lib/demo-data'
 import PaperCard from './PaperCard'
-import PaperForm from './PaperForm'
 import MetricCard from './MetricCard'
 import ActionCenter from './ActionCenter'
 import type { PreparationSection } from './preparation/PreparationNavigation'
-import AccountSettingsModal from './AccountSettingsModal'
 import LuminousXStatusBar, { type LuminousXLayoutMode } from './LuminousXStatusBar'
 import { Search, Plus, Download, Upload, LogOut, ChevronDown, FileText, Filter, Sun, Moon, Monitor, BarChart3, Shield, X, Settings, Lightbulb, BookOpen, Mail, MessageSquareText, UserCircle, ExternalLink } from 'lucide-react'
+const PaperForm=lazy(()=>import('./PaperForm'))
+const AccountSettingsModal=lazy(()=>import('./AccountSettingsModal'))
 const OnlinePreparationWorkspace=lazy(()=>import('./OnlinePreparationWorkspace'))
 const JournalCenterWorkspace=lazy(()=>import('./JournalCenterWorkspace'))
 const PersonalStats=lazy(()=>import('./PersonalStats'))
@@ -247,6 +246,7 @@ export default function Dashboard() {
     setTransferring(true)
     try {
       if (!user || isDemo) throw new Error('请登录实际账号后导出在线备份。')
+      const { createOnlineBackup } = await import('../lib/online-backup')
       const content = await createOnlineBackup(user.id)
       const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
       const anchor = document.createElement('a')
@@ -273,6 +273,7 @@ export default function Dashboard() {
       if (!file || !user) return
       setTransferring(true)
       try {
+        const { importOnlineBackup } = await import('../lib/online-backup')
         const result = await importOnlineBackup(await file.text(), user.id)
         await Promise.all([loadPapers(), loadJournalProfiles()])
         alert(`${result.alreadyRestored ? '该备份已导入，本次未重复写入' : '导入完成'}：投稿 ${result.papers} 条、期刊 ${result.journals} 条、选题 ${result.topics} 条、草稿 ${result.drafts} 条。`)
@@ -456,7 +457,7 @@ export default function Dashboard() {
       {tab === 'admin' && canAccessAdmin && <AdminPanel />}
       </Suspense>
 
-      {editing && <PaperForm paper={editing} allPapers={papers} currentUsername={user?.username || ''} onSave={async data => {
+      <Suspense fallback={workspaceLoading}>{editing && <PaperForm paper={editing} allPapers={papers} currentUsername={user?.username || ''} onSave={async data => {
         if (editing === 'new') {
           const { error } = await supabase.from('papers').insert({ ...data, id: crypto.randomUUID(), user_id: user!.id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() } as any)
           if (error) throw error
@@ -546,9 +547,9 @@ export default function Dashboard() {
         }
         setEditing(null)
         await loadPapers()
-      }} onClose={() => setEditing(null)} />}
+      }} onClose={() => setEditing(null)} />}</Suspense>
 
-      {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
+      <Suspense fallback={workspaceLoading}>{showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}</Suspense>
       <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&!isDemo&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )
