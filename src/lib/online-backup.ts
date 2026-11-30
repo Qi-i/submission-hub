@@ -4,6 +4,7 @@ import { STATUSES } from './types'
 import type { PreparationSnapshot } from './preparation'
 import { createBackup, parseBackupBundle } from './backup'
 import { mergePreparationSnapshots } from './preparation-backup'
+import { prepareOnlineRestore } from './online-restore-identity'
 
 const validStatuses = new Set<string>(STATUSES.map(status => status.key))
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null
@@ -29,7 +30,7 @@ function normalizePaperRows(source: unknown[], userId: string, existingIds: Set<
   const rows = source.filter((row: any) => row && typeof row === 'object' && !existingIds.has(String(row.id || '')))
   const idMap = new Map<string, string>()
   const generatedIds = rows.map((row: any) => {
-    const targetId = crypto.randomUUID()
+    const targetId = String(row.id)
     const sourceId = text(row.id)
     if (sourceId) idMap.set(sourceId, targetId)
     return targetId
@@ -73,9 +74,7 @@ function normalizePaperRows(source: unknown[], userId: string, existingIds: Set<
 }
 
 export async function importOnlineBackup(json: string, userId: string) {
-  const bundle = parseBackupBundle(json)
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json))),
-    byte => byte.toString(16).padStart(2, '0')).join('')
+  const {bundle,digest}=await prepareOnlineRestore(parseBackupBundle(json),userId)
   // Never use the dashboard's stale or truncated list to determine existing IDs.
   const snapshot = await loadAcademicSnapshot(userId)
   const existingPaperIds = new Set(snapshot.papers.map(paper => paper.id))
@@ -83,6 +82,20 @@ export async function importOnlineBackup(json: string, userId: string) {
 
   const validPaperIds = new Set(existingPaperIds)
   paperRows.forEach(row => validPaperIds.add(row.id))
+  // Do not silently sever relationship edges when a backup is incomplete.
+  const journalIds=new Set([...snapshot.preparation.journals,...(bundle.preparation?.journals??[])].map(row=>row.id))
+  const topicIds=new Set([...snapshot.preparation.topics,...(bundle.preparation?.topics??[])].map(row=>row.id))
+  const requireRef=(value:unknown,ids:Set<string>,label:string)=>{
+    if(value!=null&&value!==''&&(typeof value!=='string'||!ids.has(value)))
+      throw new Error('备份存在缺失的'+label+'关联，未导入任何数据。')
+  }
+  for(const row of bundle.papers as any[])requireRef(row.prev_id,validPaperIds,'前序投稿')
+  for(const row of bundle.preparation?.drafts??[]){
+    requireRef(row.topic_id,topicIds,'选题')
+    requireRef(row.primary_journal_id,journalIds,'目标期刊')
+    requireRef(row.submitted_paper_id,validPaperIds,'投稿')
+    for(const id of row.target_journal_ids??[])requireRef(id,journalIds,'候选期刊')
+  }
   const mappedPreparation = bundle.preparation ? {
     ...bundle.preparation,
     drafts: bundle.preparation.drafts.map(draft => ({
