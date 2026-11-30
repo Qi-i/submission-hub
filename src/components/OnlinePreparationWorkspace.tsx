@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase'
 import type { Paper } from '../lib/types'
 import type { JournalProfile, ManuscriptDraft, PreparationSnapshot, ResearchTopic } from '../lib/preparation'
 import { createDefaultChecklist } from '../lib/preparation'
+import { assertJournalUnreferenced, deletePreparationRecord, updatePreparationRecord } from '../lib/preparation-cas'
 import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
 import PreparationWorkspaceSuite from './PreparationWorkspaceSuite'
 import type { PreparationSection } from './preparation/PreparationNavigation'
@@ -62,6 +63,7 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const loadVersion = useRef(0)
+  const pendingAutomatic = useRef(new Set<string>())
 
   const load = useCallback(async (showLoading = true, refreshOnly = false) => {
     const version = ++loadVersion.current
@@ -81,6 +83,7 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
       if (firstError) throw firstError
 
       let journals = ((journalResult.data || []) as JournalProfile[]).map(normalizeJournal)
+      const pending = new Set<string>()
       const automaticJournals = deriveAutomaticJournalProfiles((paperResult.data || []) as Paper[], journals, userId)
       if (automaticJournals.length && !refreshOnly) {
         let persisted: JournalProfile[] = []
@@ -105,11 +108,13 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
         const visibleAutomatic = persisted.length
           ? persisted
           : automaticJournals.map(normalizeJournal)
+        if (!persisted.length) automaticJournals.forEach(journal => pending.add(journal.id))
         journals = [...visibleAutomatic, ...journals]
         if (persisted.length) invalidateOnlineJournalProfileCache()
       }
 
       if (version !== loadVersion.current) return
+      pendingAutomatic.current = pending
       setError('')
       setSnapshot({
         journals,
@@ -146,43 +151,21 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
 
   const saveJournal = async (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => {
     const now = new Date().toISOString()
-    if (data.id) {
-      const updateResult = await (supabase.from('journal_profiles') as any)
-        .update({ ...cleanPayload(data), updated_at: now })
-        .eq('id', data.id)
-        .select('id')
-      if (updateResult.error) throw updateResult.error
-      if (!updateResult.data?.length) {
-        const { error } = await (supabase.from('journal_profiles') as any).insert({
-          ...cleanPayload(data),
-          id: data.id,
-          user_id: userId,
-          created_at: data.created_at || now,
-          updated_at: now,
-        })
-        if (error) throw error
-      }
+    if (data.id && !pendingAutomatic.current.has(data.id)) {
+      await updatePreparationRecord(supabase as any, 'journal_profiles', userId, data.id, data.updated_at, cleanPayload(data))
     } else {
-      const { error } = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
+      // Only an explicitly tracked, never-confirmed automatic suggestion may be inserted with an existing id.
+      const { error } = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: data.id || crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
       if (error) throw error
+      if (data.id) pendingAutomatic.current.delete(data.id)
     }
     invalidateOnlineJournalProfileCache()
     await load(false)
   }
 
-  const deleteJournal = async (journalId: string) => {
-    const affectedDrafts = snapshot.drafts.filter(draft => draft.primary_journal_id === journalId || draft.target_journal_ids.includes(journalId))
-    await Promise.all(affectedDrafts.map(async draft => {
-      const { error } = await (supabase.from('manuscript_drafts') as any).update({
-        primary_journal_id: draft.primary_journal_id === journalId ? null : draft.primary_journal_id,
-        target_journal_ids: draft.target_journal_ids.filter(id => id !== journalId),
-        updated_at: new Date().toISOString(),
-      }).eq('id', draft.id)
-      if (error) throw error
-    }))
-
-    const { error } = await (supabase.from('journal_profiles') as any).delete().eq('id', journalId)
-    if (error) throw error
+  const deleteJournal = async (journalId: string, expectedUpdatedAt?: string) => {
+    await assertJournalUnreferenced(supabase as any, userId, journalId)
+    await deletePreparationRecord(supabase as any, 'journal_profiles', userId, journalId, expectedUpdatedAt)
     invalidateOnlineJournalProfileCache()
     await load(false)
   }
@@ -190,8 +173,7 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
   const saveTopic = async (data: Partial<ResearchTopic> & Pick<ResearchTopic, 'title'>) => {
     const now = new Date().toISOString()
     if (data.id) {
-      const { error } = await (supabase.from('research_topics') as any).update({ ...cleanPayload(data), updated_at: now }).eq('id', data.id)
-      if (error) throw error
+      await updatePreparationRecord(supabase as any, 'research_topics', userId, data.id, data.updated_at, cleanPayload(data))
     } else {
       const { error } = await (supabase.from('research_topics') as any).insert({ ...cleanPayload(data), id: crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
       if (error) throw error
@@ -199,9 +181,8 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
     await load(false)
   }
 
-  const deleteTopic = async (topicId: string) => {
-    const { error } = await (supabase.from('research_topics') as any).delete().eq('id', topicId)
-    if (error) throw error
+  const deleteTopic = async (topicId: string, expectedUpdatedAt?: string) => {
+    await deletePreparationRecord(supabase as any, 'research_topics', userId, topicId, expectedUpdatedAt)
     await load(false)
   }
 
@@ -215,8 +196,7 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
       updated_at: now,
     }
     if (data.id) {
-      const { error } = await (supabase.from('manuscript_drafts') as any).update(payload).eq('id', data.id)
-      if (error) throw error
+      await updatePreparationRecord(supabase as any, 'manuscript_drafts', userId, data.id, data.updated_at, payload)
     } else {
       const { error } = await (supabase.from('manuscript_drafts') as any).insert({ ...payload, id: crypto.randomUUID(), user_id: userId, created_at: now })
       if (error) throw error
@@ -224,82 +204,34 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
     await load(false)
   }
 
-  const deleteDraft = async (draftId: string) => {
-    const { error } = await (supabase.from('manuscript_drafts') as any).delete().eq('id', draftId)
-    if (error) throw error
+  const deleteDraft = async (draftId: string, expectedUpdatedAt?: string) => {
+    await deletePreparationRecord(supabase as any, 'manuscript_drafts', userId, draftId, expectedUpdatedAt)
     await load(false)
   }
 
   const syncDraftFigureCount = useCallback(async (draftId: string, count: number) => {
-    const updatedAt = new Date().toISOString()
-    const { error: figureCountError } = await (supabase.from('manuscript_drafts') as any).update({ figure_count: Math.max(0, count), updated_at: updatedAt }).eq('id', draftId)
-    if (figureCountError) throw figureCountError
-    setSnapshot(current => ({ ...current, drafts: current.drafts.map(draft => draft.id === draftId ? { ...draft, figure_count: Math.max(0, count), updated_at: updatedAt } : draft) }))
-  }, [])
+    const current = await (supabase.from('manuscript_drafts') as any).select('id,user_id,updated_at,figure_count')
+      .eq('id', draftId).eq('user_id', userId).maybeSingle()
+    if (current.error) throw current.error
+    if (!current.data) throw new Error('草稿已不存在，未同步组图数量。')
+    if (current.data.figure_count !== Math.max(0, count)) {
+      await updatePreparationRecord(supabase as any, 'manuscript_drafts', userId, draftId, current.data.updated_at, { figure_count: Math.max(0, count) })
+    }
+    await load(false, true)
+  }, [userId, load])
 
   const promoteDraft = async (draft: ManuscriptDraft) => {
     if (draft.submitted_paper_id) return
-    const journal = snapshot.journals.find(item => item.id === draft.primary_journal_id)
-    const now = new Date().toISOString()
-    const submittedDate = localDateString()
-    const paperId = crypto.randomUUID()
-    const { error: paperError } = await (supabase.from('papers') as any).insert({
-      id: paperId,
-      user_id: userId,
-      title: draft.title,
-      title_zh: null,
-      journal: journal?.name || null,
-      manuscript_no: null,
-      submission_system: null,
-      system_status: 'Submitted',
-      last_status_date: submittedDate,
-      next_action: '等待编辑处理',
-      reminder_level: 'watch',
-      apc_amount: journal?.apc_amount ?? null,
-      apc_currency: journal?.apc_currency || 'USD',
-      revision_round: 0,
-      followup_log: null,
-      doi: null,
-      publication_info: null,
-      citation: null,
-      journal_url: journal?.website_url || null,
-      journal_apc_note: journal?.fee_notes || null,
-      status: 'submitted',
-      lang: draft.language,
-      quartile_jcr: journal?.jcr_quartile || '未定',
-      quartile_cas: journal?.cas_quartile || '未定',
-      quartile_new: '无',
-      quartile_cust: '无',
-      quartile_zh: [],
-      authors: draft.authors || [],
-      corresponding_author: null,
-      submitted_date: submittedDate,
-      resolve_date: null,
-      deadline: null,
-      tracking_url: journal?.submission_url || null,
-      published_url: null,
-      timeline: `${submittedDate} Submitted`,
-      notes: draft.notes || '由投稿准备模块确认投出并转入投稿管理。',
-      prev_id: null,
-      files: [],
-      created_at: now,
-      updated_at: now,
+    const { data: paperId, error: promotionError } = await (supabase as any).rpc('promote_academic_draft', {
+      p_draft_id: draft.id, p_expected_updated_at: draft.updated_at, p_submitted_date: localDateString(),
     })
-    if (paperError) throw paperError
-
-    const { data: updatedDrafts, error: draftError } = await (supabase.from('manuscript_drafts') as any).update({
-      stage: 'submitted',
-      submitted_paper_id: paperId,
-      updated_at: now,
-    }).eq('id', draft.id).is('submitted_paper_id', null).select('id')
-
-    if (draftError || !updatedDrafts?.length) {
-      const { error: rollbackError } = await (supabase.from('papers') as any).delete().eq('id', paperId)
-      if (rollbackError) console.error('Rollback promoted paper failed:', rollbackError)
-      if (draftError) throw draftError
-      throw new Error('该草稿已被转入投稿管理，请刷新后查看。')
+    if (promotionError) throw promotionError
+    if (typeof paperId !== 'string' || !paperId) throw new Error('尚未确认转入结果，请重新读取草稿。')
+    const linked = await (supabase.from('manuscript_drafts') as any).select('id,submitted_paper_id,stage')
+      .eq('id', draft.id).eq('user_id', userId).maybeSingle()
+    if (linked.error || linked.data?.submitted_paper_id !== paperId || linked.data?.stage !== 'submitted') {
+      throw new Error('尚未确认草稿关联，请刷新后核对；请勿重复创建投稿。')
     }
-
     await load(false)
     onPaperCreated?.()
   }

@@ -44,7 +44,7 @@ async function execute(action: () => Promise<void>, message: string) {
   try { await action(); return true } catch (error) { console.error(message, error); alert(error instanceof Error ? `${message}：${error.message}` : message); return false }
 }
 
-export function JournalForm({ value, onSave, onDelete, onClose }: { value: JournalProfile | 'new'; onSave: (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => Promise<void>; onDelete: (id: string) => Promise<void>; onClose: () => void }) {
+export function JournalForm({ value, onSave, onDelete, onClose }: { value: JournalProfile | 'new'; onSave: (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => Promise<void>; onDelete: (id: string, expectedUpdatedAt?: string) => Promise<void>; onClose: () => void }) {
   const source = value === 'new' ? null : value
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState(source?.name || '')
@@ -79,7 +79,7 @@ export function JournalForm({ value, onSave, onDelete, onClose }: { value: Journ
     const ok = await execute(() => onSave({ ...(source || {}), name: name.trim(), publisher: publisher.trim() || null, website_url: website.trim() || null, author_guide_url: guide.trim() || null, submission_url: submission.trim() || null, third_party_links: parseLinks(thirdParty), issn: issn.trim() || null, eissn: eissn.trim() || null, scope: scope.trim() || null, subject_tags: toList(tags), indexing, jcr_quartile: jcr.trim() || null, cas_quartile: cas.trim() || null, impact_factor: numberOrNull(impactFactor), oa_type: oaType as JournalProfile['oa_type'], apc_amount: numberOrNull(apc), apc_currency: currency.trim().toUpperCase() || 'USD', fee_notes: feeNotes.trim() || null, first_decision_days: integerOrNull(firstDecision), total_review_days: integerOrNull(totalReview), acceptance_rate: percentageOrNull(acceptanceRate), risk_level: risk as JournalProfile['risk_level'], is_favorite: favorite, priority: priority as JournalProfile['priority'], notes: notes.trim() || null }), '期刊档案保存失败')
     setSaving(false); if (ok) onClose()
   }
-  const remove = async () => { if (!source || !confirm('确认删除该期刊档案？')) return; setSaving(true); const ok = await execute(() => onDelete(source.id), '期刊档案删除失败'); setSaving(false); if (ok) onClose() }
+  const remove = async () => { if (!source || !confirm('确认删除该期刊档案？')) return; setSaving(true); const ok = await execute(() => onDelete(source.id, source.updated_at), '期刊档案删除失败'); setSaving(false); if (ok) onClose() }
 
   return <ModalShell title={source ? '编辑期刊档案' : '收藏期刊'} subtitle="记录投稿入口、分区、费用、审稿速度和第三方介绍" saving={saving} onClose={onClose} onSave={() => void save()} onDelete={source ? () => void remove() : undefined}>
     <div className="prep-form-grid two"><Field label="期刊名称" wide><input className="input" value={name} onChange={event => setName(event.target.value)} autoFocus /></Field><Field label="出版社"><input className="input" value={publisher} onChange={event => setPublisher(event.target.value)} /></Field><Field label="收藏优先级"><select className="select" value={priority} onChange={event => setPriority(event.target.value)}>{PRIORITY_OPTIONS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}</select></Field></div>
@@ -96,7 +96,7 @@ export function JournalForm({ value, onSave, onDelete, onClose }: { value: Journ
   </ModalShell>
 }
 
-export function TopicForm({ value, onSave, onDelete, onClose }: { value: ResearchTopic | 'new'; onSave: (data: Partial<ResearchTopic> & Pick<ResearchTopic, 'title'>) => Promise<void>; onDelete: (id: string) => Promise<void>; onClose: () => void }) {
+export function TopicForm({ value, onSave, onDelete, onClose }: { value: ResearchTopic | 'new'; onSave: (data: Partial<ResearchTopic> & Pick<ResearchTopic, 'title'>) => Promise<void>; onDelete: (id: string, expectedUpdatedAt?: string) => Promise<void>; onClose: () => void }) {
   const source = value === 'new' ? null : value
   const [saving, setSaving] = useState(false)
   const [title, setTitle] = useState(source?.title || '')
@@ -117,7 +117,7 @@ export function TopicForm({ value, onSave, onDelete, onClose }: { value: Researc
   const [scores, setScores] = useState({ novelty: source?.novelty_score ?? 3, feasibility: source?.feasibility_score ?? 3, data: source?.data_score ?? 3, method: source?.method_score ?? 3, timeline: source?.timeline_score ?? 3 })
 
   const save = async () => { if (!title.trim() || saving) return; setSaving(true); const ok = await execute(() => onSave({ ...(source || {}), title: title.trim(), research_question: question.trim() || null, objective: objective.trim() || null, novelty: novelty.trim() || null, background: background.trim() || null, keywords: toList(keywords), methods: toList(methods), data_sources: toList(dataSources), target_audience: audience.trim() || null, expected_output: output.trim() || null, status: status as ResearchTopic['status'], priority: priority as ResearchTopic['priority'], novelty_score: scores.novelty, feasibility_score: scores.feasibility, data_score: scores.data, method_score: scores.method, timeline_score: scores.timeline, deadline: deadline || null, links: parseLinks(links), notes: notes.trim() || null }), '研究选题保存失败'); setSaving(false); if (ok) onClose() }
-  const remove = async () => { if (!source || !confirm('确认删除该选题？关联草稿将保留但解除关联。')) return; setSaving(true); const ok = await execute(() => onDelete(source.id), '研究选题删除失败'); setSaving(false); if (ok) onClose() }
+  const remove = async () => { if (!source || !confirm('确认删除该选题？关联草稿将保留但解除关联。')) return; setSaving(true); const ok = await execute(() => onDelete(source.id, source.updated_at), '研究选题删除失败'); setSaving(false); if (ok) onClose() }
   const scoreField = (label: string, key: keyof typeof scores) => <Field label={label}><input type="number" min="0" max="5" step="1" className="input" value={scores[key]} onChange={event => setScores(previous => ({ ...previous, [key]: clampScore(event.target.value) }))} /></Field>
 
   return <ModalShell title={source ? '编辑研究选题' : '新增研究选题'} subtitle="先判断问题是否值得做、能否做完，再决定是否进入写作" saving={saving} onClose={onClose} onSave={() => void save()} onDelete={source ? () => void remove() : undefined}>
@@ -134,7 +134,7 @@ export function TopicForm({ value, onSave, onDelete, onClose }: { value: Researc
   </ModalShell>
 }
 
-export function DraftForm({ value, topics, journals, onSave, onDelete, onClose }: { value: ManuscriptDraft | 'new'; topics: ResearchTopic[]; journals: JournalProfile[]; onSave: (data: Partial<ManuscriptDraft> & Pick<ManuscriptDraft, 'title'>) => Promise<void>; onDelete: (id: string) => Promise<void>; onClose: () => void }) {
+export function DraftForm({ value, topics, journals, onSave, onDelete, onClose }: { value: ManuscriptDraft | 'new'; topics: ResearchTopic[]; journals: JournalProfile[]; onSave: (data: Partial<ManuscriptDraft> & Pick<ManuscriptDraft, 'title'>) => Promise<void>; onDelete: (id: string, expectedUpdatedAt?: string) => Promise<void>; onClose: () => void }) {
   const source = value === 'new' ? null : value
   const [saving, setSaving] = useState(false)
   const [title, setTitle] = useState(source?.title || '')
@@ -178,7 +178,7 @@ export function DraftForm({ value, topics, journals, onSave, onDelete, onClose }
     const ok = await execute(() => onSave({ ...(source || {}), title: title.trim(), topic_id: topicId || null, article_type: articleType, language, stage: stage as ManuscriptDraft['stage'], abstract: abstract.trim() || null, keywords: toList(keywords), outline: outline.trim() || null, authors: toList(authors), target_word_count: integerOrNull(targetWords), current_word_count: integerOrNull(currentWords) || 0, figure_count: integerOrNull(figures) || 0, table_count: integerOrNull(tables) || 0, reference_count: integerOrNull(references) || 0, deadline: deadline || null, external_links: parseLinks(links), target_journal_ids: Array.from(new Set(selectedTargets)), primary_journal_id: primaryJournal || null, checklist, notes: notes.trim() || null }), '草稿准备保存失败')
     setSaving(false); if (ok) onClose()
   }
-  const remove = async () => { if (!source || !confirm('确认删除该草稿准备记录？')) return; setSaving(true); const ok = await execute(() => onDelete(source.id), '草稿准备删除失败'); setSaving(false); if (ok) onClose() }
+  const remove = async () => { if (!source || !confirm('确认删除该草稿准备记录？')) return; setSaving(true); const ok = await execute(() => onDelete(source.id, source.updated_at), '草稿准备删除失败'); setSaving(false); if (ok) onClose() }
 
   return <ModalShell title={source ? '编辑草稿准备' : '新建草稿准备'} subtitle="统一管理正文进度、目标期刊、投稿材料和合规检查" saving={saving} onClose={onClose} onSave={() => void save()} onDelete={source ? () => void remove() : undefined}>
     <div className="prep-readiness-panel"><div className="prep-readiness-summary"><div><b>{readiness.nextAction}</b><span>就绪度综合考虑清单、摘要、作者、主投期刊和写作进度</span></div><span className="prep-readiness-score">{readiness.score}%</span></div>{(readiness.blockers.length > 0 || readiness.warnings.length > 0) && <div className="prep-readiness-lists">{readiness.blockers.length > 0 && <div className="blocker"><strong>当前阻碍</strong>{readiness.blockers.slice(0, 4).map(item => <span key={item}>{item}</span>)}</div>}{readiness.warnings.length > 0 && <div><strong>建议完善</strong>{readiness.warnings.slice(0, 4).map(item => <span key={item}>{item}</span>)}</div>}</div>}</div>

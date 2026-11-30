@@ -11,6 +11,7 @@ import JournalFormEnhanced from './JournalFormEnhanced'
 import JournalCatalogCard from './JournalCatalogCard'
 import LuminousXStatusBar from './LuminousXStatusBar'
 import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
+import { assertJournalUnreferenced, deletePreparationRecord, updatePreparationRecord } from '../lib/preparation-cas'
 
 interface Props {
   userId: string
@@ -46,6 +47,7 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [editor, setEditor] = useState<JournalProfile | 'new' | null>(null)
   const readVersion = useRef(0)
+  const pendingAutomatic = useRef(new Set<string>())
 
   const load = useCallback(async (showLoading = true) => {
     const version = ++readVersion.current
@@ -59,17 +61,22 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
       if (journalResult.error) throw journalResult.error
       if (paperResult.error) throw paperResult.error
       let current = ((journalResult.data || []) as JournalProfile[]).map(normalizeJournal)
+      const pending = new Set<string>()
       const automatic = deriveAutomaticJournalProfiles((paperResult.data || []) as Paper[], current, userId)
       if (automatic.length && showLoading) {
         const fullInsert = await (supabase.from('journal_profiles') as any).insert(automatic).select('*')
         if (!fullInsert.error) current = [...((fullInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
         else {
           const legacyInsert = await (supabase.from('journal_profiles') as any).insert(automatic.map(legacyAutomaticJournalPayload)).select('*')
+          if (legacyInsert.error) automatic.forEach(journal => pending.add(journal.id))
           current = legacyInsert.error ? [...automatic.map(normalizeJournal), ...current] : [...((legacyInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
         }
         invalidateOnlineJournalProfileCache()
       }
-      if (version === readVersion.current) setJournals(current)
+      if (version === readVersion.current) {
+        pendingAutomatic.current = pending
+        setJournals(current)
+      }
     } catch (error) {
       console.error('Load Journal Center failed:', error)
     } finally {
@@ -90,25 +97,21 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
 
   const saveJournal = async (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => {
     const now = new Date().toISOString()
-    if (data.id) {
-      const result = await (supabase.from('journal_profiles') as any).update({ ...cleanPayload(data), updated_at: now }).eq('id', data.id).select('id')
-      if (result.error) throw result.error
-      if (!result.data?.length) {
-        const insert = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: data.id, user_id: userId, created_at: data.created_at || now, updated_at: now })
-        if (insert.error) throw insert.error
-      }
+    if (data.id && !pendingAutomatic.current.has(data.id)) {
+      await updatePreparationRecord(supabase as any, 'journal_profiles', userId, data.id, data.updated_at, cleanPayload(data))
     } else {
-      const insert = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
+      const insert = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: data.id || crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
       if (insert.error) throw insert.error
+      if (data.id) pendingAutomatic.current.delete(data.id)
     }
     invalidateOnlineJournalProfileCache()
     await load()
     onChanged?.()
   }
 
-  const deleteJournal = async (id: string) => {
-    const result = await (supabase.from('journal_profiles') as any).delete().eq('id', id)
-    if (result.error) throw result.error
+  const deleteJournal = async (id: string, expectedUpdatedAt?: string) => {
+    await assertJournalUnreferenced(supabase as any, userId, id)
+    await deletePreparationRecord(supabase as any, 'journal_profiles', userId, id, expectedUpdatedAt)
     invalidateOnlineJournalProfileCache()
     await load()
     onChanged?.()

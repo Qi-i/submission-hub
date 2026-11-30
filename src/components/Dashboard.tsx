@@ -533,10 +533,10 @@ export default function Dashboard() {
           await loadPapers()
           return
         }
-        const { data: deleted, error } = await ((supabase.from('papers') as any)
-          .delete().eq('id', id)
-          .eq('updated_at', editing.updated_at)
-          .select('id'))
+        const deleteQuery = (supabase.from('papers') as any).delete().eq('id', id)
+        const { data: deleted, error } = await (editing.updated_at
+          ? deleteQuery.eq('updated_at', editing.updated_at)
+          : deleteQuery.is('updated_at', null)).select('id')
         if (error) { alert('删除失败: ' + error.message); return }
         if (!deleted?.length) {
           alert('稿件已在其他设备发生变化，未执行删除。请重新核对。')

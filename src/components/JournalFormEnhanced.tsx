@@ -17,7 +17,7 @@ import './JournalCatalogCardTopMeta.css'
 interface Props {
   value: JournalProfile | 'new'
   onSave: (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => Promise<void>
-  onDelete: (id: string) => Promise<void>
+  onDelete: (id: string, expectedUpdatedAt?: string) => Promise<void>
   onClose: () => void
   onLookupRanks?: (publicationName: string) => Promise<JournalRankLookupResult>
 }
@@ -253,7 +253,7 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
   const remove = async () => {
     if (!source || !confirm('确认删除该期刊档案？')) return
     setSaving(true)
-    try { await onDelete(source.id); onClose() }
+    try { await onDelete(source.id, source.updated_at); onClose() }
     catch (error) { alert(error instanceof Error ? `删除失败：${error.message}` : '删除失败。') }
     finally { setSaving(false) }
   }

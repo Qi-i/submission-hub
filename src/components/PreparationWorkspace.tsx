@@ -36,11 +36,11 @@ interface Props {
   snapshot: PreparationSnapshot
   loading?: boolean
   onSaveJournal: (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => Promise<void>
-  onDeleteJournal: (id: string) => Promise<void>
+  onDeleteJournal: (id: string, expectedUpdatedAt?: string) => Promise<void>
   onSaveTopic: (data: Partial<ResearchTopic> & Pick<ResearchTopic, 'title'>) => Promise<void>
-  onDeleteTopic: (id: string) => Promise<void>
+  onDeleteTopic: (id: string, expectedUpdatedAt?: string) => Promise<void>
   onSaveDraft: (data: Partial<ManuscriptDraft> & Pick<ManuscriptDraft, 'title'>) => Promise<void>
-  onDeleteDraft: (id: string) => Promise<void>
+  onDeleteDraft: (id: string, expectedUpdatedAt?: string) => Promise<void>
   onPromoteDraft?: (draft: ManuscriptDraft) => Promise<void>
   onLookupJournalRanks?: (publicationName: string) => Promise<JournalRankLookupResult>
   onDraftFigureCountChange?: (draftId: string, count: number) => Promise<void> | void
