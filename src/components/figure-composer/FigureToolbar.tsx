@@ -121,6 +121,7 @@ export default function FigureToolbar({ selectedCount, panelCount, zoom, layoutP
     layout: <>
       <select aria-label="布局预设" value={layoutPreset} onChange={event => onLayoutPreset(event.target.value as FigureLayoutPreset)}>
         <option value="auto">自动网格</option>
+        <option value="ratio-slicing">原比例自由拼接</option>
         <option value="uniform">均匀网格</option>
         <option value="hero-right-stack">A 大图 + B/C</option>
       </select>
