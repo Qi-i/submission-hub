@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
@@ -15,16 +15,17 @@ import PaperCard from './PaperCard'
 import PaperForm from './PaperForm'
 import MetricCard from './MetricCard'
 import ActionCenter from './ActionCenter'
-import OnlinePreparationWorkspace from './OnlinePreparationWorkspace'
-import JournalCenterWorkspace from './JournalCenterWorkspace'
 import type { PreparationSection } from './preparation/PreparationNavigation'
 import AccountSettingsModal from './AccountSettingsModal'
 import LuminousXStatusBar, { type LuminousXLayoutMode } from './LuminousXStatusBar'
 import { Search, Plus, Download, Upload, LogOut, ChevronDown, FileText, Filter, Sun, Moon, Monitor, BarChart3, Shield, X, Settings, Lightbulb, BookOpen, Mail, MessageSquareText, UserCircle, ExternalLink } from 'lucide-react'
-import PersonalStats from './PersonalStats'
-import AdminPanel from './AdminPanel'
-import AcademicMailCenter from './AcademicMailCenter'
-import LedgerAiWorkspace from './LedgerAiWorkspace'
+const OnlinePreparationWorkspace=lazy(()=>import('./OnlinePreparationWorkspace'))
+const JournalCenterWorkspace=lazy(()=>import('./JournalCenterWorkspace'))
+const PersonalStats=lazy(()=>import('./PersonalStats'))
+const AdminPanel=lazy(()=>import('./AdminPanel'))
+const AcademicMailCenter=lazy(()=>import('./AcademicMailCenter'))
+const LedgerAiWorkspace=lazy(()=>import('./LedgerAiWorkspace'))
+const workspaceLoading=<div className="loading-screen" role="status"><div className="spinner"/><span>正在加载工作区…</span></div>
 
 type ViewFilter = 'all' | 'me' | 'author'
 type Tab = 'preparation' | 'journals' | 'dashboard' | 'mail' | 'stats' | 'admin'
@@ -426,11 +427,13 @@ export default function Dashboard() {
         preparationSection={preparationSection}
       />}
 
+      <Suspense fallback={workspaceLoading}>
       {tab === 'preparation' && user && !isDemo && <OnlinePreparationWorkspace userId={user.id} section={preparationSection} onSectionChange={setPreparationSection} onOpenJournalCenter={() => changeTab('journals')} onPaperCreated={() => { void loadPapers(); void loadJournalProfiles() }} />}
 
       {tab === 'journals' && user && !isDemo && <JournalCenterWorkspace userId={user.id} onChanged={() => { void loadJournalProfiles() }} />}
 
       {tab === 'mail' && user && !isDemo && <AcademicMailCenter userId={user.id} />}
+      </Suspense>
 
       {paperLoadError && !isDemo && tab === 'dashboard' && (
         <div className="paper-load-notice" role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', padding: '6px 10px', borderRadius: 10, border: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)', fontSize: 13 }}>
@@ -447,8 +450,10 @@ export default function Dashboard() {
         {paperCollection}
       </>}
 
+      <Suspense fallback={workspaceLoading}>
       {tab === 'stats' && <PersonalStats papers={papers} currentUsername={user?.username || ''} authorName={user?.author_name || ''} />}
       {tab === 'admin' && canAccessAdmin && <AdminPanel />}
+      </Suspense>
 
       {editing && <PaperForm paper={editing} allPapers={papers} currentUsername={user?.username || ''} onSave={async data => {
         if (editing === 'new') {
@@ -543,7 +548,7 @@ export default function Dashboard() {
       }} onClose={() => setEditing(null)} />}
 
       {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
-      {ledgerAiOpen&&user&&!isDemo&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}
+      <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&!isDemo&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )
 }
