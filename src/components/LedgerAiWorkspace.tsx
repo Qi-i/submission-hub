@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {ledgerEvidenceId,type LedgerDraftBatch} from '../../supabase/functions/_shared/ai-ledger-draft.mjs'
-import {readLedgerDraftRequest,ledgerDraftMessage,isLedgerDraftReceipt} from '../lib/ledgerDraftHandoff'
+import {readLedgerDraftRequest,ledgerDraftMessage,ledgerDraftDigest,isLedgerDraftReceipt} from '../lib/ledgerDraftHandoff'
 import './LedgerAiWorkspace.css'
 
 const fileData=(file:File)=>new Promise<string>((resolve,reject)=>{
@@ -71,6 +71,7 @@ export default function LedgerAiWorkspace({userId,onClose}:{userId:string;onClos
  const copy=async()=>{if(!batch)return;const revision=evidenceRevision.current;try{const {data,error}=await supabase.auth.getSession();if(revision!==evidenceRevision.current)return;if(error||data.session?.user.id!==userId){clearResult();setNotice('账号已变化，请重新识别');return}await navigator.clipboard.writeText(JSON.stringify(batch,null,2));if(revision===evidenceRevision.current)setNotice('已复制 v1 草稿，粘贴到 Qi-Ledger、浏览器扩展或 MCP 导入入口')}catch{if(revision===evidenceRevision.current)setNotice('复制失败，请使用下方 JSON 手动复制')}}
  const sendDraft=async()=>{
   if(!handoff||!batch||busy||sending.current||handoffState==='received')return
+  if(!handoff.verifiedReceipt){setNotice('记账窗口版本较旧，无法核验本次回执。请复制草稿并在记账窗口手动导入，或更新后重新打开识别窗口。');return}
   const opener=window.opener
   if(!opener||opener.closed){setNotice('原记账窗口不可用，请改用复制草稿');return}
   sending.current=true
@@ -80,16 +81,22 @@ export default function LedgerAiWorkspace({userId,onClose}:{userId:string;onClos
    const {data,error}=await supabase.auth.getSession()
    if(revision!==evidenceRevision.current)return
    if(error||data.session?.user.id!==userId){clearResult();setNotice('账号已变化，请重新识别');return}
+   const message=ledgerDraftMessage(handoff.request,batch)
+   const digest=await ledgerDraftDigest(message)
+   if(revision!==evidenceRevision.current)return
+   const current=await supabase.auth.getSession()
+   if(revision!==evidenceRevision.current)return
+   if(current.error||current.data.session?.user.id!==userId){clearResult();setNotice('账号已变化，请重新识别');return}
    const listener=(event:MessageEvent)=>{
-    if(event.origin!==handoff.origin||event.source!==opener||!isLedgerDraftReceipt(event.data,handoff.request))return
+    if(revision!==evidenceRevision.current||event.origin!==handoff.origin||event.source!==opener||!isLedgerDraftReceipt(event.data,handoff.request,digest))return
     receiptCleanup.current?.();sending.current=false;setHandoffState('received')
     setNotice('记账窗口已收到草稿；请返回该窗口核对，尚未入账')
    }
    const timer=window.setTimeout(()=>{receiptCleanup.current?.();sending.current=false;setHandoffState('idle');setNotice('未收到回执；请核对记账窗口，不自动重发')},8000)
    receiptCleanup.current=()=>{window.clearTimeout(timer);window.removeEventListener('message',listener);receiptCleanup.current=null}
    window.addEventListener('message',listener)
-   opener.postMessage(ledgerDraftMessage(handoff.request,batch),handoff.origin)
-  }catch{receiptCleanup.current?.();sending.current=false;setHandoffState('idle');setNotice('草稿回传未完成，请使用复制方式')}
+   opener.postMessage(message,handoff.origin)
+  }catch{if(revision===evidenceRevision.current){receiptCleanup.current?.();sending.current=false;setHandoffState('idle');setNotice('草稿回传未完成，请使用复制方式')}}
  }
  const close=()=>{if(!inFlight.current)onClose()}
  return <dialog ref={dialog} className="ledger-ai-dialog" onCancel={e=>{e.preventDefault();close()}}>

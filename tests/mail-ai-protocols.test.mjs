@@ -34,6 +34,10 @@ test('all four protocols build correct requests and extract only visible complet
  assert.throws(()=>authOf('chat','x-api-key'))
 })
 test('rejects refusals, truncation, tool-only and provider errors instead of caching partial translations',()=>{
+ for(const finish_reason of [undefined,null,'','unknown','error','cancelled','content_filter','tool_calls']){
+  assert.equal(extractAiText('chat',{choices:[{finish_reason,message:{content:'apparently complete'}}]}),null)
+ }
+ assert.equal(extractAiText('chat',{choices:[{finish_reason:'stop',message:{content:'text',tool_calls:[{id:'tool'}]}}]}),null)
  assert.equal(extractAiText('chat',{choices:[{finish_reason:'length',message:{content:'partial'}}]}),null)
  assert.equal(extractAiText('chat',{choices:[{finish_reason:'stop',message:{content:'no',refusal:'refused'}}]}),null)
  assert.equal(extractAiText('messages',{stop_reason:'max_tokens',content:[{type:'text',text:'partial'}]}),null)
