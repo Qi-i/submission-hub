@@ -8,3 +8,6 @@ export function catalogPage<T>(rows:readonly T[],requested:number,size?:number):
 
 export function reconcilePendingCatalog<T extends {id:string;name:string}>(remote:readonly T[],pending:readonly T[],identity:(name:string)=>string):T[];
 export function definitiveLegacySchemaError(error:unknown):boolean;
+
+export function automaticJournalId(owner:string,identity:string,digest?:Pick<SubtleCrypto,'digest'>):Promise<string>;
+export function automaticJournalIntentStore(owner:string,storage?:Pick<Storage,'getItem'|'setItem'|'removeItem'>):{has(id:string):boolean;mark(id:string):boolean;clear(id:string):void};

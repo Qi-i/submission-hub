@@ -12,7 +12,7 @@ import JournalCatalogResults from './JournalCatalogResults'
 import LuminousXStatusBar from './LuminousXStatusBar'
 import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
 import { assertJournalUnreferenced, deletePreparationRecord, updatePreparationRecord } from '../lib/preparation-cas'
-import {buildJournalIndex,selectJournalIndex,readAllById,reconcilePendingCatalog,definitiveLegacySchemaError} from '../lib/journal-query.mjs'
+import {buildJournalIndex,selectJournalIndex,readAllById,reconcilePendingCatalog,definitiveLegacySchemaError,automaticJournalId,automaticJournalIntentStore} from '../lib/journal-query.mjs'
 
 interface Props {
   userId: string
@@ -49,6 +49,11 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
   const [editor, setEditor] = useState<JournalProfile | 'new' | null>(null)
   const readVersion = useRef(0)
   const pendingAutomatic = useRef(new Map<string,JournalProfile>())
+  const intents=useMemo(()=>{
+    let storage:Storage|undefined
+    try{storage=globalThis.localStorage}catch{/* Storage blocked: defer automatic writes. */}
+    return automaticJournalIntentStore(userId,storage)
+  },[userId])
 
   const load = useCallback(async (showLoading = true) => {
     const version = ++readVersion.current
@@ -71,11 +76,22 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
       if(version!==readVersion.current)return
       let current=journalRows.map(normalizeJournal)
       const pending=new Map(reconcilePendingCatalog(current,[...pendingAutomatic.current.values()],normalizeJournalIdentity).map(journal=>[journal.id,journal] as const))
-      const automatic=deriveAutomaticJournalProfiles(paperRows,[...current,...pending.values()],userId)
+      // Only a confirmed remote row can clear its durable intent.
+      for(const row of current)if(intents.has(row.id))intents.clear(row.id)
+      for(const id of pendingAutomatic.current.keys())if(!pending.has(id))intents.clear(id)
+      const derived=deriveAutomaticJournalProfiles(paperRows,[...current,...pending.values()],userId)
+      const automatic:JournalProfile[]=[]
+      for(const journal of derived){
+        // Stable across reloads and devices, regardless of a lost response.
+        const id=await automaticJournalId(userId,normalizeJournalIdentity(journal.name))
+        if(version!==readVersion.current)return
+        const candidate={...journal,id}
+        pending.set(id,candidate)
+        // An ambiguous earlier write is not retried automatically. If the
+        // local intent store is unavailable, keep the candidate for review.
+        if(!intents.has(id)&&intents.mark(id))automatic.push(candidate)
+      }
       if(automatic.length&&showLoading){
-        // Record the candidate identities before a write. A lost response
-        // cannot cause a new UUID and a second insert on the next refresh.
-        for(const journal of automatic)pending.set(journal.id,journal)
         pendingAutomatic.current=pending
         let result=await (supabase.from('journal_profiles') as any).insert(automatic).select('*')
         if(version!==readVersion.current)return
@@ -85,7 +101,7 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
         if(version!==readVersion.current)return
         if(!result.error){
           const confirmed=((result.data||[]) as JournalProfile[]).map(normalizeJournal)
-          for(const row of confirmed)pending.delete(row.id)
+          for(const row of confirmed){pending.delete(row.id);intents.clear(row.id)}
           current=[...confirmed,...current]
           invalidateOnlineJournalProfileCache()
         }
@@ -101,7 +117,7 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
     } finally {
       if (version === readVersion.current) setLoading(false)
     }
-  }, [userId])
+  }, [userId,intents])
 
   useEffect(() => { void load(); return () => { readVersion.current++ } }, [load])
   useSourceRefresh(() => load(false), !loading && !editor && !!userId)
@@ -121,7 +137,7 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
     } else {
       const insert = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: data.id || crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
       if (insert.error) throw insert.error
-      if (data.id) pendingAutomatic.current.delete(data.id)
+      if (data.id){pendingAutomatic.current.delete(data.id);intents.clear(data.id)}
     }
     invalidateOnlineJournalProfileCache()
     await load()

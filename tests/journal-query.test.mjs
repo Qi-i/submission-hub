@@ -17,3 +17,19 @@ assert.deepEqual(reconcilePendingCatalog([{id:'other',name:'EARTH SCIENCE'}],[ca
 assert.deepEqual(reconcilePendingCatalog([{id:'pending-id',name:'Renamed'}],[candidate],identity),[]);
 assert.equal(definitiveLegacySchemaError({code:'PGRST204'}),true);assert.equal(definitiveLegacySchemaError({code:'23505'}),false);assert.equal(definitiveLegacySchemaError({message:'timeout'}),false);
 console.log('pending automatic catalogue identities and definitive schema error checks passed');
+
+import {automaticJournalId,automaticJournalIntentStore} from '../src/lib/journal-query.mjs';
+import {webcrypto} from 'node:crypto';
+const stableId=await automaticJournalId('owner-a','earth science',webcrypto.subtle);
+assert.match(stableId,/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+assert.equal(await automaticJournalId('owner-a','earth science',webcrypto.subtle),stableId);
+assert.notEqual(await automaticJournalId('owner-b','earth science',webcrypto.subtle),stableId);
+assert.notEqual(await automaticJournalId('owner-a','earth sciences',webcrypto.subtle),stableId);
+const backing=new Map();const storage={getItem:k=>backing.get(k)??null,setItem:(k,v)=>backing.set(k,v),removeItem:k=>backing.delete(k)};
+const firstStore=automaticJournalIntentStore('owner-a',storage);assert.equal(firstStore.mark(stableId),true);
+assert.equal(automaticJournalIntentStore('owner-a',storage).has(stableId),true);
+assert.equal(automaticJournalIntentStore('owner-b',storage).has(stableId),false);
+assert.equal([...backing.values()][0],'pending');assert.ok(!JSON.stringify([...backing]).includes('earth science'));
+firstStore.clear(stableId);assert.equal(firstStore.has(stableId),false);
+assert.equal(automaticJournalIntentStore('owner-a',{...storage,setItem(){throw Error('quota')}}).mark(stableId),false);
+console.log('Stable automatic journal identity, owner-scoped durable intent and storage-failure checks passed');
