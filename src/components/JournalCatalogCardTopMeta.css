@@ -166,3 +166,7 @@ html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card{conta
   html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card .journal-catalog-card__publisher-rail{grid-column:1/-1!important;grid-row:2!important;}
   html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card .journal-catalog-card__publisher-rail:empty{display:none!important;}
 }
+
+.journal-catalog-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:10px 0;font-size:12px;}
+.journal-catalog-pagination [role=status]{margin-inline-end:auto;}
+.journal-catalog-pagination button{padding:5px 10px;min-height:30px;}
