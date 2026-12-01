@@ -78,6 +78,7 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
       const pending=new Map(reconcilePendingCatalog(current,[...pendingAutomatic.current.values()],normalizeJournalIdentity).map(journal=>[journal.id,journal] as const))
       // Only a confirmed remote row can clear its durable intent.
       for(const row of current)if(intents.has(row.id))intents.clear(row.id)
+      const confirmedIds=new Set(current.map(row=>row.id));
       for(const id of pendingAutomatic.current.keys())if(!pending.has(id))intents.clear(id)
       const derived=deriveAutomaticJournalProfiles(paperRows,[...current,...pending.values()],userId)
       const automatic:JournalProfile[]=[]
@@ -85,6 +86,9 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
         // Stable across reloads and devices, regardless of a lost response.
         const id=await automaticJournalId(userId,normalizeJournalIdentity(journal.name))
         if(version!==readVersion.current)return
+        // A previously auto-catalogued journal may have been manually renamed.
+        // The stable primary key is authoritative even when its title changed.
+        if(confirmedIds.has(id)){intents.clear(id);continue}
         const candidate={...journal,id}
         pending.set(id,candidate)
         // An ambiguous earlier write is not retried automatically. If the
