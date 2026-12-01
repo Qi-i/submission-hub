@@ -432,7 +432,7 @@ export default function Dashboard() {
       <Suspense fallback={workspaceLoading}>
       {tab === 'preparation' && user && !isDemo && <OnlinePreparationWorkspace userId={user.id} section={preparationSection} onSectionChange={setPreparationSection} onOpenJournalCenter={() => changeTab('journals')} onPaperCreated={() => { void loadPapers(); void loadJournalProfiles() }} />}
 
-      {tab === 'journals' && user && !isDemo && <JournalCenterWorkspace userId={user.id} onChanged={() => { void loadJournalProfiles() }} />}
+      {tab === 'journals' && user && !isDemo && <JournalCenterWorkspace key={user.id} userId={user.id} onChanged={() => { void loadJournalProfiles() }} />}
 
       {tab === 'mail' && user && !isDemo && <AcademicMailCenter key={user.id} userId={user.id} />}
       </Suspense>

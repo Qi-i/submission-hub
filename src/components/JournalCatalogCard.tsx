@@ -73,7 +73,7 @@ export default function JournalCatalogCard({ journal, onClick, standalone = fals
     {journal.apc_amount != null && <div className="prep-journal-apc-metric" data-tone="apc">
       <small className="journal-metric-label">APC · {journal.apc_currency || '未注明'}</small>
       <b className="journal-metric-value">{journal.apc_amount}</b>
-      {journal.apc_amount > 0 && !['CNY', 'RMB', 'CNH'].includes((journal.apc_currency || '').trim().toUpperCase()) && <CurrencyCny amount={journal.apc_amount} currency={journal.apc_currency || 'USD'} showOriginal={false} compact className="prep-journal-apc-cny" />}
+      {journal.apc_amount > 0 && !!journal.apc_currency?.trim() && !['CNY', 'RMB', 'CNH'].includes((journal.apc_currency || '').trim().toUpperCase()) && <CurrencyCny amount={journal.apc_amount} currency={journal.apc_currency} showOriginal={false} compact className="prep-journal-apc-cny" />}
     </div>}
   </div>
 
