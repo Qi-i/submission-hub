@@ -4,3 +4,6 @@ export function selectJournalIndex(index,query,favoritesOnly=false){const terms=
 export async function readAllById(readPage,pageSize=500){const rows=[];let cursor=null;for(;;){const batch=await readPage(cursor,pageSize);if(!Array.isArray(batch))throw Error("Invalid journal page");if(!batch.length)return rows;for(const row of batch){if(typeof row.id!=="string"||!row.id||cursor!==null&&row.id<=cursor)throw Error("Non-monotonic journal page");rows.push(row);cursor=row.id}if(rows.length>50000)throw Error("Journal catalog exceeds safe read limit");/* A server may cap the requested page size; only an empty page is terminal. */}}
 
 export function catalogPage(rows,requested,size=60){const pageSize=Math.max(1,Math.min(120,Math.floor(size)||60));const pages=Math.max(1,Math.ceil(rows.length/pageSize));const page=Math.max(0,Math.min(pages-1,Math.floor(requested)||0));return {page,pages,start:rows.length?page*pageSize+1:0,end:Math.min((page+1)*pageSize,rows.length),total:rows.length,items:rows.slice(page*pageSize,(page+1)*pageSize)}}
+
+export function reconcilePendingCatalog(remote,pending,identity){const ids=new Set(remote.map(j=>j.id)),names=new Set(remote.map(j=>identity(j.name)));return pending.filter(j=>!ids.has(j.id)&&!names.has(identity(j.name)))}
+export function definitiveLegacySchemaError(error){return !!error&&["PGRST204","42703"].includes(error.code)}

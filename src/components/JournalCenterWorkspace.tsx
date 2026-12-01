@@ -5,14 +5,14 @@ import { supabase } from '../lib/supabase'
 import { useTheme } from '../lib/theme'
 import type { Paper } from '../lib/types'
 import type { JournalProfile } from '../lib/preparation'
-import { deriveAutomaticJournalProfiles } from '../lib/journal-auto-catalog'
+import { deriveAutomaticJournalProfiles, normalizeJournalIdentity } from '../lib/journal-auto-catalog'
 import { lookupJournalRanks } from '../lib/journal-rank-client'
 import JournalFormEnhanced from './JournalFormEnhanced'
 import JournalCatalogResults from './JournalCatalogResults'
 import LuminousXStatusBar from './LuminousXStatusBar'
 import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
 import { assertJournalUnreferenced, deletePreparationRecord, updatePreparationRecord } from '../lib/preparation-cas'
-import {buildJournalIndex,selectJournalIndex,readAllById} from '../lib/journal-query.mjs'
+import {buildJournalIndex,selectJournalIndex,readAllById,reconcilePendingCatalog,definitiveLegacySchemaError} from '../lib/journal-query.mjs'
 
 interface Props {
   userId: string
@@ -48,7 +48,7 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [editor, setEditor] = useState<JournalProfile | 'new' | null>(null)
   const readVersion = useRef(0)
-  const pendingAutomatic = useRef(new Set<string>())
+  const pendingAutomatic = useRef(new Map<string,JournalProfile>())
 
   const load = useCallback(async (showLoading = true) => {
     const version = ++readVersion.current
@@ -70,22 +70,31 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
       ])
       if(version!==readVersion.current)return
       let current=journalRows.map(normalizeJournal)
-      const pending=new Set<string>()
-      const automatic=deriveAutomaticJournalProfiles(paperRows,current,userId)
-      if (automatic.length && showLoading) {
-        const fullInsert = await (supabase.from('journal_profiles') as any).insert(automatic).select('*')
-        if (!fullInsert.error) current = [...((fullInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
-        else {
-          const legacyInsert = await (supabase.from('journal_profiles') as any).insert(automatic.map(legacyAutomaticJournalPayload)).select('*')
-          if (legacyInsert.error) automatic.forEach(journal => pending.add(journal.id))
-          current = legacyInsert.error ? [...automatic.map(normalizeJournal), ...current] : [...((legacyInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
+      const pending=new Map(reconcilePendingCatalog(current,[...pendingAutomatic.current.values()],normalizeJournalIdentity).map(journal=>[journal.id,journal] as const))
+      const automatic=deriveAutomaticJournalProfiles(paperRows,[...current,...pending.values()],userId)
+      if(automatic.length&&showLoading){
+        // Record the candidate identities before a write. A lost response
+        // cannot cause a new UUID and a second insert on the next refresh.
+        for(const journal of automatic)pending.set(journal.id,journal)
+        pendingAutomatic.current=pending
+        let result=await (supabase.from('journal_profiles') as any).insert(automatic).select('*')
+        if(version!==readVersion.current)return
+        if(definitiveLegacySchemaError(result.error)){
+          result=await (supabase.from('journal_profiles') as any).insert(automatic.map(legacyAutomaticJournalPayload)).select('*')
         }
-        invalidateOnlineJournalProfileCache()
+        if(version!==readVersion.current)return
+        if(!result.error){
+          const confirmed=((result.data||[]) as JournalProfile[]).map(normalizeJournal)
+          for(const row of confirmed)pending.delete(row.id)
+          current=[...confirmed,...current]
+          invalidateOnlineJournalProfileCache()
+        }
       }
+      current=[...pending.values(),...current]
       if (version === readVersion.current) {
         pendingAutomatic.current = pending
         setJournals(current)
-        setReadError('')
+        setReadError(pending.size?'部分投稿历史期刊尚未确认写入；保留待核对档案，不自动重复写入。':'')
       }
     } catch (error) {
       if(version===readVersion.current)setReadError(error instanceof Error?error.message:'期刊目录读取失败；保留上次成功结果')
@@ -102,6 +111,11 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
 
   const saveJournal = async (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => {
     const now = new Date().toISOString()
+    if(data.id&&pendingAutomatic.current.has(data.id)){
+      const result=await (supabase.from('journal_profiles') as any).select('id,updated_at').eq('user_id',userId).eq('id',data.id).maybeSingle()
+      if(result.error)throw result.error
+      if(result.data){await load(false);throw Error('该期刊已写入，请重新打开最新档案后编辑。')}
+    }
     if (data.id && !pendingAutomatic.current.has(data.id)) {
       await updatePreparationRecord(supabase as any, 'journal_profiles', userId, data.id, data.updated_at, cleanPayload(data))
     } else {
@@ -115,6 +129,7 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
   }
 
   const deleteJournal = async (id: string, expectedUpdatedAt?: string) => {
+    if(pendingAutomatic.current.has(id))throw Error('该档案写入状态尚未确认，请先刷新核对后再删除。')
     await assertJournalUnreferenced(supabase as any, userId, id)
     await deletePreparationRecord(supabase as any, 'journal_profiles', userId, id, expectedUpdatedAt)
     invalidateOnlineJournalProfileCache()

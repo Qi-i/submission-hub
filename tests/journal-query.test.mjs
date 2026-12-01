@@ -9,3 +9,11 @@ console.log('journal query: multi-token search, ISSN, stable sorting, 1251 cappe
 
 for(const n of [0,1,59,60,61,1251]){const rows=Array.from({length:n},(_,i)=>i);const first=catalogPage(rows,0);const combined=Array.from({length:first.pages},(_,p)=>catalogPage(rows,p).items).flat();assert.deepEqual(combined,rows);assert.equal(catalogPage(rows,9999).page,first.pages-1);assert.ok(first.items.length<=60);}
 console.log('catalog render window: no omissions, stable order and clamped page');
+
+import {reconcilePendingCatalog,definitiveLegacySchemaError} from '../src/lib/journal-query.mjs';
+const candidate={id:'pending-id',name:' Earth Science '};const identity=name=>name.trim().toLowerCase();
+assert.deepEqual(reconcilePendingCatalog([], [candidate],identity),[candidate]);
+assert.deepEqual(reconcilePendingCatalog([{id:'other',name:'EARTH SCIENCE'}],[candidate],identity),[]);
+assert.deepEqual(reconcilePendingCatalog([{id:'pending-id',name:'Renamed'}],[candidate],identity),[]);
+assert.equal(definitiveLegacySchemaError({code:'PGRST204'}),true);assert.equal(definitiveLegacySchemaError({code:'23505'}),false);assert.equal(definitiveLegacySchemaError({message:'timeout'}),false);
+console.log('pending automatic catalogue identities and definitive schema error checks passed');
