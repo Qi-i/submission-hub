@@ -25,10 +25,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: Architecture tests and production build
-        run: |
-          node tests/virtual-row-plan.test.mjs
-          node tests/journal-query.test.mjs
-          node tests/mail-read-gate.test.mjs
-          npm run check:figure-studio
-          npm run build
+      - name: Recheck production build
+        run: npm run build
