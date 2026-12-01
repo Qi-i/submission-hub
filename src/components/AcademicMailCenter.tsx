@@ -205,8 +205,10 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [page, setPage] = useState(0)
   const [total, setTotal] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
-  const [activeBody, setActiveBody] = useState('')
-  const [bodyLoading, setBodyLoading] = useState(false)
+  const [bodySnapshot,setBodySnapshot]=useState<{key:string;text:string;error?:boolean}|null>(null)
+  const bodyKey=selected?JSON.stringify([userId,selected]):''
+  const activeBody=bodySnapshot?.key===bodyKey?bodySnapshot.text:''
+  const bodyLoading=Boolean(selected&&bodySnapshot?.key!==bodyKey)
   const [mobileDetail, setMobileDetail] = useState(false)
   const [readerFocus, setReaderFocus] = useState(false)
   const readerRef = useRef<HTMLElement | null>(null)
@@ -440,21 +442,25 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     setTranslationProgress(null)
   },[selected,translationLang,translationVisible])
   useEffect(()=>{
-    if(!selected||!matchingSnapshot){setActiveBody('');setBodyLoading(false);return}
+    if(!selected||!matchingSnapshot){setBodySnapshot(null);return}
     let cancelled=false
     const controller=new AbortController()
-    setActiveBody('')
-    setBodyLoading(true)
+    setBodySnapshot(null)
     void (async()=>{
-      const {data,error:detailError}=await (supabase.from('mail_messages') as any)
-        .select('body_text').eq('user_id',userId).eq('id',selected).abortSignal(controller.signal).maybeSingle()
-      if(cancelled)return
-      setBodyLoading(false)
-      if(detailError){setError(detailError.message);return}
-      setActiveBody(data?.body_text||'')
+      try{
+        const {data,error:detailError}=await (supabase.from('mail_messages') as any)
+          .select('body_text').eq('user_id',userId).eq('id',selected).abortSignal(controller.signal).maybeSingle()
+        if(cancelled)return
+        if(detailError){setError(detailError.message);setBodySnapshot({key:bodyKey,text:'',error:true});return}
+        setBodySnapshot({key:bodyKey,text:data?.body_text||''})
+      }catch(caught){
+        if(cancelled)return
+        setError(caught instanceof Error?caught.message:'无法读取邮件正文')
+        setBodySnapshot({key:bodyKey,text:'',error:true})
+      }
     })()
     return ()=>{cancelled=true;controller.abort()}
-  },[selected,userId,matchingSnapshot])
+  },[selected,userId,matchingSnapshot,bodyKey])
   // Each selected message starts at its title; do not carry over the scroll
   // offset from a previously viewed long newsletter or review correspondence.
   useEffect(()=>{if(readerRef.current)readerRef.current.scrollTop=0},[selected])
@@ -1012,13 +1018,13 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
               {translationVisible&&<div className="am-translate-bar">
                 <label>译文语言 <select value={translationLang} onChange={e=>setTranslationLang(e.target.value as 'zh'|'en')}>
                   <option value="zh">简体中文</option><option value="en">English</option></select></label>
-                <button type="button" disabled={translationLoading||bodyLoading} onClick={()=>void runTranslation()}>
+                <button type="button" disabled={translationLoading||bodyLoading||Boolean(bodySnapshot?.key===bodyKey&&bodySnapshot.error)} onClick={()=>void runTranslation()}>
                  <Languages size={14}/>{translationLoading?'翻译中…':'重试 / 续传'}</button>
                 {translationProgress&&<span>已完成 {translationProgress.done}/{translationProgress.total} 段</span>}
               </div>}
               <div ref={innerRef} style={translationVisible?{'--am-original-width':(translationRatio*100).toFixed(2)+'%'} as CSSProperties:undefined}
                 className={translationVisible?'am-parallel-text':'am-single-text'}>
-                <div className="am-original-col"><strong>原文</strong><pre>{bodyLoading?'正在读取邮件正文…':readableMailText(activeBody||active.snippet||'无可读取的正文')}</pre></div>
+                <div className="am-original-col"><strong>原文</strong><pre>{bodyLoading?'正在读取邮件正文…':bodySnapshot?.key===bodyKey&&bodySnapshot.error?'正文读取失败，请刷新后重试':readableMailText(activeBody||active.snippet||'无可读取的正文')}</pre></div>
                 {translationVisible&&<div className="am-parallel-divider" role="separator" tabIndex={0}
                    aria-label="调整原文与译文宽度" aria-orientation="vertical"
                    aria-valuemin={25} aria-valuemax={70} aria-valuenow={Math.round(translationRatio*100)}
