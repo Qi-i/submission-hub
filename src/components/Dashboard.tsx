@@ -434,7 +434,7 @@ export default function Dashboard() {
 
       {tab === 'journals' && user && !isDemo && <JournalCenterWorkspace userId={user.id} onChanged={() => { void loadJournalProfiles() }} />}
 
-      {tab === 'mail' && user && !isDemo && <AcademicMailCenter userId={user.id} />}
+      {tab === 'mail' && user && !isDemo && <AcademicMailCenter key={user.id} userId={user.id} />}
       </Suspense>
 
       {paperLoadError && !isDemo && tab === 'dashboard' && (

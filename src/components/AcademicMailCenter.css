@@ -2011,3 +2011,5 @@ html[data-ui][data-theme="dark"] body .academic-mail-center .am-type-options lab
 .am-attachment-row>span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .am-attachment-row>small{white-space:nowrap}
 .am-attachment-row>button{padding:4px;display:grid;place-items:center;background:transparent;border:0;color:inherit}
+
+.am-list-heading .am-refreshing{font-weight:500;white-space:nowrap;}

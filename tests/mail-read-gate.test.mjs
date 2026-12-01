@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createReadGate,deriveMailFilterIds} from '../src/lib/mail-read-gate.mjs';
+const gate=createReadGate();
+const first=gate.begin('owner-a:all:0');assert.ok(gate.owns(first,'owner-a:all:0'));
+const second=gate.begin('owner-a:all:0');assert.equal(first.controller.signal.aborted,true);assert.equal(gate.owns(first,first.key),false);assert.ok(gate.owns(second,second.key));
+assert.equal(gate.owns(second,'owner-b:all:0'),false);gate.cancel();assert.equal(second.controller.signal.aborted,true);
+const newest=gate.begin('owner-b:all:2');assert.ok(gate.owns(newest,newest.key));
+const folders=[{id:'z',name:'征稿推广'},{id:'a',name:'论文'},{id:'b',name:'广告'}];
+assert.deepEqual(deriveMailFilterIds(folders,['a','z','a','deleted','unfiled']),{typeIds:['a','z'],adIds:['b','z']});
+assert.deepEqual(deriveMailFilterIds([...folders].reverse(),['z','a']),deriveMailFilterIds(folders,['a','z']));
+console.log('mail request gate: cancellation, owner/filter isolation and stable folder signatures passed');

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import MailPersonalization, {DEFAULT_MAIL_VIEWS,MAIL_VIEW_KINDS,type MailViewKind,type MailSettings} from './MailPersonalization'
 import MailToast, {type MailToastKind} from './MailToast'
+import { createReadGate, deriveMailFilterIds } from '../lib/mail-read-gate.mjs'
 import './AcademicMailCenter.css'
 
 type Account = {
@@ -239,7 +240,18 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [composeBody,setComposeBody] = useState('')
   const [composeFiles,setComposeFiles] = useState<File[]>([])
   const [replyId,setReplyId] = useState('')
-  const listSequence = useRef(0)
+  const listGate=useRef(createReadGate())
+  const [snapshotKey,setSnapshotKey]=useState('')
+  const listPaneRef=useRef<HTMLDivElement|null>(null)
+  const filterIds=deriveMailFilterIds(folders,typeFilter)
+  const typeIdsKey=JSON.stringify(filterIds.typeIds)
+  const adIdsKey=JSON.stringify(filterIds.adIds)
+  const filterKey=JSON.stringify([userId,scope,accountFilter,folderFilter,labelFilter,typeFilter.includes('unfiled'),typeIdsKey,hideNoise,adIdsKey,debouncedSearch])
+  const listKey=JSON.stringify([filterKey,page])
+  const currentListKey=useRef(listKey)
+  currentListKey.current=listKey
+  const matchingSnapshot=snapshotKey===listKey
+  const refreshing=loading&&matchingSnapshot
   // Concurrent refreshes (return-to-tab, INSERT event and manual action)
   // must not let an older account/folder snapshot replace a newer one.
   const metadataSequence = useRef(0)
@@ -287,7 +299,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     setSelected(null);
     setMobileDetail(false);
     setReaderFocus(false);
-  }, [scope, accountFilter, folderFilter, labelFilter, typeFilter, hideNoise, debouncedSearch])
+  }, [userId,scope, accountFilter, folderFilter, labelFilter, typeFilter, hideNoise, debouncedSearch])
+  useEffect(()=>{if(listPaneRef.current)listPaneRef.current.scrollTop=0},[listKey])
 
   const loadMetadata = useCallback(async () => {
     const sequence = ++metadataSequence.current
@@ -321,13 +334,15 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   }, [userId])
 
   const loadMessages = useCallback(async () => {
-    const sequence = ++listSequence.current
+    if(currentListKey.current!==listKey)return
+    const token=listGate.current.begin(listKey)
     setLoading(true)
+    try{
     let q=(supabase.from('mail_messages') as any)
       .select('id,account_id,subject,sender_name,sender_address,received_at,first_folder,last_folder,snippet,storage_tier,category,importance,deadline,paper_id,review_response,archived_locally,cloud_archive_path,internet_message_id,extraction,ai_category,ai_summary,ai_tags,ai_action,ai_priority,ai_state,user_note,user_labels,virtual_folder_id',
         {count:'exact'})
-      .eq('user_id',userId).order('received_at',{ascending:false,nullsFirst:false})
-      .range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1)
+      .eq('user_id',userId).order('received_at',{ascending:false,nullsFirst:false}).order('id',{ascending:false})
+      .range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1).abortSignal(token.controller.signal)
     if(scope==='review_invite'||scope==='pending'||scope==='submission_update'){const target=scope==='pending'?'review_invite':scope;q=q.or('category.eq.'+target+',ai_category.eq.'+target)}
     if(scope==='pending') q=q.or('review_response.is.null,review_response.eq.pending')
     if(scope==='important') q=q.or('importance.gte.2,ai_priority.gte.2')
@@ -337,12 +352,12 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     else if(folderFilter!=='all')q=q.eq('virtual_folder_id',folderFilter)
     if(labelFilter!=='all')q=q.contains('user_labels',[labelFilter])
     if(typeFilter.length){
-      const ids=typeFilter.filter(v=>v!=='unfiled'&&folders.some(f=>f.id===v))
+      const ids=JSON.parse(typeIdsKey) as string[]
       const parts=[...(typeFilter.includes('unfiled')?['virtual_folder_id.is.null']:[]),...(ids.length?['virtual_folder_id.in.('+ids.join(',')+')']:[])]
       if(parts.length)q=q.or(parts.join(','))
     }
     if(scope==='all'&&hideNoise){
-      const ads=folders.filter(f=>/征稿|推广|广告|营销|促销/i.test(f.name)).map(f=>f.id)
+      const ads=JSON.parse(adIdsKey) as string[]
       if(ads.length)q=q.or('virtual_folder_id.is.null,virtual_folder_id.not.in.('+ads.join(',')+')')
       q=q.or('sender_address.is.null,and(sender_address.not.ilike.%github%,sender_address.not.ilike.%codex%)')
       q=q.or('sender_name.is.null,and(sender_name.not.ilike.%github%,sender_name.not.ilike.%codex%)')
@@ -354,17 +369,27 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     else if(scope==='spam') q=q.or(folderQuery)
     else if(keywordOr) q=q.or(keywordOr)
     const result=await q
-    if(sequence!==listSequence.current) return
-    setLoading(false)
-    if(result.error) {setError(result.error.message);return}
+
+    if(!listGate.current.owns(token,currentListKey.current))return
+    if(result.error){setError(result.error.message);return}
     const items=(result.data||[]) as Message[]
+    const count=result.count||0
+    if(page>0&&page*PAGE_SIZE>=count){
+      setPage(Math.max(0,Math.ceil(count/PAGE_SIZE)-1));return
+    }
     setMessages(items)
-    setTotal(result.count||0)
+    setTotal(count)
+    setSnapshotKey(listKey)
     setSelected(current=>current && items.some(m=>m.id===current) ? current : items[0]?.id||null)
-  },[userId,page,scope,accountFilter,folderFilter,labelFilter,typeFilter,hideNoise,folders,debouncedSearch])
+    }catch(caught){
+      if(listGate.current.owns(token,currentListKey.current))setError(caught instanceof Error?caught.message:'读取邮件失败')
+    }finally{
+      if(listGate.current.owns(token,currentListKey.current))setLoading(false)
+    }
+  },[userId,page,scope,accountFilter,folderFilter,labelFilter,typeFilter,hideNoise,typeIdsKey,adIdsKey,debouncedSearch,listKey])
 
   useEffect(()=>{void loadMetadata()},[loadMetadata])
-  useEffect(()=>{void loadMessages()},[loadMessages])
+  useEffect(()=>{void loadMessages();return()=>listGate.current.cancel()},[loadMessages])
   // Do not poll the database continuously while the user reads a message.
   // Refresh on returning to the tab; manual refresh remains available.
   useEffect(()=>{
@@ -393,7 +418,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     }
   },[userId,loadMetadata,loadMessages])
 
-  const active=useMemo(()=>messages.find(m=>m.id===selected)||null,[messages,selected])
+  const active=useMemo(()=>matchingSnapshot?messages.find(m=>m.id===selected)||null:null,[matchingSnapshot,messages,selected])
   useEffect(()=>{
     if (!active && !loading && readerFocus) setReaderFocus(false)
   }, [active, loading, readerFocus])
@@ -415,20 +440,21 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     setTranslationProgress(null)
   },[selected,translationLang,translationVisible])
   useEffect(()=>{
-    if(!selected){setActiveBody('');setBodyLoading(false);return}
+    if(!selected||!matchingSnapshot){setActiveBody('');setBodyLoading(false);return}
     let cancelled=false
+    const controller=new AbortController()
     setActiveBody('')
     setBodyLoading(true)
     void (async()=>{
       const {data,error:detailError}=await (supabase.from('mail_messages') as any)
-        .select('body_text').eq('user_id',userId).eq('id',selected).maybeSingle()
+        .select('body_text').eq('user_id',userId).eq('id',selected).abortSignal(controller.signal).maybeSingle()
       if(cancelled)return
       setBodyLoading(false)
       if(detailError){setError(detailError.message);return}
       setActiveBody(data?.body_text||'')
     })()
-    return ()=>{cancelled=true}
-  },[selected,userId])
+    return ()=>{cancelled=true;controller.abort()}
+  },[selected,userId,matchingSnapshot])
   // Each selected message starts at its title; do not carry over the scroll
   // offset from a previously viewed long newsletter or review correspondence.
   useEffect(()=>{if(readerRef.current)readerRef.current.scrollTop=0},[selected])
@@ -438,13 +464,15 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     // SHA-256 source hash and returns a verified cached result if unchanged.
     setTranslation(null)
   },[userId,selected,translationLang,translationVisible])
-  const selectedAccount=useMemo(()=>accounts.find(a=>a.id===active?.account_id),[accounts,active])
+  const accountById=useMemo(()=>new Map(accounts.map(account=>[account.id,account])),[accounts])
+  const folderById=useMemo(()=>new Map(folders.map(folder=>[folder.id,folder])),[folders])
+  const selectedAccount=useMemo(()=>active?accountById.get(active.account_id):undefined,[accountById,active])
   const suggestedPaper = useMemo(()=>{
     if(!active?.extraction?.manuscript_no||active.paper_id)return null
     const target=String(active.extraction.manuscript_no).trim().toLowerCase()
     return papers.find(p=>p.manuscript_no?.trim().toLowerCase()===target)||null
   },[active,papers])
-  const canGoNext=(page+1)*PAGE_SIZE<total
+  const canGoNext=matchingSnapshot&&(page+1)*PAGE_SIZE<total
   const savedViews=(pref?.workspace?.views?.length?pref.workspace.views:DEFAULT_MAIL_VIEWS).filter(v=>v&&MAIL_VIEW_KINDS[v.kind])
   const cloudReady=accounts.filter(a=>a.enabled&&a.cloud_state==='ready').length
 
@@ -904,28 +932,28 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       <section ref={outerRef} style={{'--am-list-width':(listRatio*100).toFixed(2)+'%'} as CSSProperties}
         className={'am-workspace '+(mobileDetail?'show-detail':'')+(pref?.workspace?.compact?' am-compact':'')+(readerFocus?' am-reader-focus':'')} aria-label="邮件列表和阅读区">
         <aside className="am-list-pane">
-          <div className="am-list-heading"><span>邮件列表 <small>{total.toLocaleString('zh-CN')} 封匹配</small></span><span>{page+1} / {Math.max(1,Math.ceil(total/PAGE_SIZE))} 页</span></div>
-          <div className="am-message-list" aria-busy={loading}>
-            {loading&&<div className="am-empty"><RefreshCw size={20}/>正在读取邮件索引…</div>}
-            {!loading&&!messages.length&&<div className="am-empty"><Inbox size={27}/><strong>没有匹配的邮件</strong><span>可以更换筛选条件或先同步邮箱</span></div>}
-            {!loading&&messages.map(m=><button type="button" key={m.id} className={'am-message '+(selected===m.id?'selected':'')} data-category={m.category} data-spam={isSpam(m)?'true':'false'} onClick={()=>{setSelected(m.id);setMobileDetail(true)}}>
+          <div className="am-list-heading"><span>邮件列表 <small>{matchingSnapshot?total.toLocaleString('zh-CN')+' 封匹配':'正在查询'}{refreshing&&<span className="am-refreshing" role="status"> · 更新中</span>}</small></span><span>{page+1} / {matchingSnapshot?Math.max(1,Math.ceil(total/PAGE_SIZE)):"…"} 页</span></div>
+          <div ref={listPaneRef} className="am-message-list" aria-busy={loading}>
+            {loading&&!matchingSnapshot&&<div className="am-empty"><RefreshCw size={20}/>正在读取邮件索引…</div>}
+            {!loading&&matchingSnapshot&&!messages.length&&<div className="am-empty"><Inbox size={27}/><strong>没有匹配的邮件</strong><span>可以更换筛选条件或先同步邮箱</span></div>}
+            {matchingSnapshot&&messages.map(m=><button type="button" key={m.id} className={'am-message '+(selected===m.id?'selected':'')} data-category={m.category} data-spam={isSpam(m)?'true':'false'} onClick={()=>{setSelected(m.id);setMobileDetail(true)}}>
               <div className="am-msg-from"><div className="am-from-group">
-                {accounts.find(a=>a.id===m.account_id)&&<span className="am-source-badge"
-                  title={accounts.find(a=>a.id===m.account_id)?.address}>
-                  <AccountLogo account={accounts.find(a=>a.id===m.account_id)}/>
+                {accountById.get(m.account_id)&&<span className="am-source-badge"
+                  title={accountById.get(m.account_id)?.address}>
+                  <AccountLogo account={accountById.get(m.account_id)}/>
                   </span>}
                 <strong>{m.sender_name||m.sender_address||'未知发件人'}</strong>
                 </div><time>{shortDate(m.received_at)}</time></div>
               <div className="am-msg-subject">{m.subject||'（无主题）'}</div>
               <p>{readableMailText(m.ai_summary||m.snippet||'无邮件预览')}</p>
               <div className="am-msg-labels"><span className={'am-chip am-cat-'+m.category}>{categories[m.category]||'其他'}</span>{(m.ai_priority??m.importance)>=2&&<span className="am-chip">重要</span>}{isSpam(m)&&<span className="am-chip am-spam">垃圾箱来源</span>}{m.deadline&&<span className="am-chip am-deadline"><Clock3 size={11}/>{m.deadline}</span>}{m.ai_category&&m.ai_category!=='other'&&<span className="am-chip am-ai-label">AI：{categories[m.ai_category]||m.ai_category}</span>}
-              <span className="am-chip am-source-name" title={accounts.find(a=>a.id===m.account_id)?.address}>{logoLabel(accounts.find(a=>a.id===m.account_id)||{address:'?',display_name:'',short_label:''} as Account)}</span>
-              {m.virtual_folder_id&&folders.find(f=>f.id===m.virtual_folder_id)&&<span className="am-chip am-folder-chip"><Folder size={10}/>{folders.find(f=>f.id===m.virtual_folder_id)?.name}</span>}
+              <span className="am-chip am-source-name" title={accountById.get(m.account_id)?.address}>{logoLabel(accountById.get(m.account_id)||{address:'?',display_name:'',short_label:''} as Account)}</span>
+              {m.virtual_folder_id&&folderById.get(m.virtual_folder_id)&&<span className="am-chip am-folder-chip"><Folder size={10}/>{folderById.get(m.virtual_folder_id)?.name}</span>}
               {(m.user_labels||[]).slice(0,3).map(tag=><span key={tag} className="am-chip am-user-tag">{tag}</span>)}
               {m.user_note&&<span className="am-chip am-note-icon" title="有备注"><StickyNote size={11}/></span>}</div>
             </button>)}
           </div>
-          <div className="am-pager"><button type="button" disabled={page===0} onClick={()=>setPage(n=>Math.max(0,n-1))}>上一页</button><span>{total?Math.min(page*PAGE_SIZE+1,total)+'–'+Math.min((page+1)*PAGE_SIZE,total):'0'} / {total}</span><button type="button" disabled={!canGoNext} onClick={()=>setPage(n=>n+1)}>下一页</button></div>
+          <div className="am-pager"><button type="button" disabled={!matchingSnapshot||page===0} onClick={()=>setPage(n=>Math.max(0,n-1))}>上一页</button><span>{matchingSnapshot?(total?Math.min(page*PAGE_SIZE+1,total)+'–'+Math.min((page+1)*PAGE_SIZE,total):'0'):'…'} / {matchingSnapshot?total:'…'}</span><button type="button" disabled={!canGoNext} onClick={()=>setPage(n=>n+1)}>下一页</button></div>
         </aside>
         <div className="am-pane-divider" role="separator" tabIndex={0} aria-orientation="vertical"
           aria-label="调整邮件列表与阅读区宽度" aria-valuemin={25} aria-valuemax={70} aria-valuenow={Math.round(listRatio*100)}
