@@ -2013,3 +2013,8 @@ html[data-ui][data-theme="dark"] body .academic-mail-center .am-type-options lab
 .am-attachment-row>button{padding:4px;display:grid;place-items:center;background:transparent;border:0;color:inherit}
 
 .am-list-heading .am-refreshing{font-weight:500;white-space:nowrap;}
+
+/* Shared viewport block virtualization. Actual row content sets each measured height. */
+.qi-virtual-rows,.qi-virtual-block,.qi-virtual-block-content{min-width:0;display:flow-root;}
+.qi-virtual-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px;font-size:11px;}
+.qi-virtual-toolbar button{width:auto!important;min-width:0!important;min-height:0!important;display:inline-flex!important;padding:4px 8px!important;font-size:11px;}

@@ -1,3 +1,4 @@
+import VirtualRows from '../ui/VirtualRows'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PtrEvent, type KeyboardEvent as KeyEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import {
@@ -942,7 +943,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           <div ref={listPaneRef} className="am-message-list" aria-busy={loading}>
             {loading&&!matchingSnapshot&&<div className="am-empty"><RefreshCw size={20}/>正在读取邮件索引…</div>}
             {!loading&&matchingSnapshot&&!messages.length&&<div className="am-empty"><Inbox size={27}/><strong>没有匹配的邮件</strong><span>可以更换筛选条件或先同步邮箱</span></div>}
-            {matchingSnapshot&&messages.map(m=><button type="button" key={m.id} className={'am-message '+(selected===m.id?'selected':'')} data-category={m.category} data-spam={isSpam(m)?'true':'false'} onClick={()=>{setSelected(m.id);setMobileDetail(true)}}>
+            {matchingSnapshot&&<VirtualRows rows={messages} estimate={128} threshold={24} blockSize={8} render={m=><button type="button" key={m.id} className={'am-message '+(selected===m.id?'selected':'')} data-category={m.category} data-spam={isSpam(m)?'true':'false'} onClick={()=>{setSelected(m.id);setMobileDetail(true)}}>
               <div className="am-msg-from"><div className="am-from-group">
                 {accountById.get(m.account_id)&&<span className="am-source-badge"
                   title={accountById.get(m.account_id)?.address}>
@@ -957,7 +958,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
               {m.virtual_folder_id&&folderById.get(m.virtual_folder_id)&&<span className="am-chip am-folder-chip"><Folder size={10}/>{folderById.get(m.virtual_folder_id)?.name}</span>}
               {(m.user_labels||[]).slice(0,3).map(tag=><span key={tag} className="am-chip am-user-tag">{tag}</span>)}
               {m.user_note&&<span className="am-chip am-note-icon" title="有备注"><StickyNote size={11}/></span>}</div>
-            </button>)}
+            </button>}/>}
           </div>
           <div className="am-pager"><button type="button" disabled={!matchingSnapshot||page===0} onClick={()=>setPage(n=>Math.max(0,n-1))}>上一页</button><span>{matchingSnapshot?(total?Math.min(page*PAGE_SIZE+1,total)+'–'+Math.min((page+1)*PAGE_SIZE,total):'0'):'…'} / {matchingSnapshot?total:'…'}</span><button type="button" disabled={!canGoNext} onClick={()=>setPage(n=>n+1)}>下一页</button></div>
         </aside>
