@@ -26,7 +26,7 @@
     "build": "npm run typecheck && vite build",
     "check:privacy": "node scripts/check-sample-privacy.mjs",
     "check:release": "node scripts/check-release-consistency.mjs",
-    "check:journal-selection": "node scripts/check-journal-selection-metadata.mjs && node tests/journal-query.test.mjs && node --test tests/academic-data-contract.test.mjs",
+    "check:journal-selection": "node scripts/check-journal-selection-metadata.mjs && node tests/journal-query.test.mjs && node --test tests/academic-data-contract.test.mjs tests/academic-delta.test.mjs",
     "check:journal-rank-display": "node scripts/check-journal-rank-display.mjs",
     "check:figure-studio": "node tests/figure-studio-contract.mjs && node tests/ratio-tiling-tests.mjs && node tests/figure-ratio-layout.test.mjs",
     "check:preparation-unified": "node tests/preparation-unified-contract.mjs",
@@ -36,7 +36,7 @@
     "check:qihub-native-source": "node tests/qihub-native-source-feed.mjs && node tests/qihub-native-topic-crud.mjs && node tests/qihub-native-journal-crud.mjs && node tests/qihub-native-manuscript-crud.mjs && node tests/qihub-native-paper-timeline-crud.mjs",
     "check:mail-center": "node tests/academic-mail-center-contract.mjs && node tests/mail-attachment-mime-contract.mjs && node --test tests/mail-ai-protocols.test.mjs tests/ledger-draft-handoff.test.mjs tests/ai-usage.test.mjs && node tests/mail-read-gate.test.mjs",
     "check:submission-business": "node tests/submission-status-business.test.mjs",
-    "check:paper-cas": "node --test tests/paper-field-merge.test.mjs tests/preparation-cas.test.mjs tests/academic-revision-db.test.mjs",
+    "check:paper-cas": "node --test tests/paper-field-merge.test.mjs tests/preparation-cas.test.mjs tests/academic-revision-db.test.mjs tests/academic-delta-db.test.mjs",
     "verify": "npm run check:release && npm run check:privacy && npm run check:figure-studio && npm run check:preparation-unified && npm run check:workspace-recovery && npm run check:backup-structure && npm run check:online-only && npm run check:qihub-native-source && npm run check:mail-center && npm run check:submission-business && npm run check:paper-cas && node tests/journal-auto-catalog-check.mjs && npm run check:journal-selection && npm run check:journal-rank-display && node tests/visual/document-storage-check.mjs && npm run build",
     "preview": "vite preview"
   },
