@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSourceRefresh } from '../lib/use-source-refresh'
 import { lookupJournalRanks } from '../lib/journal-rank-client'
-import { deriveAutomaticJournalProfiles } from '../lib/journal-auto-catalog'
+import { readAcademicRows } from '../lib/academic-read'
+import { catalogIntents, reconcileAcademicCatalog } from '../lib/academic-catalog'
 import { supabase } from '../lib/supabase'
 import type { Paper } from '../lib/types'
 import type { JournalProfile, ManuscriptDraft, PreparationSnapshot, ResearchTopic } from '../lib/preparation'
 import { createDefaultChecklist } from '../lib/preparation'
 import { assertJournalUnreferenced, deletePreparationRecord, updatePreparationRecord } from '../lib/preparation-cas'
-import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
 import PreparationWorkspaceSuite from './PreparationWorkspaceSuite'
 import type { PreparationSection } from './preparation/PreparationNavigation'
 
@@ -26,17 +26,6 @@ function cleanPayload<T extends Record<string, any>>(data: T) {
   return payload
 }
 
-function legacyAutomaticJournalPayload(journal: JournalProfile) {
-  const {
-    name_zh, official_abbreviation, scope_zh, selection_tags, selection_notes,
-    ...legacy
-  } = journal
-  return {
-    ...legacy,
-    notes: journal.notes || '系统根据投稿历史自动建立的简易期刊档案。',
-  }
-}
-
 function localDateString() {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -48,22 +37,13 @@ function readableError(error: unknown, fallback: string) {
     : fallback
 }
 
-function normalizeJournal(journal: JournalProfile): JournalProfile {
-  return {
-    ...journal,
-    third_party_links: Array.isArray(journal.third_party_links) ? journal.third_party_links : [],
-    subject_tags: Array.isArray(journal.subject_tags) ? journal.subject_tags : [],
-    selection_tags: Array.isArray(journal.selection_tags) ? journal.selection_tags : [],
-    indexing: Array.isArray(journal.indexing) ? journal.indexing : [],
-  }
-}
-
 export default function OnlinePreparationWorkspace({ userId, section, onSectionChange, onPaperCreated, onOpenJournalCenter }: Props) {
   const [snapshot, setSnapshot] = useState<PreparationSnapshot>(emptySnapshot)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const loadVersion = useRef(0)
-  const pendingAutomatic = useRef(new Set<string>())
+  const pendingAutomatic = useRef(new Map<string,JournalProfile>())
+  const [catalogWarning,setCatalogWarning]=useState('')
 
   const load = useCallback(async (showLoading = true, refreshOnly = false) => {
     const version = ++loadVersion.current
@@ -71,61 +51,28 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
     if (!refreshOnly) setError('')
 
     try {
-      const [journalResult, topicResult, draftResult, paperResult] = await Promise.all([
-        (supabase.from('journal_profiles') as any).select('*').order('updated_at', { ascending: false }),
-        (supabase.from('research_topics') as any).select('*').order('updated_at', { ascending: false }),
-        (supabase.from('manuscript_drafts') as any).select('*').order('updated_at', { ascending: false }),
-        (supabase.from('papers') as any).select('*').order('updated_at', { ascending: false }),
+      const isCurrent=()=>version===loadVersion.current
+      const [journalRows,topics,drafts,paperRows]=await Promise.all([
+        readAcademicRows<JournalProfile>('journal_profiles',userId,'*',isCurrent),
+        readAcademicRows<ResearchTopic>('research_topics',userId,'*',isCurrent),
+        readAcademicRows<ManuscriptDraft>('manuscript_drafts',userId,'*',isCurrent),
+        refreshOnly?Promise.resolve([] as Paper[]):readAcademicRows<Paper>('papers',userId,'id,user_id,journal,status,submitted_date,updated_at,last_status_date,journal_url,apc_amount,apc_currency,quartile_jcr,quartile_cas,journal_apc_note',isCurrent),
       ])
-
-      if (version !== loadVersion.current) return
-      const firstError = journalResult.error || topicResult.error || draftResult.error || paperResult.error
-      if (firstError) throw firstError
-
-      let journals = ((journalResult.data || []) as JournalProfile[]).map(normalizeJournal)
-      const pending = new Set<string>()
-      const automaticJournals = deriveAutomaticJournalProfiles((paperResult.data || []) as Paper[], journals, userId)
-      if (automaticJournals.length && !refreshOnly) {
-        let persisted: JournalProfile[] = []
-        const fullInsert = await (supabase.from('journal_profiles') as any)
-          .insert(automaticJournals)
-          .select('*')
-
-        if (!fullInsert.error) {
-          persisted = ((fullInsert.data || []) as JournalProfile[]).map(normalizeJournal)
-        } else {
-          console.warn('Persist automatic journal profiles with current schema failed; retrying legacy-compatible fields:', fullInsert.error)
-          const legacyInsert = await (supabase.from('journal_profiles') as any)
-            .insert(automaticJournals.map(legacyAutomaticJournalPayload))
-            .select('*')
-          if (!legacyInsert.error) {
-            persisted = ((legacyInsert.data || []) as JournalProfile[]).map(normalizeJournal)
-          } else {
-            console.warn('Automatic journal profiles will remain visible in memory for this session:', legacyInsert.error)
-          }
-        }
-
-        const visibleAutomatic = persisted.length
-          ? persisted
-          : automaticJournals.map(normalizeJournal)
-        if (!persisted.length) automaticJournals.forEach(journal => pending.add(journal.id))
-        journals = [...visibleAutomatic, ...journals]
-        if (persisted.length) invalidateOnlineJournalProfileCache()
-      }
-
-      if (version !== loadVersion.current) return
-      pendingAutomatic.current = pending
+      const result=await reconcileAcademicCatalog(userId,journalRows,paperRows,pendingAutomatic.current,isCurrent,pending=>{pendingAutomatic.current=pending},!refreshOnly)
+      if(!isCurrent())return
+      setCatalogWarning(result.pending.size?'部分投稿历史期刊尚未确认写入；请刷新核对，不会自动重复写入。':'')
+      const recent=<T extends {updated_at?:string|null}>(rows:T[])=>rows.sort((a,b)=>(b.updated_at||'').localeCompare(a.updated_at||''))
       setError('')
       setSnapshot({
-        journals,
-        topics: ((topicResult.data || []) as ResearchTopic[]).map(topic => ({
+        journals:recent(result.rows),
+        topics: recent(topics).map(topic => ({
           ...topic,
           keywords: Array.isArray(topic.keywords) ? topic.keywords : [],
           methods: Array.isArray(topic.methods) ? topic.methods : [],
           data_sources: Array.isArray(topic.data_sources) ? topic.data_sources : [],
           links: Array.isArray(topic.links) ? topic.links : [],
         })),
-        drafts: ((draftResult.data || []) as ManuscriptDraft[]).map(draft => ({
+        drafts: recent(drafts).map(draft => ({
           ...draft,
           checklist: Array.isArray(draft.checklist) && draft.checklist.length ? draft.checklist : createDefaultChecklist(),
           target_journal_ids: Array.isArray(draft.target_journal_ids) ? draft.target_journal_ids : [],
@@ -139,7 +86,7 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
       console.error('Load preparation workspace failed:', caught)
       if (!refreshOnly) setError(readableError(caught, '投稿准备数据加载失败'))
     } finally {
-      if (version === loadVersion.current && showLoading) setLoading(false)
+      if (version === loadVersion.current) setLoading(false)
     }
   }, [userId])
 
@@ -151,22 +98,26 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
 
   const saveJournal = async (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => {
     const now = new Date().toISOString()
+    if(data.id&&pendingAutomatic.current.has(data.id)){
+      const result=await (supabase.from('journal_profiles') as any).select('id,updated_at').eq('user_id',userId).eq('id',data.id).maybeSingle()
+      if(result.error)throw result.error
+      if(result.data){await load(false);throw Error('该期刊已写入，请重新打开最新档案后编辑。')}
+    }
     if (data.id && !pendingAutomatic.current.has(data.id)) {
       await updatePreparationRecord(supabase as any, 'journal_profiles', userId, data.id, data.updated_at, cleanPayload(data))
     } else {
       // Only an explicitly tracked, never-confirmed automatic suggestion may be inserted with an existing id.
       const { error } = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: data.id || crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
       if (error) throw error
-      if (data.id) pendingAutomatic.current.delete(data.id)
+      if(data.id){pendingAutomatic.current.delete(data.id);catalogIntents(userId).clear(data.id)}
     }
-    invalidateOnlineJournalProfileCache()
     await load(false)
   }
 
   const deleteJournal = async (journalId: string, expectedUpdatedAt?: string) => {
+    if(pendingAutomatic.current.has(journalId))throw Error('该档案写入状态尚未确认，请刷新核对。')
     await assertJournalUnreferenced(supabase as any, userId, journalId)
     await deletePreparationRecord(supabase as any, 'journal_profiles', userId, journalId, expectedUpdatedAt)
-    invalidateOnlineJournalProfileCache()
     await load(false)
   }
 
@@ -237,6 +188,7 @@ export default function OnlinePreparationWorkspace({ userId, section, onSectionC
   }
 
   return <div className="online-preparation-shell">
+    {catalogWarning&&<div role="status" className="prep-load-error">{catalogWarning}</div>}
     {error
       ? <div className="prep-load-error"><h3>投稿准备数据暂时无法加载</h3><p>请检查网络连接后重试。</p><button className="btn btn-primary btn-sm" onClick={() => void load()}>重新加载</button></div>
       : <PreparationWorkspaceSuite section={section} onSectionChange={onSectionChange} onOpenJournalCenter={onOpenJournalCenter} snapshot={snapshot} loading={loading} onSaveJournal={saveJournal} onDeleteJournal={deleteJournal} onSaveTopic={saveTopic} onDeleteTopic={deleteTopic} onSaveDraft={saveDraft} onDeleteDraft={deleteDraft} onPromoteDraft={promoteDraft} onLookupJournalRanks={lookupJournalRanks} onDraftFigureCountChange={syncDraftFigureCount} />}
