@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import MailPersonalization, {DEFAULT_MAIL_VIEWS,MAIL_VIEW_KINDS,type MailViewKind,type MailSettings} from './MailPersonalization'
 import MailToast, {type MailToastKind} from './MailToast'
-import { createReadGate, deriveMailFilterIds } from '../lib/mail-read-gate.mjs'
+import { createReadGate, deriveMailFilterIds, createCoalescedRefresh } from '../lib/mail-read-gate.mjs'
 import './AcademicMailCenter.css'
 
 type Account = {
@@ -207,7 +207,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [total, setTotal] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
   const [bodySnapshot,setBodySnapshot]=useState<{key:string;text:string;error?:boolean}|null>(null)
-  const bodyKey=selected?JSON.stringify([userId,selected]):''
+  const [bodyRevision,setBodyRevision]=useState(0)
+  const bodyKey=selected?JSON.stringify([userId,selected,bodyRevision]):''
   const activeBody=bodySnapshot?.key===bodyKey?bodySnapshot.text:''
   const bodyLoading=Boolean(selected&&bodySnapshot?.key!==bodyKey)
   const [mobileDetail, setMobileDetail] = useState(false)
@@ -391,35 +392,39 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     }
   },[userId,page,scope,accountFilter,folderFilter,labelFilter,typeFilter,hideNoise,typeIdsKey,adIdsKey,debouncedSearch,listKey])
 
-  useEffect(()=>{void loadMetadata()},[loadMetadata])
+  useEffect(()=>{void loadMetadata();return()=>{metadataSequence.current++}},[loadMetadata])
   useEffect(()=>{void loadMessages();return()=>listGate.current.cancel()},[loadMessages])
-  // Do not poll the database continuously while the user reads a message.
-  // Refresh on returning to the tab; manual refresh remains available.
+  // Keep a single owner-scoped subscription while filters and pages change.
+  const latestRefresh=useRef({loadMetadata,loadMessages,selected})
+  latestRefresh.current={loadMetadata,loadMessages,selected}
   useEffect(()=>{
+    let dirtyBodyId:string|null=null
+    const batch=createCoalescedRefresh(async()=>{
+      const current=latestRefresh.current
+      if(dirtyBodyId&&dirtyBodyId===current.selected)setBodyRevision(v=>v+1)
+      dirtyBodyId=null
+      await Promise.all([current.loadMetadata(),current.loadMessages()])
+    },caught=>setError(caught instanceof Error?caught.message:'邮件同步刷新失败'),
+      (callback,delay)=>window.setTimeout(callback,delay),id=>window.clearTimeout(id))
     const onReturn=()=>{if(document.visibilityState==='visible'){
-      void loadMetadata();void loadMessages()
+      dirtyBodyId=latestRefresh.current.selected
+      batch.request()
     }}
     document.addEventListener('visibilitychange',onReturn)
-    return ()=>{
-      document.removeEventListener('visibilitychange',onReturn)
-    }
-  },[loadMetadata,loadMessages])
-
-  // New archived messages appear without refreshing every minute.
-  // Coalesce a batch of Supabase INSERT events into one metadata/list query.
-  useEffect(()=>{
-    let scheduled:ReturnType<typeof setTimeout>|undefined
-    const channel=supabase.channel('academic-mail-insert-'+userId)
+    const channel=supabase.channel('academic-mail-changes-'+userId)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'mail_messages',
-        filter:'user_id=eq.'+userId},()=>{
-        if(scheduled!==undefined)window.clearTimeout(scheduled)
-        scheduled=window.setTimeout(()=>{void loadMetadata();void loadMessages()},800)
+        filter:'user_id=eq.'+userId},()=>batch.request())
+      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'mail_messages',
+        filter:'user_id=eq.'+userId},payload=>{
+        if(payload.new.id===latestRefresh.current.selected)dirtyBodyId=latestRefresh.current.selected
+        batch.request()
       }).subscribe()
     return ()=>{
-      if(scheduled!==undefined)window.clearTimeout(scheduled)
+      document.removeEventListener('visibilitychange',onReturn)
+      batch.dispose()
       void supabase.removeChannel(channel)
     }
-  },[userId,loadMetadata,loadMessages])
+  },[userId])
 
   const active=useMemo(()=>matchingSnapshot?messages.find(m=>m.id===selected)||null:null,[matchingSnapshot,messages,selected])
   useEffect(()=>{
@@ -441,7 +446,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     translationJob.current++
     setTranslationLoading(false)
     setTranslationProgress(null)
-  },[selected,translationLang,translationVisible])
+  },[selected,translationLang,translationVisible,bodyRevision])
   useEffect(()=>{
     if(!selected||!matchingSnapshot){setBodySnapshot(null);return}
     let cancelled=false
@@ -470,7 +475,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     // Never reuse a translation solely by message_id. The server checks its
     // SHA-256 source hash and returns a verified cached result if unchanged.
     setTranslation(null)
-  },[userId,selected,translationLang,translationVisible])
+  },[userId,selected,translationLang,translationVisible,bodyRevision])
   const accountById=useMemo(()=>new Map(accounts.map(account=>[account.id,account])),[accounts])
   const folderById=useMemo(()=>new Map(folders.map(folder=>[folder.id,folder])),[folders])
   const selectedAccount=useMemo(()=>active?accountById.get(active.account_id):undefined,[accountById,active])
@@ -657,9 +662,11 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       }
       // Never claim a note or cross-mailbox label was saved when RLS or a
       // concurrent archive deletion made the UPDATE match zero rows.
+      listGate.current.cancel()
       setMessages(current=>current.map(m=>m.id===id?{...m,...changes} as Message:m))
       setNotice('邮件信息已更新')
-      void loadMetadata()
+      // Requery the current filter after a committed mutation; it may have moved out of view.
+      await Promise.all([latestRefresh.current.loadMetadata(),latestRefresh.current.loadMessages()])
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setBusy(null)}
   }
@@ -842,7 +849,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const dismissNotice=useCallback(()=>setNotice(''),[])
   const dismissWarning=useCallback(()=>setWarning(''),[])
     const goToAccounts=()=>{setWorkspace('accounts');setNotice('');setError('')}
-  const refresh=async()=>{setNotice('');await Promise.all([loadMessages(),loadMetadata()])}
+  const refresh=async()=>{setNotice('');setBodyRevision(v=>v+1);await Promise.all([loadMessages(),loadMetadata()])}
 
   return <main className={'academic-mail-center am-mode-'+workspace}>
     <header className="am-header am-command-header">
