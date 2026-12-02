@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
 import type { UserProfile } from './types'
 import { ADMIN_ID } from './types'
 import { DEMO_PROFILE } from './demo-data'
+import { createAuthSessionFence } from './auth-session-fence.mjs'
+import { activateAcademicReadOwner } from './academic-read'
 
 export type AccountThemeMode = 'light' | 'dark' | 'system'
 export type AccountUiMode = 'luminous' | 'luminous-x'
@@ -116,80 +118,78 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isDemo, setIsDemo] = useState(false)
   const [experiencePreferences, setExperiencePreferences] = useState<ExperiencePreferences>({})
 
+  const fence=useRef(createAuthSessionFence()).current
+  const demoMode=useRef(false)
+  const signingOut=useRef(false)
+  const preferenceWriteVersion=useRef(0)
+
   const enterDemo = () => {
+    if(signingOut.current)return
+    fence.block()
+    activateAcademicReadOwner(null)
+    demoMode.current=true
     setUser(DEMO_PROFILE)
     setExperiencePreferences({})
     setIsDemo(true)
+    setLoading(false)
   }
 
   const exitDemo = () => {
+    fence.block()
+    activateAcademicReadOwner(null)
+    demoMode.current=false
     setUser(null)
     setExperiencePreferences({})
     setIsDemo(false)
   }
 
   useEffect(() => {
-    let active = true
-
-    const applySessionUser = async (authUser: AuthUserLike) => {
-      const username = usernameFromUser(authUser)
-      await ensureProfile(authUser.id, username, authUser.user_metadata?.avatar_url)
-      const profile = await fetchProfile(authUser.id)
-      if (active) {
-        setExperiencePreferences(readExperiencePreferences(authUser.user_metadata))
-        setUser(profile || fallbackProfile(authUser))
+    let active=true
+    const timers=new Set<number>()
+    // INITIAL_SESSION is emitted by the same subscription as subsequent
+    // sign-in/out events. Avoid an independent getSession result racing it.
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+      if(!active||demoMode.current||signingOut.current)return
+      const authUser=session?.user
+      const ticket=fence.begin(authUser?.id||null)
+      if(!ticket)return
+      if(ticket.changed||!authUser){
+        activateAcademicReadOwner(null)
+        setUser(null)
+        setExperiencePreferences({})
+        setLoading(!!authUser)
       }
-    }
-
-    const loadSession = async () => {
-      try {
-        const { data: { session }, error } = await supabase.auth.getSession()
-        if (error) console.error('Load auth session error:', error)
-        if (!active) return
-        if (session?.user) await applySessionUser(session.user)
-        else {
-          setUser(null)
-          setExperiencePreferences({})
+      if(!authUser){setLoading(false);return}
+      const current=()=>active&&fence.current(ticket)
+      const timer=window.setTimeout(async()=>{
+        timers.delete(timer)
+        if(!current())return
+        try{
+          const username=usernameFromUser(authUser)
+          await ensureProfile(authUser.id,username,authUser.user_metadata?.avatar_url,current)
+          if(!current())return
+          const profile=await fetchProfile(authUser.id)
+          if(!current())return
+          setExperiencePreferences(readExperiencePreferences(authUser.user_metadata))
+          setUser(profile||fallbackProfile(authUser))
+        }catch(error){
+          if(!current())return
+          console.error('Apply auth state failed:',error)
+          setExperiencePreferences(readExperiencePreferences(authUser.user_metadata))
+          setUser(fallbackProfile(authUser))
+        }finally{
+          if(current())setLoading(false)
         }
-      } catch (error) {
-        console.error('Load auth session failed:', error)
-        if (active) {
-          setUser(null)
-          setExperiencePreferences({})
-        }
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    void loadSession()
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      window.setTimeout(async () => {
-        if (!active) return
-        try {
-          if (session?.user) await applySessionUser(session.user)
-          else {
-            setUser(null)
-            setExperiencePreferences({})
-          }
-        } catch (error) {
-          console.error('Apply auth state failed:', error)
-          if (session?.user && active) {
-            setExperiencePreferences(readExperiencePreferences(session.user.user_metadata))
-            setUser(fallbackProfile(session.user))
-          }
-        } finally {
-          if (active) setLoading(false)
-        }
-      }, 0)
+      },0)
+      timers.add(timer)
     })
-
-    return () => {
-      active = false
+    return()=>{
+      active=false
+      fence.begin(null)
+      for(const timer of timers)window.clearTimeout(timer)
       subscription.unsubscribe()
     }
-  }, [])
+  },[fence])
 
   async function fetchProfile(userId: string): Promise<UserProfile | null> {
     const { data, error } = await supabase
@@ -197,7 +197,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('*')
       .eq('id', userId)
       .maybeSingle()
-    if (error || !data) {
+    if (error || !data || (data as any).id!==userId) {
       if (error) console.error('Fetch profile error:', error)
       return null
     }
@@ -212,14 +212,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function ensureProfile(userId: string, username: string, avatarUrl?: string) {
+  async function ensureProfile(userId: string, username: string, avatarUrl?: string, current:()=>boolean=()=>true) {
+    if(!current())return
     const { data: existing, error: readError } = await supabase
       .from('user_profiles')
       .select('id')
       .eq('id', userId)
       .maybeSingle()
 
-    if (readError) console.error('Check profile error:', readError)
+    if(!current())return
+    if (readError) {console.error('Check profile error:', readError);return}
     if (existing) return
 
     const profile = {
@@ -231,7 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.from('user_profiles').insert(profile as any)
     if (!error || error.code === '23505' && error.message?.toLocaleLowerCase().includes('id')) return
 
-    if (error.code === '23505') {
+    if (error.code === '23505' && current()) {
       const uniqueName = `${username}-${userId.slice(0, 4)}`
       const { error: retryError } = await supabase.from('user_profiles').insert({ ...profile, username: uniqueName, display_name: uniqueName } as any)
       if (retryError && retryError.code !== '23505') console.error('Create unique profile error:', retryError)
@@ -241,6 +243,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const signInWithGithub = async () => {
+    if(signingOut.current)return '正在退出账号，请稍后重试。'
+    fence.allow()
     try {
       const redirectTo = oauthRedirectUrl()
       const { error } = await supabase.auth.signInWithOAuth({
@@ -283,10 +287,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const signInWithEmail = async (email: string, password: string) => {
+    if(signingOut.current)return '正在退出账号，请稍后重试。'
+    fence.allow()
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
       if (error) return error.message
-      if (data.user) await ensureProfile(data.user.id, usernameFromUser(data.user), data.user.user_metadata?.avatar_url)
       return null
     } catch (error) {
       return errorMessage(error, '邮箱登录失败，请稍后重试。')
@@ -296,6 +301,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUpWithEmail = async (email: string, password: string, username: string) => {
     const cleanedUsername = username.trim()
     if (!cleanedUsername) return '请输入用户名。'
+    if(signingOut.current)return '正在退出账号，请稍后重试。'
+    fence.allow()
     try {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
@@ -304,7 +311,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       if (error) return error.message
       if (data.user && !data.session) return '注册成功！请检查邮箱完成验证后再登录。'
-      if (data.user) await ensureProfile(data.user.id, cleanedUsername)
       return null
     } catch (error) {
       return errorMessage(error, '注册失败，请稍后重试。')
@@ -312,30 +318,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const signOut = async () => {
+    if(signingOut.current)return
+    signingOut.current=true
+    fence.block()
+    activateAcademicReadOwner(null)
+    demoMode.current=false
+    setUser(null)
+    setExperiencePreferences({})
+    setIsDemo(false)
+    setLoading(true)
     try {
-      const { error } = await supabase.auth.signOut()
-      if (error) console.error('Sign out error:', error)
-    } finally {
-      setUser(null)
-      setExperiencePreferences({})
-      setIsDemo(false)
+      const {error}=await supabase.auth.signOut()
+      if(error)console.error('Sign out error:',error)
+    }finally{
+      signingOut.current=false
+      setLoading(false)
     }
   }
 
   const updateAuthorName = async (name: string): Promise<boolean> => {
-    if (!user) return false
-    const cleanedName = name.trim()
-    const { error } = await ((supabase.from('user_profiles') as any).update({ author_name: cleanedName || null })).eq('id', user.id)
-    if (error) {
-      console.error('updateAuthorName error:', error)
-      return false
-    }
-    setUser(current => current ? { ...current, author_name: cleanedName || null } : current)
+    if(!user||isDemo)return false
+    const ticket=fence.capture(user.id)
+    if(!ticket)return false
+    const cleanedName=name.trim()
+    const {data,error}=await ((supabase.from('user_profiles') as any).update({author_name:cleanedName||null})).eq('id',user.id).select('id').maybeSingle()
+    if(error||data?.id!==user.id||!fence.owns(ticket))return false
+    setUser(current=>fence.owns(ticket)&&current?.id===user.id?{...current,author_name:cleanedName||null}:current)
     return true
   }
 
   const updateExperiencePreferences = useCallback(async (patch: ExperiencePreferences): Promise<boolean> => {
     if (!user || isDemo) return false
+    const ticket=fence.capture(user.id)
+    if(!ticket)return false
+    const version=++preferenceWriteVersion.current
     const metadata: Record<string, string> = {}
     if (patch.mode) metadata[EXPERIENCE_META.mode] = patch.mode
     if (patch.uiMode) metadata[EXPERIENCE_META.uiMode] = patch.uiMode
@@ -347,11 +363,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error('Update experience preferences error:', error)
       return false
     }
-    setExperiencePreferences(data.user
-      ? readExperiencePreferences(data.user.user_metadata)
-      : current => ({ ...current, ...patch }))
+    if(!fence.owns(ticket)||version!==preferenceWriteVersion.current||data.user?.id!==user.id)return false
+    const preferences=readExperiencePreferences(data.user.user_metadata)
+    setExperiencePreferences(current=>fence.owns(ticket)&&version===preferenceWriteVersion.current?preferences:current)
     return true
-  }, [user, isDemo])
+  }, [user, isDemo, fence])
 
   return (
     <AuthContext.Provider value={{
