@@ -5,14 +5,14 @@ import { supabase } from '../lib/supabase'
 import { useTheme } from '../lib/theme'
 import type { Paper } from '../lib/types'
 import type { JournalProfile } from '../lib/preparation'
-import { deriveAutomaticJournalProfiles, normalizeJournalIdentity } from '../lib/journal-auto-catalog'
 import { lookupJournalRanks } from '../lib/journal-rank-client'
 import JournalFormEnhanced from './JournalFormEnhanced'
 import JournalCatalogResults from './JournalCatalogResults'
 import LuminousXStatusBar from './LuminousXStatusBar'
-import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
 import { assertJournalUnreferenced, deletePreparationRecord, updatePreparationRecord } from '../lib/preparation-cas'
-import {buildJournalIndex,selectJournalIndex,readAllById,reconcilePendingCatalog,definitiveLegacySchemaError,automaticJournalId,automaticJournalIntentStore} from '../lib/journal-query.mjs'
+import {buildJournalIndex,selectJournalIndex} from '../lib/journal-query.mjs'
+import {readAcademicRows} from '../lib/academic-read'
+import {catalogIntents,reconcileAcademicCatalog} from '../lib/academic-catalog'
 
 interface Props {
   userId: string
@@ -20,25 +20,11 @@ interface Props {
 }
 
 
-function normalizeJournal(journal: JournalProfile): JournalProfile {
-  return {
-    ...journal,
-    third_party_links: Array.isArray(journal.third_party_links) ? journal.third_party_links : [],
-    subject_tags: Array.isArray(journal.subject_tags) ? journal.subject_tags : [],
-    selection_tags: Array.isArray(journal.selection_tags) ? journal.selection_tags : [],
-    indexing: Array.isArray(journal.indexing) ? journal.indexing : [],
-  }
-}
-
 function cleanPayload<T extends Record<string, any>>(data: T) {
   const { id, user_id, created_at, updated_at, ...payload } = data
   return payload
 }
 
-function legacyAutomaticJournalPayload(journal: JournalProfile) {
-  const { name_zh, official_abbreviation, scope_zh, selection_tags, selection_notes, ...legacy } = journal
-  return { ...legacy, notes: journal.notes || '系统根据投稿历史自动建立的简易期刊档案。' }
-}
 export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
   const { uiMode } = useTheme()
   const [journals, setJournals] = useState<JournalProfile[]>([])
@@ -49,72 +35,21 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
   const [editor, setEditor] = useState<JournalProfile | 'new' | null>(null)
   const readVersion = useRef(0)
   const pendingAutomatic = useRef(new Map<string,JournalProfile>())
-  const intents=useMemo(()=>{
-    let storage:Storage|undefined
-    try{storage=globalThis.localStorage}catch{/* Storage blocked: defer automatic writes. */}
-    return automaticJournalIntentStore(userId,storage)
-  },[userId])
+  const intents=useMemo(()=>catalogIntents(userId),[userId])
 
   const load = useCallback(async (showLoading = true) => {
     const version = ++readVersion.current
     if (showLoading) setLoading(true)
     try {
-      const read=async<T extends {id:string}>(table:'journal_profiles'|'papers',columns:string):Promise<T[]>=>readAllById<T>(async(cursor,size)=>{
-        if(version!==readVersion.current)throw Error('读取已取消')
-        let query=(supabase.from(table) as any).select(columns).eq('user_id',userId).order('id',{ascending:true}).limit(size)
-        if(cursor!==null)query=query.gt('id',cursor)
-        const result=await query
-        if(result.error)throw result.error
-        return (result.data||[]) as T[]
-      })
-      // Background refresh needs only journal rows. Historical papers are
-      // scanned on explicit load to avoid downloading every manuscript repeatedly.
+      const isCurrent=()=>version===readVersion.current
       const [journalRows,paperRows]=await Promise.all([
-        read<JournalProfile>('journal_profiles','*'),
-        showLoading?read<Paper>('papers','id,journal,status,submitted_date,updated_at,last_status_date,journal_url,apc_amount,apc_currency,quartile_jcr,quartile_cas,journal_apc_note'):Promise.resolve([] as Paper[]),
+        readAcademicRows<JournalProfile>('journal_profiles',userId,'*',isCurrent),
+        showLoading?readAcademicRows<Paper>('papers',userId,'id,user_id,journal,status,submitted_date,updated_at,last_status_date,journal_url,apc_amount,apc_currency,quartile_jcr,quartile_cas,journal_apc_note',isCurrent):Promise.resolve([] as Paper[]),
       ])
-      if(version!==readVersion.current)return
-      let current=journalRows.map(normalizeJournal)
-      const pending=new Map(reconcilePendingCatalog(current,[...pendingAutomatic.current.values()],normalizeJournalIdentity).map(journal=>[journal.id,journal] as const))
-      // Only a confirmed remote row can clear its durable intent.
-      for(const row of current)if(intents.has(row.id))intents.clear(row.id)
-      const confirmedIds=new Set(current.map(row=>row.id));
-      for(const id of pendingAutomatic.current.keys())if(!pending.has(id))intents.clear(id)
-      const derived=deriveAutomaticJournalProfiles(paperRows,[...current,...pending.values()],userId)
-      const automatic:JournalProfile[]=[]
-      for(const journal of derived){
-        // Stable across reloads and devices, regardless of a lost response.
-        const id=await automaticJournalId(userId,normalizeJournalIdentity(journal.name))
-        if(version!==readVersion.current)return
-        // A previously auto-catalogued journal may have been manually renamed.
-        // The stable primary key is authoritative even when its title changed.
-        if(confirmedIds.has(id)){intents.clear(id);continue}
-        const candidate={...journal,id}
-        pending.set(id,candidate)
-        // An ambiguous earlier write is not retried automatically. If the
-        // local intent store is unavailable, keep the candidate for review.
-        if(!intents.has(id)&&intents.mark(id))automatic.push(candidate)
-      }
-      if(automatic.length&&showLoading){
-        pendingAutomatic.current=pending
-        let result=await (supabase.from('journal_profiles') as any).insert(automatic).select('*')
-        if(version!==readVersion.current)return
-        if(definitiveLegacySchemaError(result.error)){
-          result=await (supabase.from('journal_profiles') as any).insert(automatic.map(legacyAutomaticJournalPayload)).select('*')
-        }
-        if(version!==readVersion.current)return
-        if(!result.error){
-          const confirmed=((result.data||[]) as JournalProfile[]).map(normalizeJournal)
-          for(const row of confirmed){pending.delete(row.id);intents.clear(row.id)}
-          current=[...confirmed,...current]
-          invalidateOnlineJournalProfileCache()
-        }
-      }
-      current=[...pending.values(),...current]
-      if (version === readVersion.current) {
-        pendingAutomatic.current = pending
-        setJournals(current)
-        setReadError(pending.size?'部分投稿历史期刊尚未确认写入；保留待核对档案，不自动重复写入。':'')
+      const result=await reconcileAcademicCatalog(userId,journalRows,paperRows,pendingAutomatic.current,isCurrent,pending=>{pendingAutomatic.current=pending},showLoading)
+      if(isCurrent()){
+        setJournals(result.rows)
+        setReadError(result.pending.size?'部分投稿历史期刊尚未确认写入；保留待核对档案，不自动重复写入。':'')
       }
     } catch (error) {
       if(version===readVersion.current)setReadError(error instanceof Error?error.message:'期刊目录读取失败；保留上次成功结果')
@@ -143,7 +78,6 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
       if (insert.error) throw insert.error
       if (data.id){pendingAutomatic.current.delete(data.id);intents.clear(data.id)}
     }
-    invalidateOnlineJournalProfileCache()
     await load()
     onChanged?.()
   }
@@ -152,7 +86,6 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
     if(pendingAutomatic.current.has(id))throw Error('该档案写入状态尚未确认，请先刷新核对后再删除。')
     await assertJournalUnreferenced(supabase as any, userId, id)
     await deletePreparationRecord(supabase as any, 'journal_profiles', userId, id, expectedUpdatedAt)
-    invalidateOnlineJournalProfileCache()
     await load()
     onChanged?.()
   }
