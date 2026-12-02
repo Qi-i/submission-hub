@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useLayoutEffect, type ReactNode } from 'react'
+import { activateAcademicReadOwner } from './lib/academic-read'
 import { ThemeProvider } from './lib/theme'
 import { AuthProvider, useAuth } from './lib/auth'
 import Login from './components/Login'
@@ -26,6 +27,11 @@ function AccountThemeProvider({ children }: { children: ReactNode }) {
 
 function AppContent() {
   const { user, loading, isDemo } = useAuth()
+  const owner=!loading&&user&&!isDemo?user.id:null
+  useLayoutEffect(()=>{
+    activateAcademicReadOwner(owner)
+    return ()=>activateAcademicReadOwner(null)
+  },[owner])
 
   if (loading) {
     return (
