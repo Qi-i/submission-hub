@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createAuthSessionFence,updateOwnerBoundAuthUser} from '../src/lib/auth-session-fence.mjs'
+import {createAuthSessionFence,createAuthOwnerWriteQueue,updateOwnerBoundAuthUser} from '../src/lib/auth-session-fence.mjs'
 
 test('same-owner refresh invalidates old hydration without invalidating owner writes',()=>{
   const fence=createAuthSessionFence(),first=fence.begin('a'),write=fence.capture('a'),second=fence.begin('a')
@@ -78,4 +78,21 @@ test('owner-bound update rejects mismatched response and accepts matching user',
   assert.equal(await updateOwnerBoundAuthUser({...options,fetcher:async()=>({ok:true,json:async()=>({id:'b'})})}),null)
   assert.deepEqual(await updateOwnerBoundAuthUser({...options,fetcher:async()=>({ok:true,json:async()=>({id:'a',user_metadata:{mode:'dark'}})})}),{id:'a',user_metadata:{mode:'dark'}})
   await assert.rejects(updateOwnerBoundAuthUser({...options,fetcher:async()=>({ok:false,status:401})}),/401/)
+})
+
+test('account write queue orders same-owner patches without blocking another account',async()=>{
+  const queue=createAuthOwnerWriteQueue()
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  const events=[]
+  const first=queue.run('a',async()=>{events.push('a1-start');await gate;events.push('a1-end');return 1})
+  const second=queue.run('a',async()=>{events.push('a2');return 2})
+  const other=queue.run('b',async()=>{events.push('b');return 3})
+  assert.equal(await other,3)
+  assert.deepEqual(events,['a1-start','b'])
+  release()
+  assert.deepEqual(await Promise.all([first,second]),[1,2])
+  assert.deepEqual(events,['a1-start','b','a1-end','a2'])
+  await assert.rejects(queue.run('a',async()=>{throw Error('write failed')}),/write failed/)
+  assert.equal(await queue.run('a',async()=>4),4)
 })

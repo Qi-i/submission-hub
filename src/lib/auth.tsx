@@ -3,7 +3,7 @@ import { supabase, supabaseUrl, supabaseAnonKey } from './supabase'
 import type { UserProfile } from './types'
 import { ADMIN_ID } from './types'
 import { DEMO_PROFILE } from './demo-data'
-import { createAuthSessionFence, updateOwnerBoundAuthUser } from './auth-session-fence.mjs'
+import { createAuthSessionFence, createAuthOwnerWriteQueue, updateOwnerBoundAuthUser } from './auth-session-fence.mjs'
 import { activateAcademicReadOwner } from './academic-read'
 
 export type AccountThemeMode = 'light' | 'dark' | 'system'
@@ -121,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const fence=useRef(createAuthSessionFence()).current
   const demoMode=useRef(false)
   const signingOut=useRef(false)
-  const preferenceWriteVersion=useRef(0)
+  const accountWriteQueue=useRef(createAuthOwnerWriteQueue()).current
   const preferenceMutationRevision=useRef(0)
   const [authSubscriptionRevision,setAuthSubscriptionRevision]=useState(0)
 
@@ -312,10 +312,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const ticket=fence.capture(user.id)
     if(!ticket)return '账号会话已变化，请重试。'
     try {
-      const updated=await updateOwnerBoundAuthUser({
+      const updated=await accountWriteQueue.run(user.id,()=>updateOwnerBoundAuthUser({
         owner:user.id,readSession:readAuthSession,owns:()=>fence.owns(ticket),
         authUrl:supabaseUrl,anonKey:supabaseAnonKey,attributes:{password},
-      })
+      }))
       return updated?null:'账号会话已变化，请核对后重试。'
     } catch (error) {
       return errorMessage(error, '密码更新失败，请稍后重试。')
@@ -393,29 +393,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user || isDemo) return false
     const ticket=fence.capture(user.id)
     if(!ticket)return false
-    const version=++preferenceWriteVersion.current
     const metadata: Record<string, string> = {}
     if (patch.mode) metadata[EXPERIENCE_META.mode] = patch.mode
     if (patch.uiMode) metadata[EXPERIENCE_META.uiMode] = patch.uiMode
     if (patch.onboardingVersion) metadata[EXPERIENCE_META.onboardingVersion] = patch.onboardingVersion
     if (!Object.keys(metadata).length) return true
 
-    preferenceMutationRevision.current++
-    try {
-      const updated=await updateOwnerBoundAuthUser({
-        owner:user.id,readSession:readAuthSession,
-        owns:()=>fence.owns(ticket)&&version===preferenceWriteVersion.current,
-        authUrl:supabaseUrl,anonKey:supabaseAnonKey,attributes:{data:metadata},
-      })
-      if(!updated||!fence.owns(ticket)||version!==preferenceWriteVersion.current)return false
+    return accountWriteQueue.run(user.id,async()=>{
+      if(!fence.owns(ticket))return false
       preferenceMutationRevision.current++
-      const preferences=readExperiencePreferences(updated.user_metadata)
-      setExperiencePreferences(current=>fence.owns(ticket)&&version===preferenceWriteVersion.current?preferences:current)
-      return true
-    } catch {
-      return false
-    }
-  }, [user, isDemo, fence])
+      try {
+        const updated=await updateOwnerBoundAuthUser({
+          owner:user.id,readSession:readAuthSession,owns:()=>fence.owns(ticket),
+          authUrl:supabaseUrl,anonKey:supabaseAnonKey,attributes:{data:metadata},
+        })
+        if(!updated||!fence.owns(ticket))return false
+        preferenceMutationRevision.current++
+        const preferences=readExperiencePreferences(updated.user_metadata)
+        setExperiencePreferences(current=>fence.owns(ticket)?preferences:current)
+        return true
+      } catch {
+        return false
+      }
+    })
+  }, [user, isDemo, fence, accountWriteQueue])
 
   return (
     <AuthContext.Provider value={{

@@ -18,3 +18,7 @@ export function updateOwnerBoundAuthUser(options:{
   attributes:{data?:Record<string,string>;password?:string}
   fetcher?:typeof fetch
 }):Promise<{id:string;user_metadata?:Record<string,any>}|null>
+
+export function createAuthOwnerWriteQueue():{
+  run<T>(owner:string,operation:()=>Promise<T>):Promise<T>
+}

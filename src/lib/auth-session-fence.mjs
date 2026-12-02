@@ -30,3 +30,17 @@ export async function updateOwnerBoundAuthUser({owner,readSession,owns,authUrl,a
   const updated=await response.json();
   return owns()&&updated?.id===owner?updated:null;
 }
+
+/** Preserve mutation order per owner without blocking another account. */
+export function createAuthOwnerWriteQueue(){
+  const tails=new Map();
+  return {
+    run(owner,operation){
+      const task=(tails.get(owner)??Promise.resolve()).then(operation);
+      const tail=task.then(()=>{},()=>{});
+      tails.set(owner,tail);
+      tail.then(()=>{if(tails.get(owner)===tail)tails.delete(owner)});
+      return task;
+    }
+  };
+}
