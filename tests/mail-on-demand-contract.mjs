@@ -36,7 +36,7 @@ const tests=[
    ui.includes('const metadataSequence = useRef(0)')&&
    ui.includes('const sequence = ++metadataSequence.current')&&
    ui.includes('if (sequence !== metadataSequence.current) return')],
- ['Switching translation language cancels old result',ui.includes('[selected,translationLang,translationVisible]')],
+ ['Switching translation language cancels old result',/\[selected,translationLang,translationVisible(?:,[a-zA-Z]+)*\]/.test(ui)&&ui.includes('translationJob.current++')],
  ['MagicZotero preset uses stated model and endpoint only',settings.includes('https://gpt.magiczotero.top/v1/chat/completions')&&settings.includes('magic-translate-gpt')&&settings.includes('setEndpointKey(\'\')')],
  ['Custom shared route requires explicit selection after successful test',settings.includes("e.declared_free&&e.key_ready&&e.last_test_status==='ok'")&&settings.includes("'设为公共默认'")&&!settings.includes('测试通过，已设为默认翻译模型')],
 
