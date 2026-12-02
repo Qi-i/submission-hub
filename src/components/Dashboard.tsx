@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
 import { useSourceRefresh } from '../lib/use-source-refresh'
+import { readAcademicRows } from '../lib/academic-read'
 import type { Paper } from '../lib/types'
 import { STATUSES } from '../lib/types'
 import type { JournalProfile } from '../lib/preparation'
@@ -157,47 +158,39 @@ export default function Dashboard() {
       setLoading(false)
       return
     }
-    const { data, error } = await supabase
-      .from('papers')
-      .select('*')
-      .order('submitted_date', { ascending: false, nullsFirst: false })
-    if (version !== paperReadVersion.current) return
-    if (error) {
-      console.error('Load papers error:', error)
-      setPaperLoadError('投稿记录刷新失败，仍显示最近成功读取的数据。')
-    } else {
+    if(!user?.id)return
+    try{
+      const rows=await readAcademicRows<Paper>('papers',user.id,'*',()=>version===paperReadVersion.current)
+      if(version!==paperReadVersion.current)return
+      setPapers(rows.map(normalizePaperWorkflow).sort((a,b)=>(b.submitted_date||'').localeCompare(a.submitted_date||'')))
       setPaperLoadError('')
-      setPapers(((data || []) as Paper[]).map(normalizePaperWorkflow))
+    }catch{
+      if(version===paperReadVersion.current)setPaperLoadError('投稿记录刷新失败，仍显示最近成功读取的数据。')
+    }finally{
+      if(version===paperReadVersion.current)setLoading(false)
     }
-    setLoading(false)
   }, [isDemo, user?.id])
 
   const loadJournalProfiles = useCallback(async () => {
-    const version = ++journalReadVersion.current
-    if (isDemo) {
-      setJournalProfiles([])
-      return
+    const version=++journalReadVersion.current
+    if(isDemo){setJournalProfiles([]);return}
+    if(!user?.id)return
+    try{
+      const rows=await readAcademicRows<JournalProfile>('journal_profiles',user.id,'*',()=>version===journalReadVersion.current)
+      if(version===journalReadVersion.current)setJournalProfiles(rows.map(normalizeJournalProfile).sort((a,b)=>(b.updated_at||'').localeCompare(a.updated_at||'')))
+    }catch{
+      if(version===journalReadVersion.current)console.error('Load journal profiles failed; retaining the last successful snapshot')
     }
-    const { data, error } = await (supabase.from('journal_profiles') as any)
-      .select('*')
-      .order('updated_at', { ascending: false })
-    if (version !== journalReadVersion.current) return
-    if (error) {
-      console.error('Load journal profiles for submission cards failed:', error)
-      return
-    }
-    setJournalProfiles(((data || []) as JournalProfile[]).map(normalizeJournalProfile))
-  }, [isDemo, user?.id])
+  }, [isDemo,user?.id])
 
-  useEffect(() => {
+  useEffect(()=>{
     void loadPapers()
-    void loadJournalProfiles()
-    return () => { paperReadVersion.current++; journalReadVersion.current++ }
-  }, [loadPapers, loadJournalProfiles])
-
-  useEffect(() => {
-    if (tab === 'dashboard') void loadJournalProfiles()
-  }, [tab, loadJournalProfiles])
+    return()=>{paperReadVersion.current++}
+  },[loadPapers])
+  useEffect(()=>{
+    if(tab==='dashboard'||tab==='stats')void loadJournalProfiles()
+    return()=>{journalReadVersion.current++}
+  },[tab,loadJournalProfiles])
 
   useSourceRefresh(() => Promise.all([loadPapers(), loadJournalProfiles()]),
     !isDemo && !!user && !loading && !editing && !transferring && !showSettings && (tab === 'dashboard' || tab === 'stats'))
