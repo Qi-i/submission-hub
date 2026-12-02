@@ -10,10 +10,11 @@ async function loadTs(name,replacements={}){
   for(const [key,value] of Object.entries(replacements))code=code.replaceAll('"'+key+'"',JSON.stringify(value)).replaceAll("'"+key+"'",JSON.stringify(value))
   return moduleUrl(code)
 }
-const mockUrl=moduleUrl('export const supabase={from:(...args)=>globalThis.__academicTestFrom(...args)}')
+const mockUrl=moduleUrl('export const supabase={from:(...args)=>globalThis.__academicTestFrom(...args),rpc:(...args)=>globalThis.__academicTestRpc(...args)}')
 const queryUrl=new URL('../src/lib/journal-query.mjs',import.meta.url).href
 const autoUrl=await loadTs('journal-auto-catalog')
-const {readAcademicRows}=await import(await loadTs('academic-read',{'./supabase':mockUrl,'./journal-query.mjs':queryUrl}))
+const deltaUrl=new URL('../src/lib/academic-delta.mjs',import.meta.url).href
+const {readAcademicRows,activateAcademicReadOwner}=await import(await loadTs('academic-read',{'./supabase':mockUrl,'./journal-query.mjs':queryUrl,'./academic-delta.mjs':deltaUrl}))
 const {reconcileAcademicCatalog}=await import(await loadTs('academic-catalog',{'./supabase':mockUrl,'./journal-auto-catalog':autoUrl,'./journal-query.mjs':queryUrl}))
 
 test('owner-filtered read continues past a short server-capped page',async()=>{
@@ -54,4 +55,46 @@ test('two workspaces share stable automatic IDs and durable ambiguous-write inte
   const readOnly=await reconcileAcademicCatalog('owner-a',[],[paper],new Map(),()=>true,()=>{},false)
   assert.equal(readOnly.rows.length,0);assert.equal(writes,1)
   delete globalThis.localStorage
+})
+
+test('read service reuses fingerprints, isolates UI mutations, clears session cache and rejects stale responses',async()=>{
+  const owner='00000000-0000-4000-8000-000000000001',id='00000000-0000-4000-8000-000000000003'
+  const reply=(upserts,count=1)=>({data:{protocol:1,complete:true,owner,entity:'papers',count,upserts,removed:[]},error:null})
+  let requests=0
+  activateAcademicReadOwner(owner)
+  try{
+    globalThis.__academicTestRpc=async(name,args)=>{
+      assert.equal(name,'academic_record_delta');assert.equal(args.p_owner,owner);assert.equal(args.p_entity,'papers')
+      requests++
+      if(requests===1){assert.deepEqual(args.p_known,{});return reply([{digest:'a'.repeat(64),row:{id,user_id:owner,title:'Original'}}])}
+      assert.deepEqual(args.p_known,{[id]:'a'.repeat(64)});return reply([])
+    }
+    const first=await readAcademicRows('papers',owner)
+    first[0].title='Local edit'
+    const second=await readAcademicRows('papers',owner)
+    assert.equal(second[0].title,'Original')
+    let resolve
+    globalThis.__academicTestRpc=()=>new Promise(done=>{resolve=done})
+    const stale=readAcademicRows('papers',owner)
+    activateAcademicReadOwner(null);resolve(reply([]))
+    await assert.rejects(stale,/superseded/)
+    activateAcademicReadOwner(owner)
+    globalThis.__academicTestRpc=async(name,args)=>{assert.deepEqual(args.p_known,{});return reply([{digest:'b'.repeat(64),row:{id,user_id:owner,title:'New session'}}])}
+    assert.equal((await readAcademicRows('papers',owner))[0].title,'New session')
+  }finally{activateAcademicReadOwner(null)}
+})
+test('legacy fallback is limited to missing RPC, not network or integrity failures',async()=>{
+  const owner='00000000-0000-4000-8000-000000000001'
+  activateAcademicReadOwner(owner)
+  try{
+    let pages=0
+    globalThis.__academicTestFrom=()=>{const q={select(){return q},eq(){return q},order(){return q},limit(){return q},then(ok){pages++;return Promise.resolve({data:[],error:null}).then(ok)}};return q}
+    globalThis.__academicTestRpc=async()=>({error:{code:'PGRST202'}})
+    assert.deepEqual(await readAcademicRows('papers',owner),[]);assert.equal(pages,1)
+    globalThis.__academicTestRpc=async()=>({error:{code:'NETWORK',message:'unavailable'}})
+    await assert.rejects(readAcademicRows('papers',owner),error=>error.code==='NETWORK')
+    globalThis.__academicTestRpc=async()=>({data:{protocol:1,complete:false},error:null})
+    await assert.rejects(readAcademicRows('papers',owner),/Invalid academic delta envelope/)
+    assert.equal(pages,1)
+  }finally{activateAcademicReadOwner(null)}
 })
