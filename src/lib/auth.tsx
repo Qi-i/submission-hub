@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { supabase } from './supabase'
+import { supabase, supabaseUrl, supabaseAnonKey } from './supabase'
 import type { UserProfile } from './types'
 import { ADMIN_ID } from './types'
 import { DEMO_PROFILE } from './demo-data'
-import { createAuthSessionFence } from './auth-session-fence.mjs'
+import { createAuthSessionFence, updateOwnerBoundAuthUser } from './auth-session-fence.mjs'
 import { activateAcademicReadOwner } from './academic-read'
 
 export type AccountThemeMode = 'light' | 'dark' | 'system'
@@ -122,6 +122,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const demoMode=useRef(false)
   const signingOut=useRef(false)
   const preferenceWriteVersion=useRef(0)
+  const preferenceMutationRevision=useRef(0)
+  const [authSubscriptionRevision,setAuthSubscriptionRevision]=useState(0)
 
   const enterDemo = () => {
     if(signingOut.current)return
@@ -135,12 +137,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const exitDemo = () => {
+    if (!demoMode.current || signingOut.current) return
     fence.block()
     activateAcademicReadOwner(null)
     demoMode.current=false
+    fence.allow()
     setUser(null)
     setExperiencePreferences({})
     setIsDemo(false)
+    setLoading(true)
+    // INITIAL_SESSION on the replacement subscription restores any real
+    // session through the same fence as all other auth events.
+    setAuthSubscriptionRevision(revision=>revision+1)
   }
 
   useEffect(() => {
@@ -161,6 +169,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if(!authUser){setLoading(false);return}
       const current=()=>active&&fence.current(ticket)
+      const preferenceRevision=preferenceMutationRevision.current
+      const applyPreferences=(metadata:Record<string,any>|undefined,authoritative:boolean)=>{
+        setExperiencePreferences(previous=>{
+          if(!current()||preferenceRevision!==preferenceMutationRevision.current)return previous
+          // Failed fresh reads must not replace a newer same-owner preference
+          // with the SDK's stale persisted metadata.
+          if(!authoritative&&!ticket.changed&&Object.keys(previous).length)return previous
+          return readExperiencePreferences(metadata)
+        })
+      }
       const timer=window.setTimeout(async()=>{
         timers.delete(timer)
         if(!current())return
@@ -170,12 +188,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if(!current())return
           const profile=await fetchProfile(authUser.id)
           if(!current())return
-          setExperiencePreferences(readExperiencePreferences(authUser.user_metadata))
+          // Owner-bound REST updates intentionally do not mutate the SDK's
+          // cached session. Read the current server user with the event JWT.
+          let freshMetadata:Record<string,any>|undefined
+          let authoritative=false
+          try {
+            const {data,error}=await supabase.auth.getUser(session?.access_token)
+            if(!error&&data.user?.id===authUser.id){
+              freshMetadata=data.user.user_metadata
+              authoritative=true
+            }
+          } catch { /* retain cached preferences if the network is unavailable */ }
+          if(!current())return
+          applyPreferences(authoritative?freshMetadata:authUser.user_metadata,authoritative)
           setUser(profile||fallbackProfile(authUser))
         }catch(error){
           if(!current())return
           console.error('Apply auth state failed:',error)
-          setExperiencePreferences(readExperiencePreferences(authUser.user_metadata))
+          applyPreferences(authUser.user_metadata,false)
           setUser(fallbackProfile(authUser))
         }finally{
           if(current())setLoading(false)
@@ -189,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       for(const timer of timers)window.clearTimeout(timer)
       subscription.unsubscribe()
     }
-  },[fence])
+  },[fence,authSubscriptionRevision])
 
   async function fetchProfile(userId: string): Promise<UserProfile | null> {
     const { data, error } = await supabase
@@ -270,11 +300,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const readAuthSession = async () => {
+    const {data,error}=await supabase.auth.getSession()
+    if(error)throw error
+    return data.session
+  }
+
   const setAccountPassword = async (password: string) => {
     if (password.length < 6) return '密码至少需要 6 位。'
+    if (!user || isDemo) return '请先登录真实账号。'
+    const ticket=fence.capture(user.id)
+    if(!ticket)return '账号会话已变化，请重试。'
     try {
-      const { error } = await supabase.auth.updateUser({ password })
-      return error?.message || null
+      const updated=await updateOwnerBoundAuthUser({
+        owner:user.id,readSession:readAuthSession,owns:()=>fence.owns(ticket),
+        authUrl:supabaseUrl,anonKey:supabaseAnonKey,attributes:{password},
+      })
+      return updated?null:'账号会话已变化，请核对后重试。'
     } catch (error) {
       return errorMessage(error, '密码更新失败，请稍后重试。')
     }
@@ -358,15 +400,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (patch.onboardingVersion) metadata[EXPERIENCE_META.onboardingVersion] = patch.onboardingVersion
     if (!Object.keys(metadata).length) return true
 
-    const { data, error } = await supabase.auth.updateUser({ data: metadata })
-    if (error) {
-      console.error('Update experience preferences error:', error)
+    preferenceMutationRevision.current++
+    try {
+      const updated=await updateOwnerBoundAuthUser({
+        owner:user.id,readSession:readAuthSession,
+        owns:()=>fence.owns(ticket)&&version===preferenceWriteVersion.current,
+        authUrl:supabaseUrl,anonKey:supabaseAnonKey,attributes:{data:metadata},
+      })
+      if(!updated||!fence.owns(ticket)||version!==preferenceWriteVersion.current)return false
+      preferenceMutationRevision.current++
+      const preferences=readExperiencePreferences(updated.user_metadata)
+      setExperiencePreferences(current=>fence.owns(ticket)&&version===preferenceWriteVersion.current?preferences:current)
+      return true
+    } catch {
       return false
     }
-    if(!fence.owns(ticket)||version!==preferenceWriteVersion.current||data.user?.id!==user.id)return false
-    const preferences=readExperiencePreferences(data.user.user_metadata)
-    setExperiencePreferences(current=>fence.owns(ticket)&&version===preferenceWriteVersion.current?preferences:current)
-    return true
   }, [user, isDemo, fence])
 
   return (

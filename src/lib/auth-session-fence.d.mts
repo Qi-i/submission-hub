@@ -8,3 +8,13 @@ export function createAuthSessionFence():{
   owns(ticket:AuthOwnerTicket|null):boolean
   current(ticket:AuthEventTicket|null):boolean
 }
+
+export function updateOwnerBoundAuthUser(options:{
+  owner:string
+  readSession:()=>Promise<{user:{id:string};access_token:string}|null>
+  owns:()=>boolean
+  authUrl:string
+  anonKey:string
+  attributes:{data?:Record<string,string>;password?:string}
+  fetcher?:typeof fetch
+}):Promise<{id:string;user_metadata?:Record<string,any>}|null>

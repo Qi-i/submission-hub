@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createAuthSessionFence} from '../src/lib/auth-session-fence.mjs'
+import {createAuthSessionFence,updateOwnerBoundAuthUser} from '../src/lib/auth-session-fence.mjs'
 
 test('same-owner refresh invalidates old hydration without invalidating owner writes',()=>{
   const fence=createAuthSessionFence(),first=fence.begin('a'),write=fence.capture('a'),second=fence.begin('a')
@@ -28,4 +28,54 @@ test('logout, demo and same-account reentry invalidate outstanding operations',(
   assert.equal(fence.current(logout),false)
   assert.equal(fence.current(first),false)
   assert.equal(fence.current(next),true)
+})
+
+test('owner-bound update refuses a switched session before the HTTP mutation',async()=>{
+  const fence=createAuthSessionFence()
+  fence.begin('a')
+  const ticket=fence.capture('a')
+  let requests=0
+  const result=await updateOwnerBoundAuthUser({
+    owner:'a',owns:()=>fence.owns(ticket),authUrl:'https://auth.example.test',anonKey:'synthetic-key',
+    attributes:{data:{mode:'dark'}},
+    readSession:async()=>{fence.begin('b');return {user:{id:'b'},access_token:'synthetic-b'}},
+    fetcher:async()=>{requests++;throw Error('must not send')},
+  })
+  assert.equal(result,null)
+  assert.equal(requests,0)
+})
+
+test('owner-bound update never retargets a dispatched request after account switch',async()=>{
+  const fence=createAuthSessionFence()
+  fence.begin('a')
+  const ticket=fence.capture('a')
+  const result=await updateOwnerBoundAuthUser({
+    owner:'a',owns:()=>fence.owns(ticket),authUrl:'https://auth.example.test/',anonKey:'synthetic-key',
+    attributes:{data:{mode:'dark'}},
+    readSession:async()=>({user:{id:'a'},access_token:'synthetic-a'}),
+    fetcher:async(url,init)=>{
+      assert.equal(url,'https://auth.example.test/auth/v1/user')
+      assert.equal(init.method,'PUT')
+      assert.equal(init.headers.Authorization,'Bearer synthetic-a')
+      assert.equal(init.headers.apikey,'synthetic-key')
+      assert.deepEqual(JSON.parse(init.body),{data:{mode:'dark'}})
+      fence.begin('b')
+      return {ok:true,json:async()=>({id:'a',user_metadata:{mode:'dark'}})}
+    },
+  })
+  assert.equal(result,null)
+})
+
+test('owner-bound update rejects mismatched response and accepts matching user',async()=>{
+  const fence=createAuthSessionFence()
+  fence.begin('a')
+  const ticket=fence.capture('a')
+  const options={
+    owner:'a',owns:()=>fence.owns(ticket),authUrl:'https://auth.example.test',anonKey:'synthetic-key',
+    attributes:{data:{mode:'dark'}},
+    readSession:async()=>({user:{id:'a'},access_token:'synthetic-a'}),
+  }
+  assert.equal(await updateOwnerBoundAuthUser({...options,fetcher:async()=>({ok:true,json:async()=>({id:'b'})})}),null)
+  assert.deepEqual(await updateOwnerBoundAuthUser({...options,fetcher:async()=>({ok:true,json:async()=>({id:'a',user_metadata:{mode:'dark'}})})}),{id:'a',user_metadata:{mode:'dark'}})
+  await assert.rejects(updateOwnerBoundAuthUser({...options,fetcher:async()=>({ok:false,status:401})}),/401/)
 })

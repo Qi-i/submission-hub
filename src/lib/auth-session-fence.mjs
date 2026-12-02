@@ -14,3 +14,19 @@ export function createAuthSessionFence(){
     current(ticket){return !!ticket&&ticket.owner===owner&&ticket.epoch===epoch&&ticket.revision===revision&&(!blocked||owner===null)}
   };
 }
+
+/** Send a user mutation using the captured owner's JWT, never the SDK's
+ * mutable current session. A switch after dispatch cannot retarget the write. */
+export async function updateOwnerBoundAuthUser({owner,readSession,owns,authUrl,anonKey,attributes,fetcher=fetch}){
+  if(!owns())return null;
+  const session=await readSession();
+  if(!owns()||session?.user?.id!==owner||!session.access_token)return null;
+  const response=await fetcher(authUrl.replace(/\/+$/,'')+'/auth/v1/user',{
+    method:'PUT',
+    headers:{apikey:anonKey,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+    body:JSON.stringify(attributes),
+  });
+  if(!response.ok)throw Error('Account update failed ('+response.status+')');
+  const updated=await response.json();
+  return owns()&&updated?.id===owner?updated:null;
+}
