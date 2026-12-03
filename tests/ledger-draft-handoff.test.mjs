@@ -27,3 +27,16 @@ test('draft handoff pins origin, nonce and exact delivery bytes without claiming
  assert.equal(isLedgerDraftReceipt(JSON.stringify({type:'qi-ledger:draft-received:v1',request}),request,digest),false)
  assert.equal(isLedgerDraftReceipt(receipt,request,''),false)
 })
+
+import {ledgerDraftAmount,ledgerDraftType,ledgerDraftDetails} from '../src/lib/ledger-draft-display.mjs'
+test('draft preview displays currency units without inventing unknown amounts',()=>{
+ assert.match(ledgerDraftAmount(12500,'CNY'),/125\.00/)
+ assert.match(ledgerDraftAmount(12500,'JPY'),/12,500/)
+ assert.match(ledgerDraftAmount(12500,'KWD'),/12\.500/)
+ assert.equal(ledgerDraftAmount(null,'CNY'),'待核对金额')
+ assert.match(ledgerDraftAmount(12500,null),/最小货币单位/)
+ assert.match(ledgerDraftAmount(12500,'ZZZ'),/币种待核对/)
+ assert.equal(ledgerDraftType('credit.repay'),'信用卡还款')
+ assert.equal(ledgerDraftType('unknown'),'待核对类型')
+ assert.deepEqual(ledgerDraftDetails({account:{institution:'银行',last4:'1234'},items:[{},{}],paymentLegs:[{}]}),['银行 1234','2 项商品','1 路支付'])
+})

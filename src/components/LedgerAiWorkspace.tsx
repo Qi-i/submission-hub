@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {ledgerEvidenceId,type LedgerDraftBatch} from '../../supabase/functions/_shared/ai-ledger-draft.mjs'
 import {readLedgerDraftRequest,ledgerDraftMessage,ledgerDraftDigest,isLedgerDraftReceipt} from '../lib/ledgerDraftHandoff'
+import {ledgerDraftType,ledgerDraftAmount,ledgerDraftDetails} from '../lib/ledger-draft-display.mjs'
 import './LedgerAiWorkspace.css'
 
 const fileData=(file:File)=>new Promise<string>((resolve,reject)=>{
@@ -98,29 +99,47 @@ export default function LedgerAiWorkspace({userId,onClose}:{userId:string;onClos
    opener.postMessage(message,handoff.origin)
   }catch{if(revision===evidenceRevision.current){receiptCleanup.current?.();sending.current=false;setHandoffState('idle');setNotice('草稿回传未完成，请使用复制方式')}}
  }
+ const stopWaiting=()=>{
+  if(!inFlight.current)return
+  inFlight.current.abort()
+  setNotice('已停止等待识别结果；服务商可能仍在处理本次请求')
+ }
  const close=()=>{if(!inFlight.current)onClose()}
- return <dialog ref={dialog} className="ledger-ai-dialog" onCancel={e=>{e.preventDefault();close()}}>
-  <header><div><h2>账单智能识别</h2><p>使用共享 AI 模型库的文字或视觉任务线路</p></div><button className="btn btn-ghost" disabled={busy} onClick={close}>关闭</button></header>
+ return <dialog ref={dialog} className="ledger-ai-dialog" onCancel={e=>{e.preventDefault();close()}}
+   onPaste={e=>{const images=Array.from(e.clipboardData.files).filter(f=>f.type.startsWith('image/'));if(images.length&&!busy){e.preventDefault();addFiles(images)}}}>
+  <header><div><h2>账单智能识别</h2><p>共享 AI · 识别后核对入账</p></div><button className="btn btn-ghost" disabled={busy} onClick={close}>关闭</button></header>
   <main>
-   <section><h3>原始证据</h3><textarea autoFocus value={text} maxLength={50000} disabled={busy} onChange={e=>{setText(e.target.value);clearResult()}} onPaste={e=>{const images=Array.from(e.clipboardData.files).filter(f=>f.type.startsWith('image/'));if(images.length){e.preventDefault();addFiles(images)}}} placeholder="粘贴订单文字、表格内容或直接粘贴截图（Ctrl+V）" rows={5}/>
-    <a href="?view=ai-settings" target="_blank" rel="noopener noreferrer">查看共享 AI 模型与任务线路</a>
-    <label className="ledger-ai-file">添加账单图片<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={busy} onChange={e=>{addFiles(Array.from(e.target.files||[]));e.target.value=''}}/></label>
+   <section><div className="ledger-ai-section-head"><h3>原始证据</h3><a href="?view=ai-settings" target="_blank" rel="noopener noreferrer">AI 线路设置</a></div>
+    <textarea autoFocus value={text} maxLength={50000} disabled={busy} onChange={e=>{setText(e.target.value);clearResult()}} placeholder="粘贴订单文字、表格内容或直接粘贴截图（Ctrl+V）" rows={5}/>
+    <label className="ledger-ai-file" onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy'}}} onDrop={e=>{e.preventDefault();if(!busy)addFiles(Array.from(e.dataTransfer.files))}}>
+      <span>拖入图片或点击选择 · {files.length}/6 张</span><small>PNG / JPEG / WebP，单张 3 MiB，合计 6 MiB</small>
+      <input type="file" aria-label="添加账单图片" accept="image/png,image/jpeg,image/webp" multiple disabled={busy} onChange={e=>{addFiles(Array.from(e.target.files||[]));e.target.value=''}}/>
+    </label>
     <div className="ledger-ai-images">{files.map((file,i)=><div key={i}><img src={previews[i]} alt={file.name||'账单截图'}/><button className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>{setFiles(files.filter((_,j)=>i!==j));clearResult()}}>移除</button></div>)}</div>
     <label><input type="checkbox" checked={allowPaid} disabled={busy} onChange={e=>setAllowPaid(e.target.checked)}/> 本次允许已授权的付费线路</label>
     <p>只在点击识别后发送本次选定证据。结果不会自动记账。</p>
-    <button className="btn btn-primary" disabled={busy||(!text.trim()&&!files.length)} onClick={()=>void recognize()}>{busy?'正在识别…':files.length?'识别截图':'识别文字'}</button>
+    <div className="ledger-ai-actions"><button className="btn btn-primary" disabled={busy||(!text.trim()&&!files.length)} onClick={()=>void recognize()}>{busy?'正在识别…':files.length?'识别截图':'识别文字'}</button>{busy&&<button className="btn btn-ghost" onClick={stopWaiting}>停止等待</button>}</div>
    </section>
    <section><h3>待核对草稿 {batch?'· '+batch.operations.length+' 项':''}</h3>
     {notice&&<p role="status">{notice}{elapsed!==null&&' · 本次端到端耗时 '+(elapsed/1000).toFixed(1)+' 秒'}</p>}
-    {!!attempts.length&&<details open><summary>本次调用明细 · {attempts.length} 条线路</summary>
+    {!!attempts.length&&<details open={!batch}><summary>本次调用明细 · {attempts.length} 条线路</summary>
       {attempts.map((a,i)=><article key={i} className="ledger-ai-attempt"><strong>{a.model}</strong> · {a.status==='success'?'成功':a.status==='timeout'?'超时':a.status==='incomplete'?'结果不完整':a.status.startsWith('http_')?'HTTP '+a.status.slice(5):'结果未确认'}{a.elapsedMs!==null?' · '+(a.elapsedMs/1000).toFixed(1)+'秒':''}
         <div>{a.usage?Object.entries({input:'输入',output:'输出',total:'服务商总量',cached:'缓存读取',cacheWrite:'缓存写入',reasoning:'推理'}).filter(([k])=>a.usage?.[k]!=null).map(([k,label])=><span key={k}>{label} {a.usage![k]} tokens · </span>):'服务商未返回用量'}</div>
       </article>)}
       <p>仅展示服务商返回的用量，未知计费不记为零；最终费用以服务商账单及缓存、推理等计价规则为准。</p>
     </details>}
-    {batch&&<><p>模型：{model} · 批次：{batch.batchId}</p><div className="ledger-ai-results">{batch.operations.map(op=><article key={String(op.clientId)}><strong>{String(op.title||'待核对名称')}</strong><span>{String(op.type||'待核对类型')} · {op.amountMinor===null||op.amountMinor===undefined?'待核对金额':String(op.amountMinor)+' 最小货币单位'} {String(op.currency||'待核对币种')}</span><small>{String(op.note||'')}</small></article>)}</div>
-    {handoff&&<><p>仅向发起本次识别的记账窗口回传结构化草稿，不传原始图片、API Key 或登录凭证。请确认该窗口使用你要记账的账号。</p><button className="btn btn-primary" disabled={handoffState!=='idle'} onClick={()=>void sendDraft()}>{handoffState==='waiting'?'等待回执':handoffState==='received'?'记账窗口已接收':'回传待核对草稿'}</button></>}
-    <button className="btn btn-primary" onClick={()=>void copy()}>复制导入 JSON</button><a className="btn btn-ghost" href="https://qiledger.pages.dev/" target="_blank" rel="noopener noreferrer">打开 Qi-Ledger</a><details><summary>查看结构化草稿</summary><textarea readOnly rows={8} value={JSON.stringify(batch,null,2)} /></details></>}
+    {batch&&<><p className="ledger-ai-model">模型：{model}</p>
+    <div className="ledger-ai-results">{batch.operations.map((op,i)=><article key={String(op.clientId)}>
+      <div className="ledger-ai-row"><strong>{i+1}. {String(op.title||'待核对名称')}</strong><b>{ledgerDraftAmount(op.amountMinor,op.currency)}</b></div>
+      <div className="ledger-ai-row-details"><span className="ledger-ai-kind">{ledgerDraftType(op.type)}</span>{ledgerDraftDetails(op).map((value,index)=><span key={index}>{value}</span>)}</div>
+      {!!op.note&&<small>{String(op.note)}</small>}
+    </article>)}</div>
+    <div className="ledger-ai-actions">
+      {handoff&&<button className="btn btn-primary" disabled={handoffState!=='idle'} onClick={()=>void sendDraft()}>{handoffState==='waiting'?'等待回执':handoffState==='received'?'记账窗口已接收':'回传待核对草稿'}</button>}
+      <button className={handoff?"btn btn-ghost":"btn btn-primary"} onClick={()=>void copy()}>复制导入 JSON</button>
+      <a className="btn btn-ghost" href="https://qiledger.pages.dev/" target="_blank" rel="noopener noreferrer">打开 Qi-Ledger</a>
+    </div>
+    <details><summary>查看结构化草稿与批次编号</summary><p>{batch.batchId}</p><textarea readOnly rows={8} value={JSON.stringify(batch,null,2)} /></details></>}
     {!batch&&!busy&&<p>识别后可将草稿交给 Qi-Ledger 待入账中心或浏览器扩展预检。</p>}
    </section>
   </main>
