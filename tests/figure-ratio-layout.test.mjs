@@ -32,3 +32,24 @@ const again=applyGridLayout({...project,canvas:{...project.canvas,gap:12}},'rati
 assert.equal(again.panels.length,panels.length);
 assert.equal(typeof solveTiling,'function');
 console.log('scientific figure ratio layout: preserved source identity, labels, history, geometry and gap behavior');
+
+const previewSource=readFileSync(new URL('../src/lib/figure-composer/preview-raster.ts',import.meta.url),'utf8');
+const previewJs=ts.transpileModule(previewSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {planPreviewRaster,PREVIEW_PIXEL_LIMIT,PREVIEW_EDGE_LIMIT}=await import('data:text/javascript;base64,'+Buffer.from(previewJs).toString('base64'));
+const fitted=planPreviewRaster(4000,3000,.24,2);
+assert.deepEqual(fitted,{width:1920,height:1440,scaleX:.48,scaleY:.48});
+assert.equal(fitted.width*fitted.height,2764800);
+assert.equal(planPreviewRaster(1000,600,1.25,2).width,2500,'zoom increases preview detail');
+for(const dimensions of [[30000,20000],[20000,10],[10,20000],[1,1],[8000,8000]]){
+  for(const zoom of [.02,.24,1,4]){
+    const raster=planPreviewRaster(...dimensions,zoom,2);
+    assert.ok(raster.width>=1&&raster.height>=1);
+    assert.ok(raster.width<=PREVIEW_EDGE_LIMIT&&raster.height<=PREVIEW_EDGE_LIMIT);
+    assert.ok(raster.width*raster.height<=PREVIEW_PIXEL_LIMIT);
+  }
+}
+const canvasSource=readFileSync(new URL('../src/components/figure-composer/FigureCanvas.tsx',import.meta.url),'utf8');
+assert.match(canvasSource,/if \(canvas\.width !== raster\.width\) canvas\.width = raster\.width/);
+assert.match(canvasSource,/cancelAnimationFrame\(frame\)/);
+assert.match(canvasSource,/assets\.get\(id\)\?\.objectUrl !== entry\.url/);
+console.log('scientific figure preview raster: zoom-aware resolution, bounded memory, stable image identities');

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { automaticPanelLabel, type FigurePanel, type FigureProject, type FigureSnapGuide, type RuntimeFigureAsset } from '../../lib/figure-composer/types'
 import type { FigureInteractionMode } from './FigureToolbar'
+import { planPreviewRaster } from '../../lib/figure-composer/preview-raster'
 
 type DragState = {
   kind: 'panel'
@@ -73,26 +74,45 @@ export default function FigureCanvas({ project, assets, zoom, guides, interactio
   const dragRef = useRef<DragState>(null)
   const [marquee, setMarquee] = useState<MarqueeDrag | null>(null)
   const [imageVersion, setImageVersion] = useState(0)
-  const imageCache = useRef(new Map<string, HTMLImageElement>())
+  const imageCache = useRef(new Map<string, { url: string; image: HTMLImageElement; ready: boolean }>())
 
   useEffect(() => {
-    let cancelled = false
+    // Keep a single pending/decoded image for each unchanged source, even
+    // when another asset is added or a project is edited during a decode.
+    for (const [id, entry] of imageCache.current) {
+      if (assets.get(id)?.objectUrl !== entry.url) {
+        entry.image.onload = null
+        entry.image.onerror = null
+        imageCache.current.delete(id)
+      }
+    }
     for (const asset of assets.values()) {
       if (imageCache.current.has(asset.id)) continue
       const image = new Image()
+      const entry = { url: asset.objectUrl, image, ready: false }
+      imageCache.current.set(asset.id, entry)
+      image.decoding = 'async'
       image.onload = () => {
-        if (!cancelled) {
-          imageCache.current.set(asset.id, image)
-          setImageVersion(value => value + 1)
-        }
+        if (imageCache.current.get(asset.id) !== entry) return
+        entry.ready = true
+        setImageVersion(value => value + 1)
+      }
+      image.onerror = () => {
+        if (imageCache.current.get(asset.id) !== entry) return
+        entry.ready = false
+        setImageVersion(value => value + 1)
       }
       image.src = asset.objectUrl
     }
-    for (const id of [...imageCache.current.keys()]) {
-      if (!assets.has(id)) imageCache.current.delete(id)
-    }
-    return () => { cancelled = true }
   }, [assets])
+
+  useEffect(() => () => {
+    for (const entry of imageCache.current.values()) {
+      entry.image.onload = null
+      entry.image.onerror = null
+    }
+    imageCache.current.clear()
+  }, [])
 
   const selected = useMemo(() => new Set(project.selectedPanelIds), [project.selectedPanelIds])
 
@@ -100,122 +120,130 @@ export default function FigureCanvas({ project, assets, zoom, guides, interactio
     void imageVersion
     const canvas = canvasRef.current
     if (!canvas) return
-    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
-    canvas.width = Math.max(1, Math.round(project.canvas.width * dpr))
-    canvas.height = Math.max(1, Math.round(project.canvas.height * dpr))
-    const context = canvas.getContext('2d')
-    if (!context) return
-    context.setTransform(dpr, 0, 0, dpr, 0, 0)
-    context.clearRect(0, 0, project.canvas.width, project.canvas.height)
-    context.fillStyle = project.canvas.background
-    context.fillRect(0, 0, project.canvas.width, project.canvas.height)
+    // Only the latest committed geometry is rendered in a browser frame.
+    // Reuse the bitmap allocation until the viewport raster size changes.
+    const frame = requestAnimationFrame(() => {
+      const raster = planPreviewRaster(project.canvas.width, project.canvas.height, zoom, window.devicePixelRatio || 1)
+      if (canvas.width !== raster.width) canvas.width = raster.width
+      if (canvas.height !== raster.height) canvas.height = raster.height
+      const context = canvas.getContext('2d')
+      if (!context) return
+      context.setTransform(raster.scaleX, 0, 0, raster.scaleY, 0, 0)
+      context.clearRect(0, 0, project.canvas.width, project.canvas.height)
+      context.fillStyle = project.canvas.background
+      context.fillRect(0, 0, project.canvas.width, project.canvas.height)
 
-    project.panels.forEach((panel, index) => {
-      const image = imageCache.current.get(panel.assetId)
-      if (image) {
-        const sourceRatio = image.naturalWidth / Math.max(1, image.naturalHeight)
-        const boxRatio = panel.width / Math.max(1, panel.height)
-        context.save()
-        context.beginPath()
-        context.rect(panel.x, panel.y, panel.width, panel.height)
-        context.clip()
-        if (panel.fit === 'cover') {
-          if (sourceRatio > boxRatio) {
-            const sourceWidth = image.naturalHeight * boxRatio
-            context.drawImage(image, (image.naturalWidth - sourceWidth) / 2, 0, sourceWidth, image.naturalHeight, panel.x, panel.y, panel.width, panel.height)
+      project.panels.forEach((panel, index) => {
+        const entry = imageCache.current.get(panel.assetId)
+        const image = entry?.ready ? entry.image : null
+        if (image) {
+          const sourceRatio = image.naturalWidth / Math.max(1, image.naturalHeight)
+          const boxRatio = panel.width / Math.max(1, panel.height)
+          context.save()
+          context.beginPath()
+          context.rect(panel.x, panel.y, panel.width, panel.height)
+          context.clip()
+          if (panel.fit === 'cover') {
+            if (sourceRatio > boxRatio) {
+              const sourceWidth = image.naturalHeight * boxRatio
+              context.drawImage(image, (image.naturalWidth - sourceWidth) / 2, 0, sourceWidth, image.naturalHeight, panel.x, panel.y, panel.width, panel.height)
+            } else {
+              const sourceHeight = image.naturalWidth / boxRatio
+              context.drawImage(image, 0, (image.naturalHeight - sourceHeight) / 2, image.naturalWidth, sourceHeight, panel.x, panel.y, panel.width, panel.height)
+            }
           } else {
-            const sourceHeight = image.naturalWidth / boxRatio
-            context.drawImage(image, 0, (image.naturalHeight - sourceHeight) / 2, image.naturalWidth, sourceHeight, panel.x, panel.y, panel.width, panel.height)
+            let width = panel.width
+            let height = panel.height
+            if (sourceRatio > boxRatio) height = width / sourceRatio
+            else width = height * sourceRatio
+            context.drawImage(image, panel.x + (panel.width - width) / 2, panel.y + (panel.height - height) / 2, width, height)
           }
-        } else {
-          let width = panel.width
-          let height = panel.height
-          if (sourceRatio > boxRatio) height = width / sourceRatio
-          else width = height * sourceRatio
-          context.drawImage(image, panel.x + (panel.width - width) / 2, panel.y + (panel.height - height) / 2, width, height)
+          context.restore()
+        }
+
+        if (panel.border.enabled) {
+          context.save()
+          context.strokeStyle = panel.border.color
+          context.lineWidth = panel.border.width
+          context.setLineDash(panel.border.style === 'dashed' ? [panel.border.width * 4, panel.border.width * 3] : [])
+          context.strokeRect(panel.x, panel.y, panel.width, panel.height)
+          context.restore()
+        }
+
+        if (panel.label.visible) {
+          const label = panel.label.textOverride || automaticPanelLabel(index, panel.label.style)
+          context.save()
+          context.fillStyle = panel.label.color
+          context.font = `${panel.label.fontWeight} ${panel.label.fontSize}px "${panel.label.fontFamily}", serif`
+          context.textBaseline = 'top'
+          const metrics = context.measureText(label)
+          const right = panel.label.position.endsWith('right')
+          const bottom = panel.label.position.startsWith('bottom')
+          const x = right ? panel.x + panel.width - metrics.width - panel.label.offsetX : panel.x + panel.label.offsetX
+          const y = bottom ? panel.y + panel.height - panel.label.fontSize - panel.label.offsetY : panel.y + panel.label.offsetY
+          context.fillText(label, x, y)
+          context.restore()
+        }
+
+        if (selected.has(panel.id)) {
+          context.save()
+          context.strokeStyle = '#2563eb'
+          context.lineWidth = 1.5 / zoom
+          context.setLineDash([5 / zoom, 3 / zoom])
+          const inset = 2 / zoom
+          context.strokeRect(panel.x - inset, panel.y - inset, panel.width + 2 * inset, panel.height + 2 * inset)
+          context.restore()
+        }
+      })
+
+      project.texts.forEach(text => {
+        context.save()
+        context.fillStyle = text.color
+        context.font = `${text.fontWeight} ${text.fontSize}px "${text.fontFamily}", sans-serif`
+        context.textBaseline = 'top'
+        context.fillText(text.text, text.x, text.y)
+        if (project.selectedTextId === text.id) {
+          const width = Math.max(text.fontSize, context.measureText(text.text).width)
+          context.strokeStyle = '#7c3aed'
+          context.lineWidth = 1.5 / zoom
+          context.setLineDash([5 / zoom, 4 / zoom])
+          const inset = 3 / zoom
+          context.strokeRect(text.x - inset, text.y - inset, width + 2 * inset, text.fontSize * 1.25 + 2 * inset)
         }
         context.restore()
-      }
+      })
 
-      if (panel.border.enabled) {
+      guides.forEach(guide => {
         context.save()
-        context.strokeStyle = panel.border.color
-        context.lineWidth = panel.border.width
-        context.setLineDash(panel.border.style === 'dashed' ? [panel.border.width * 4, panel.border.width * 3] : [])
-        context.strokeRect(panel.x, panel.y, panel.width, panel.height)
+        context.strokeStyle = guide.kind === 'gap' ? '#7c3aed' : '#0ea5e9'
+        context.lineWidth = 1 / zoom
+        context.setLineDash(guide.kind === 'center' ? [5 / zoom, 4 / zoom] : [])
+        context.beginPath()
+        if (guide.axis === 'x') {
+          context.moveTo(guide.position, guide.from)
+          context.lineTo(guide.position, guide.to)
+        } else {
+          context.moveTo(guide.from, guide.position)
+          context.lineTo(guide.to, guide.position)
+        }
+        context.stroke()
         context.restore()
-      }
+      })
 
-      if (panel.label.visible) {
-        const label = panel.label.textOverride || automaticPanelLabel(index, panel.label.style)
+      if (marquee) {
+        const box = marqueeBounds(marquee)
         context.save()
-        context.fillStyle = panel.label.color
-        context.font = `${panel.label.fontWeight} ${panel.label.fontSize}px "${panel.label.fontFamily}", serif`
-        context.textBaseline = 'top'
-        const metrics = context.measureText(label)
-        const right = panel.label.position.endsWith('right')
-        const bottom = panel.label.position.startsWith('bottom')
-        const x = right ? panel.x + panel.width - metrics.width - panel.label.offsetX : panel.x + panel.label.offsetX
-        const y = bottom ? panel.y + panel.height - panel.label.fontSize - panel.label.offsetY : panel.y + panel.label.offsetY
-        context.fillText(label, x, y)
-        context.restore()
-      }
-
-      if (selected.has(panel.id)) {
-        context.save()
+        context.fillStyle = 'rgba(37,99,235,.08)'
         context.strokeStyle = '#2563eb'
-        context.lineWidth = 2
-        context.setLineDash([6, 4])
-        context.strokeRect(panel.x - 2, panel.y - 2, panel.width + 4, panel.height + 4)
+        context.lineWidth = 1.5 / zoom
+        context.setLineDash([5 / zoom, 4 / zoom])
+        context.fillRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
+        context.strokeRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
         context.restore()
       }
     })
-
-    project.texts.forEach(text => {
-      context.save()
-      context.fillStyle = text.color
-      context.font = `${text.fontWeight} ${text.fontSize}px "${text.fontFamily}", sans-serif`
-      context.textBaseline = 'top'
-      context.fillText(text.text, text.x, text.y)
-      if (project.selectedTextId === text.id) {
-        const width = Math.max(text.fontSize, context.measureText(text.text).width)
-        context.strokeStyle = '#7c3aed'
-        context.lineWidth = 1.5
-        context.setLineDash([5, 4])
-        context.strokeRect(text.x - 3, text.y - 3, width + 6, text.fontSize * 1.25 + 6)
-      }
-      context.restore()
-    })
-
-    guides.forEach(guide => {
-      context.save()
-      context.strokeStyle = guide.kind === 'gap' ? '#7c3aed' : '#0ea5e9'
-      context.lineWidth = 1
-      context.setLineDash(guide.kind === 'center' ? [5, 4] : [])
-      context.beginPath()
-      if (guide.axis === 'x') {
-        context.moveTo(guide.position, guide.from)
-        context.lineTo(guide.position, guide.to)
-      } else {
-        context.moveTo(guide.from, guide.position)
-        context.lineTo(guide.to, guide.position)
-      }
-      context.stroke()
-      context.restore()
-    })
-
-    if (marquee) {
-      const box = marqueeBounds(marquee)
-      context.save()
-      context.fillStyle = 'rgba(37,99,235,.08)'
-      context.strokeStyle = '#2563eb'
-      context.lineWidth = 1.5
-      context.setLineDash([5, 4])
-      context.fillRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
-      context.strokeRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
-      context.restore()
-    }
-  }, [project, selected, guides, imageVersion, marquee])
+    return () => cancelAnimationFrame(frame)
+  }, [project.canvas.width, project.canvas.height, project.canvas.background, project.panels, project.texts, project.selectedTextId, selected, guides, imageVersion, marquee, assets, zoom])
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (interactionMode === 'pan') {
