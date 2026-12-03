@@ -78,7 +78,8 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
       if (insert.error) throw insert.error
       if (data.id){pendingAutomatic.current.delete(data.id);intents.clear(data.id)}
     }
-    await load()
+    // Keep the directory mounted and retain page/search after an edit.
+    await load(false)
     onChanged?.()
   }
 
@@ -86,7 +87,8 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
     if(pendingAutomatic.current.has(id))throw Error('该档案写入状态尚未确认，请先刷新核对后再删除。')
     await assertJournalUnreferenced(supabase as any, userId, id)
     await deletePreparationRecord(supabase as any, 'journal_profiles', userId, id, expectedUpdatedAt)
-    await load()
+    // Keep the directory mounted and retain page/search after an edit.
+    await load(false)
     onChanged?.()
   }
 

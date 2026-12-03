@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createReadGate,deriveMailFilterIds,createCoalescedRefresh} from '../src/lib/mail-read-gate.mjs';
+import {createReadGate,deriveMailFilterIds,createCoalescedRefresh,createMailBodyCache} from '../src/lib/mail-read-gate.mjs';
 const gate=createReadGate();
 const first=gate.begin('owner-a:all:0');assert.ok(gate.owns(first,'owner-a:all:0'));
 const second=gate.begin('owner-a:all:0');assert.equal(first.controller.signal.aborted,true);assert.equal(gate.owns(first,first.key),false);assert.ok(gate.owns(second,second.key));
@@ -27,3 +27,17 @@ const duringDispose=createCoalescedRefresh(async()=>{throw Error('disposed')},()
 duringDispose.request();const lastBatch=fire();duringDispose.dispose();await lastBatch;
 assert.equal(pendingTimers.size,0);
 console.log('mail refresh batching: bursts, trailing work, failure recovery and disposal passed');
+
+let clock=0;
+const bodies=createMailBodyCache({maxEntries:2,maxChars:8,ttl:100,now:()=>clock});
+bodies.set('a','aaa');bodies.set('b','bbb');
+assert.equal(bodies.get('a'),'aaa');
+bodies.set('c','cc');assert.equal(bodies.get('b'),undefined,'evict least recently used body');
+assert.equal(bodies.get('a'),'aaa');assert.equal(bodies.get('c'),'cc');
+bodies.invalidate('a');assert.equal(bodies.get('a'),undefined);
+bodies.set('empty','');assert.equal(bodies.get('empty'),'','empty body is a valid cache hit');
+bodies.set('too-large','123456789');assert.equal(bodies.get('too-large'),undefined);
+clock=100;assert.equal(bodies.get('c'),undefined,'expired body must be reread');
+bodies.set('d','12345678');bodies.set('e','1');assert.equal(bodies.get('d'),undefined,'respect total character budget');
+bodies.clear();assert.equal(bodies.get('e'),undefined);
+console.log('mail body cache: reuse, LRU, empty bodies, expiry, explicit invalidation and memory bounds passed');

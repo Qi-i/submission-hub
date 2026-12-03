@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import MailPersonalization, {DEFAULT_MAIL_VIEWS,MAIL_VIEW_KINDS,type MailViewKind,type MailSettings} from './MailPersonalization'
 import MailToast, {type MailToastKind} from './MailToast'
-import { createReadGate, deriveMailFilterIds, createCoalescedRefresh } from '../lib/mail-read-gate.mjs'
+import { createReadGate, deriveMailFilterIds, createCoalescedRefresh, createMailBodyCache } from '../lib/mail-read-gate.mjs'
 import './AcademicMailCenter.css'
 
 type Account = {
@@ -203,14 +203,17 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [accountFilter, setAccountFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [page, setPage] = useState(0)
+  const [pagination,setPagination] = useState({key:'',page:0})
   const [total, setTotal] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
   const [bodySnapshot,setBodySnapshot]=useState<{key:string;text:string;error?:boolean}|null>(null)
   const [bodyRevision,setBodyRevision]=useState(0)
+  const bodyCache=useRef(createMailBodyCache())
+  const lastListRead=useRef(0)
   const bodyKey=selected?JSON.stringify([userId,selected,bodyRevision]):''
   const activeBody=bodySnapshot?.key===bodyKey?bodySnapshot.text:''
   const bodyLoading=Boolean(selected&&bodySnapshot?.key!==bodyKey)
+  const bodyReady=Boolean(selected&&bodySnapshot?.key===bodyKey&&!bodySnapshot?.error)
   const [mobileDetail, setMobileDetail] = useState(false)
   const [readerFocus, setReaderFocus] = useState(false)
   const readerRef = useRef<HTMLElement | null>(null)
@@ -251,6 +254,15 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const typeIdsKey=JSON.stringify(filterIds.typeIds)
   const adIdsKey=JSON.stringify(filterIds.adIds)
   const filterKey=JSON.stringify([userId,scope,accountFilter,folderFilter,labelFilter,typeFilter.includes('unfiled'),typeIdsKey,hideNoise,adIdsKey,debouncedSearch])
+  // A new filter starts on its first page before dispatching a request.
+  const page=pagination.key===filterKey?pagination.page:0
+  const setPage=useCallback((next:number|((previous:number)=>number))=>{
+    setPagination(previous=>{
+      const current=previous.key===filterKey?previous.page:0
+      const value=typeof next==='function'?next(current):next
+      return previous.key===filterKey&&previous.page===value?previous:{key:filterKey,page:value}
+    })
+  },[filterKey])
   const listKey=JSON.stringify([filterKey,page])
   const currentListKey=useRef(listKey)
   currentListKey.current=listKey
@@ -303,7 +315,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     setSelected(null);
     setMobileDetail(false);
     setReaderFocus(false);
-  }, [userId,scope, accountFilter, folderFilter, labelFilter, typeFilter, hideNoise, debouncedSearch])
+  }, [filterKey,setPage])
   useEffect(()=>{if(listPaneRef.current)listPaneRef.current.scrollTop=0},[listKey])
 
   const loadMetadata = useCallback(async () => {
@@ -381,6 +393,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     if(page>0&&page*PAGE_SIZE>=count){
       setPage(Math.max(0,Math.ceil(count/PAGE_SIZE)-1));return
     }
+    lastListRead.current=Date.now()
     setMessages(items)
     setTotal(count)
     setSnapshotKey(listKey)
@@ -390,7 +403,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     }finally{
       if(listGate.current.owns(token,currentListKey.current))setLoading(false)
     }
-  },[userId,page,scope,accountFilter,folderFilter,labelFilter,typeFilter,hideNoise,typeIdsKey,adIdsKey,debouncedSearch,listKey])
+  },[userId,page,scope,accountFilter,folderFilter,labelFilter,typeFilter,hideNoise,typeIdsKey,adIdsKey,debouncedSearch,listKey,setPage])
 
   useEffect(()=>{void loadMetadata();return()=>{metadataSequence.current++}},[loadMetadata])
   useEffect(()=>{void loadMessages();return()=>listGate.current.cancel()},[loadMessages])
@@ -398,30 +411,39 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const latestRefresh=useRef({loadMetadata,loadMessages,selected})
   latestRefresh.current={loadMetadata,loadMessages,selected}
   useEffect(()=>{
+    bodyCache.current.clear()
+    lastListRead.current=0
     let dirtyBodyId:string|null=null
     const batch=createCoalescedRefresh(async()=>{
       const current=latestRefresh.current
-      if(dirtyBodyId&&dirtyBodyId===current.selected)setBodyRevision(v=>v+1)
+      if(dirtyBodyId&&dirtyBodyId===current.selected){
+        bodyCache.current.invalidate(JSON.stringify([userId,dirtyBodyId]))
+        setBodyRevision(v=>v+1)
+      }
       dirtyBodyId=null
       await Promise.all([current.loadMetadata(),current.loadMessages()])
     },caught=>setError(caught instanceof Error?caught.message:'邮件同步刷新失败'),
       (callback,delay)=>window.setTimeout(callback,delay),id=>window.clearTimeout(id))
-    const onReturn=()=>{if(document.visibilityState==='visible'){
+    const onReturn=()=>{
+      if(document.visibilityState!=='visible'||Date.now()-lastListRead.current<60_000)return
+      bodyCache.current.clear()
       dirtyBodyId=latestRefresh.current.selected
       batch.request()
-    }}
+    }
     document.addEventListener('visibilitychange',onReturn)
     const channel=supabase.channel('academic-mail-changes-'+userId)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'mail_messages',
         filter:'user_id=eq.'+userId},()=>batch.request())
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'mail_messages',
         filter:'user_id=eq.'+userId},payload=>{
+        bodyCache.current.invalidate(JSON.stringify([userId,payload.new.id]))
         if(payload.new.id===latestRefresh.current.selected)dirtyBodyId=latestRefresh.current.selected
         batch.request()
       }).subscribe()
     return ()=>{
       document.removeEventListener('visibilitychange',onReturn)
       batch.dispose()
+      bodyCache.current.clear()
       void supabase.removeChannel(channel)
     }
   },[userId])
@@ -449,6 +471,9 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   },[selected,translationLang,translationVisible,bodyRevision])
   useEffect(()=>{
     if(!selected||!matchingSnapshot){setBodySnapshot(null);return}
+    const cacheKey=JSON.stringify([userId,selected])
+    const cached=bodyCache.current.get(cacheKey)
+    if(cached!==undefined){setBodySnapshot({key:bodyKey,text:cached});return}
     let cancelled=false
     const controller=new AbortController()
     setBodySnapshot(null)
@@ -458,7 +483,9 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           .select('body_text').eq('user_id',userId).eq('id',selected).abortSignal(controller.signal).maybeSingle()
         if(cancelled)return
         if(detailError){setError(detailError.message);setBodySnapshot({key:bodyKey,text:'',error:true});return}
-        setBodySnapshot({key:bodyKey,text:data?.body_text||''})
+        const text=data?.body_text||''
+        bodyCache.current.set(cacheKey,text)
+        setBodySnapshot({key:bodyKey,text})
       }catch(caught){
         if(cancelled)return
         setError(caught instanceof Error?caught.message:'无法读取邮件正文')
@@ -730,7 +757,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(null)}
   }
   const runTranslation=async()=>{
-    if(!active)return
+    if(!active||!bodyReady)return
     const job=++translationJob.current
     const id=active.id,lang=translationLang
     setTranslationLoading(true)
@@ -738,6 +765,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     try{
       let index=0
       for(let attempts=0;attempts<1000;attempts++){
+        if(job!==translationJob.current)return
         const r=await callFunction('mail-translate',{
           message_id:id,target_language:lang,chunk_index:index
         })
@@ -767,8 +795,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     // Exactly one authenticated request per newly opened message/language.
     // mail-translate verifies source_hash before deciding whether to call
     // any model; stale or truncated original bodies cannot show old text.
-    if(translationVisible&&active)void runTranslation()
-  },[translationVisible,selected,translationLang,active?.id])
+    if(translationVisible&&active&&bodyReady)void runTranslation()
+  },[translationVisible,selected,translationLang,active?.id,bodyKey,bodyReady])
     const downloadOriginal=async()=>{
     if(!active?.cloud_archive_path)return
     setBusy('download')
@@ -849,7 +877,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const dismissNotice=useCallback(()=>setNotice(''),[])
   const dismissWarning=useCallback(()=>setWarning(''),[])
     const goToAccounts=()=>{setWorkspace('accounts');setNotice('');setError('')}
-  const refresh=async()=>{setNotice('');setBodyRevision(v=>v+1);await Promise.all([loadMessages(),loadMetadata()])}
+  const refresh=async()=>{setNotice('');bodyCache.current.clear();setBodyRevision(v=>v+1);await Promise.all([loadMessages(),loadMetadata()])}
 
   return <main className={'academic-mail-center am-mode-'+workspace}>
     <header className="am-header am-command-header">

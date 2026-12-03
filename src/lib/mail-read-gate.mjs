@@ -20,3 +20,27 @@ export function createCoalescedRefresh(run,onError,schedule,unschedule,delay=800
     dispose(){disposed=true;dirty=false;if(timer!==null){unschedule(timer);timer=null}}
   };
 }
+
+// Short-lived memory-only reader cache, bounded by count and text size.
+export function createMailBodyCache({maxEntries=24,maxChars=2_000_000,ttl=60_000,now=Date.now}={}){
+  const entries=new Map();
+  let chars=0;
+  function remove(key){const item=entries.get(key);if(item){chars-=item.text.length;entries.delete(key)}}
+  return{
+    get(key){
+      const item=entries.get(key);
+      if(!item)return undefined;
+      if(now()-item.at>=ttl){remove(key);return undefined}
+      entries.delete(key);entries.set(key,item);
+      return item.text;
+    },
+    set(key,text){
+      remove(key);
+      if(text.length>maxChars||maxEntries<=0)return;
+      entries.set(key,{text,at:now()});chars+=text.length;
+      while(entries.size>maxEntries||chars>maxChars)remove(entries.keys().next().value);
+    },
+    invalidate:remove,
+    clear(){entries.clear();chars=0}
+  };
+}
