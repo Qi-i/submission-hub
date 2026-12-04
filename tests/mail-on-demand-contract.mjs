@@ -27,11 +27,11 @@ const tests=[
  ['Outlook manual connector imports are distinguished from Graph OAuth',
   ui.includes('ChatGPT 手动归档')&&ui.includes('网站自动同步尚未授权')],
 
- ['Translation opens automatically with Chinese target',ui.includes("else {setTranslationLang('zh');setTranslationVisible(true)}")&&ui.includes('if(translationVisible&&active&&bodyReady)void runTranslation()')],
+ ['Translation opens automatically with Chinese target',ui.includes("else {setTranslationLang('zh');setTranslationVisible(true)}")&&ui.includes('if(translationVisible&&active&&bodyReady)')],
  ['Translation uses single server-side SHA-validated cache check',
    translator.includes('cached.data?.source_hash===sourceHash')&&
    !ui.includes("supabase.from('mail_translations')")&&
-   ui.match(/if\(translationVisible&&active&&bodyReady\)void runTranslation\(\)/g)?.length===1],
+   ui.match(/if\(translationVisible&&active&&bodyReady\)/g)?.length===1&&ui.includes('autoTranslationKey.current===key')],
  ['Concurrent mailbox refreshes discard stale results',
    ui.includes('const metadataSequence = useRef(0)')&&
    ui.includes('const sequence = ++metadataSequence.current')&&

@@ -188,6 +188,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [translationLoading,setTranslationLoading] = useState(false)
   const [translationProgress,setTranslationProgress] = useState<{done:number;total:number}|null>(null)
   const translationJob=useRef(0)
+  const autoTranslationKey=useRef('')
   const [brandEditing,setBrandEditing] = useState<string|null>(null)
   const [brandShort,setBrandShort] = useState('')
   const [brandSymbol,setBrandSymbol] = useState('')
@@ -835,8 +836,14 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     // Exactly one authenticated request per newly opened message/language.
     // mail-translate verifies source_hash before deciding whether to call
     // any model; stale or truncated original bodies cannot show old text.
-    if(translationVisible&&active&&bodyReady)void runTranslation()
-  },[translationVisible,selected,translationLang,active?.id,bodyKey,bodyReady])
+    if(!translationVisible){autoTranslationKey.current='';return}
+    if(translationVisible&&active&&bodyReady){
+      const key=JSON.stringify([userId,selected,translationLang,bodyRevision])
+      if(autoTranslationKey.current===key)return
+      autoTranslationKey.current=key
+      void runTranslation()
+    }
+  },[translationVisible,selected,translationLang,active?.id,bodyKey,bodyReady,bodyRevision,userId])
     const downloadOriginal=async()=>{
     if(!active?.cloud_archive_path)return
     setBusy('download')
@@ -1094,7 +1101,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
               {translationVisible&&<div className="am-translate-bar">
                 <label>译文语言 <select value={translationLang} onChange={e=>setTranslationLang(e.target.value as 'zh'|'en')}>
                   <option value="zh">简体中文</option><option value="en">English</option></select></label>
-                <button type="button" disabled={translationLoading||bodyLoading||Boolean(bodySnapshot?.key===bodyKey&&bodySnapshot.error)} onClick={()=>void runTranslation()}>
+                <button type="button" disabled={translationLoading||!bodyReady} onClick={()=>void runTranslation()}>
                  <Languages size={14}/>{translationLoading?'翻译中…':'重试 / 续传'}</button>
                 {translationProgress&&<span>已完成 {translationProgress.done}/{translationProgress.total} 段</span>}
               </div>}
