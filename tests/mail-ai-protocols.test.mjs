@@ -148,3 +148,22 @@ test('all clients receive one stable sparse import batch without inventing dates
  const conflict=(await buildLedgerDraft(batchId,[{...evidence,operation:{currency:'CNY',amountMinor:100}}])).operations[0]
  assert.equal(conflict.amountMinor,null)
 })
+
+test('linkage recognition does not attach incompatible generic cash fields',async()=>{
+ const id=await ledgerEvidenceId('synthetic linkage',[])
+ const summary={name:'订单摘要',amount:88,income:false,account:'银行',category:'购物',note:'摘要'}
+ const rows=(await buildLedgerDraft(id,[
+ {...summary,operation:{type:'installment.link',originalTransactionRef:'txn-a',terms:{periods:3,principalMinor:8800}}},
+ {...summary,operation:{type:'transaction.update',targetTransactionRef:'txn-b',patch:{note:'实际修改'}}},
+ {...summary,operation:{type:'reimbursement.link',currency:'CNY',reimbursement:{kind:'organization',expenseRefs:['txn-a']}}},
+ {...summary,operation:{type:'transfer.create',currency:'CNY',amountMinor:8800,fromAccount:{walletPk:'a'},toAccount:{walletPk:'b'}}},
+ ])).operations
+ assert.deepEqual(Object.keys(rows[0]).sort(),['clientId','note','originalTransactionRef','terms','title','type'].sort())
+ assert.deepEqual(Object.keys(rows[1]).sort(),['clientId','patch','targetTransactionRef','type'].sort())
+ assert.equal(rows[1].patch.note,'实际修改')
+ assert.equal(rows[2].amountMinor,undefined)
+ assert.equal(rows[2].account,undefined)
+ assert.equal(rows[3].amountMinor,8800)
+ assert.equal(rows[3].account,undefined)
+ assert.equal(rows[3].category,undefined)
+})

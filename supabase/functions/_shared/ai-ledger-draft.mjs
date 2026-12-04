@@ -1,5 +1,17 @@
 const types=new Set(['expense.create','income.create','transfer.create','credit.repay','installment.link','refund.create','reimbursement.link','prepaid.event','investment.trade','account.adjust','booking.record','benefit.redeem','transaction.update'])
 const fields=new Set(['merchant','occurredAt','orderedAt','paidAt','settlement','account','fromAccount','toAccount','channel','category','source','pricingBasis','grossMinor','items','fees','discounts','paymentLegs','originalTransactionRef','terms','refund','links','adjustment','investment','prepaid','reimbursement','booking','targetTransactionRef','baseSequence','patch','extensions'])
+// Generic recognition summaries are evidence, not valid fields for every domain.
+const genericFieldsByType={
+ 'installment.link':new Set(['title','note']),
+ 'transaction.update':new Set(),
+ 'reimbursement.link':new Set(['title','currency','note']),
+ 'transfer.create':new Set(['title','amountMinor','currency','note']),
+ 'credit.repay':new Set(['title','amountMinor','currency','note']),
+ 'investment.trade':new Set(['title','amountMinor','currency','account','note']),
+ 'account.adjust':new Set(['title','amountMinor','currency','account','note']),
+ 'prepaid.event':new Set(['title','amountMinor','currency','note']),
+ 'benefit.redeem':new Set(['title','amountMinor','currency','note']),
+}
 const record=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{}
 const string=(v,max)=>typeof v==='string'?v.trim().slice(0,max):''
 const digest=async(bytes)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
@@ -25,8 +37,13 @@ export async function buildLedgerDraft(batchId,transactions){
   const row=Object.fromEntries(Object.entries(raw).filter(([k,v])=>fields.has(k)&&v!==null&&v!==undefined))
   // An actual timestamp needs time and timezone; never infer date-only midnight.
   for(const field of ['occurredAt','orderedAt','paidAt'])if(typeof row[field]!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(row[field])||!Number.isFinite(Date.parse(row[field])))delete row[field]
-  operations.push({...row,clientId:count===1?base:base+'-'+count,type,title,amountMinor:minor,currency,
-    ...(!row.account&&accountHint?{account:{institution:accountHint}}:{}),...(!row.category&&categoryHint?{category:{main:categoryHint}}:{}),note})
+  const generic={title,amountMinor:minor,currency,
+    ...(!row.account&&accountHint?{account:{institution:accountHint}}:{}),...(!row.category&&categoryHint?{category:{main:categoryHint}}:{}),note}
+  const allowed=genericFieldsByType[type]
+  // Never synthesize generic account/category/amount fields for a linkage
+  // operation. Preserve explicit structured operation data for user review.
+  const projected=allowed?Object.fromEntries(Object.entries(generic).filter(([k,v])=>allowed.has(k)&&v!==null&&v!=='')):generic
+  operations.push({...row,...projected,clientId:count===1?base:base+'-'+count,type})
  }
  const batch={format:'qi-ledger-import',version:1,batchId,operations}
  if(new TextEncoder().encode(JSON.stringify(batch)).length>145000)throw Error('识别批次过大，请分批')
