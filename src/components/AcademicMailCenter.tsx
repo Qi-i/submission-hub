@@ -212,6 +212,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [bodyCheckRevision,setBodyCheckRevision]=useState(0)
   const bodyReadEpoch=useRef(0)
   const bodySnapshotRef=useRef(bodySnapshot)
+  const lastVerifiedBody=useRef<{key:string;text:string}|null>(null)
   bodySnapshotRef.current=bodySnapshot
   const [bodyChecking,setBodyChecking]=useState(false)
   const bodyCache=useRef(createMailBodyCache())
@@ -426,10 +427,20 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     },caught=>setError(caught instanceof Error?caught.message:'邮件同步刷新失败'),
       (callback,delay)=>window.setTimeout(callback,delay),id=>window.clearTimeout(id))
     requestListRefresh.current=()=>batch.request()
+    let bodyTimer:number|null=null
+    let checkId:string|null=null
     const recheckSelected=()=>{
+      checkId=latestRefresh.current.selected
+      if(!checkId)return
       bodyReadEpoch.current++
       setBodyChecking(true)
-      setBodyCheckRevision(v=>v+1)
+      if(bodyTimer!==null)return
+      // A burst of metadata/backfill events must not restart a body request
+      // for each row. Only the latest selected message needs revalidation.
+      bodyTimer=window.setTimeout(()=>{
+        bodyTimer=null
+        if(checkId===latestRefresh.current.selected)setBodyCheckRevision(v=>v+1)
+      },200)
     }
     const onReturn=()=>{
       if(document.visibilityState!=='visible'||Date.now()-lastListRead.current<60_000)return
@@ -467,6 +478,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       document.removeEventListener('visibilitychange',onReturn)
       requestListRefresh.current=()=>{}
       batch.dispose()
+      if(bodyTimer!==null)window.clearTimeout(bodyTimer)
+      lastVerifiedBody.current=null
       bodyReadEpoch.current++
       bodyCache.current.clear()
       void supabase.removeChannel(channel)
@@ -503,8 +516,11 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     const current=()=>!cancelled&&epoch===bodyReadEpoch.current
     const publish=(text:string,error=false)=>{
       if(!current())return
-      const prior=bodySnapshotRef.current
-      if(!error&&prior?.key===bodyKey&&!prior.error&&prior.text!==text)setBodyRevision(v=>v+1)
+      const prior=lastVerifiedBody.current
+      if(!error){
+        if(prior?.key===bodyKey&&prior.text!==text)setBodyRevision(v=>v+1)
+        lastVerifiedBody.current={key:bodyKey,text}
+      }
       const next={key:bodyKey,text,...(error?{error:true}:{})}
       bodySnapshotRef.current=next
       setBodySnapshot(next);setBodyChecking(false)
@@ -542,6 +558,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   useEffect(()=>{
     // Never reuse a translation solely by message_id. The server checks its
     // SHA-256 source hash and returns a verified cached result if unchanged.
+    autoTranslationKey.current=''
     setTranslation(null)
   },[userId,selected,translationLang,translationVisible,bodyRevision])
   const accountById=useMemo(()=>new Map(accounts.map(account=>[account.id,account])),[accounts])
@@ -1114,7 +1131,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                    onPointerDown={e=>pointerStart('inner',e)} onPointerMove={e=>pointerMove('inner',e)}
                    onPointerUp={pointerStop} onPointerCancel={pointerStop} onKeyDown={e=>dividerKey('inner',e)}/>}
                  {translationVisible&&<div className="am-translation-col"><strong>译文 · {translationLang==='zh'?'中文':'English'} {translation?.model_name?'· '+translation.model_name:''}</strong>
-                  <pre>{translation?.translated_text?readableMailText(translation.translated_text):translationLoading?'正在翻译邮件…':'译文尚未生成，可点击重试。'}</pre></div>}
+                  <pre>{bodySnapshot?.key===bodyKey&&bodySnapshot.error?'正文读取失败，请刷新后核对译文。':translation?.translated_text?readableMailText(translation.translated_text):translationLoading?'正在翻译邮件…':'译文尚未生成，可点击重试。'}</pre></div>}
               </div>
             </div>
             <div className="am-annotation-panel">
