@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createReadGate,deriveMailFilterIds,createCoalescedRefresh,createMailBodyCache} from '../src/lib/mail-read-gate.mjs';
+import {createReadGate,deriveMailFilterIds,createCoalescedRefresh,createMailBodyCache,classifyMailUpdate,mailMutationNeedsRefresh} from '../src/lib/mail-read-gate.mjs';
 const gate=createReadGate();
 const first=gate.begin('owner-a:all:0');assert.ok(gate.owns(first,'owner-a:all:0'));
 const second=gate.begin('owner-a:all:0');assert.equal(first.controller.signal.aborted,true);assert.equal(gate.owns(first,first.key),false);assert.ok(gate.owns(second,second.key));
@@ -41,3 +41,12 @@ clock=100;assert.equal(bodies.get('c'),undefined,'expired body must be reread');
 bodies.set('d','12345678');bodies.set('e','1');assert.equal(bodies.get('d'),undefined,'respect total character budget');
 bodies.clear();assert.equal(bodies.get('e'),undefined);
 console.log('mail body cache: reuse, LRU, empty bodies, expiry, explicit invalidation and memory bounds passed');
+
+const old=Object.fromEntries(["account_id","subject","sender_name","sender_address","received_at","first_folder","last_folder","storage_tier","category","importance","ai_category","ai_priority","review_response","virtual_folder_id","user_labels"].map(key=>[key,null]));
+assert.deepEqual(classifyMailUpdate(old,{...old,user_note:'edited',body_text:'same'},'same'),{body:'same',text:'same',refresh:false});
+assert.equal(classifyMailUpdate(old,{...old,body_text:'new'},'same',true).refresh,true);
+assert.equal(classifyMailUpdate(old,{...old},'same').body,'unknown');
+assert.equal(classifyMailUpdate(old,{...old,body_text:'same',user_labels:['research']},'same').refresh,true);
+assert.equal(classifyMailUpdate(undefined,{...old,body_text:'same'},'same').refresh,true);
+assert.equal(mailMutationNeedsRefresh({user_note:'note'}),false);
+assert.equal(mailMutationNeedsRefresh({user_labels:['review']}),true);

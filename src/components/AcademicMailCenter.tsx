@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import MailPersonalization, {DEFAULT_MAIL_VIEWS,MAIL_VIEW_KINDS,type MailViewKind,type MailSettings} from './MailPersonalization'
 import MailToast, {type MailToastKind} from './MailToast'
-import { createReadGate, deriveMailFilterIds, createCoalescedRefresh, createMailBodyCache } from '../lib/mail-read-gate.mjs'
+import { createReadGate, deriveMailFilterIds, createCoalescedRefresh, createMailBodyCache, classifyMailUpdate, mailMutationNeedsRefresh } from '../lib/mail-read-gate.mjs'
 import './AcademicMailCenter.css'
 
 type Account = {
@@ -208,12 +208,18 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [selected, setSelected] = useState<string | null>(null)
   const [bodySnapshot,setBodySnapshot]=useState<{key:string;text:string;error?:boolean}|null>(null)
   const [bodyRevision,setBodyRevision]=useState(0)
+  const [bodyCheckRevision,setBodyCheckRevision]=useState(0)
+  const bodyReadEpoch=useRef(0)
+  const bodySnapshotRef=useRef(bodySnapshot)
+  bodySnapshotRef.current=bodySnapshot
+  const [bodyChecking,setBodyChecking]=useState(false)
   const bodyCache=useRef(createMailBodyCache())
+  const requestListRefresh=useRef<()=>void>(()=>{})
   const lastListRead=useRef(0)
-  const bodyKey=selected?JSON.stringify([userId,selected,bodyRevision]):''
+  const bodyKey=selected?JSON.stringify([userId,selected]):''
   const activeBody=bodySnapshot?.key===bodyKey?bodySnapshot.text:''
   const bodyLoading=Boolean(selected&&bodySnapshot?.key!==bodyKey)
-  const bodyReady=Boolean(selected&&bodySnapshot?.key===bodyKey&&!bodySnapshot?.error)
+  const bodyReady=Boolean(selected&&bodySnapshot?.key===bodyKey&&!bodySnapshot?.error&&!bodyChecking)
   const [mobileDetail, setMobileDetail] = useState(false)
   const [readerFocus, setReaderFocus] = useState(false)
   const readerRef = useRef<HTMLElement | null>(null)
@@ -408,26 +414,26 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   useEffect(()=>{void loadMetadata();return()=>{metadataSequence.current++}},[loadMetadata])
   useEffect(()=>{void loadMessages();return()=>listGate.current.cancel()},[loadMessages])
   // Keep a single owner-scoped subscription while filters and pages change.
-  const latestRefresh=useRef({loadMetadata,loadMessages,selected})
-  latestRefresh.current={loadMetadata,loadMessages,selected}
+  const latestRefresh=useRef({loadMetadata,loadMessages,selected,messages,matchingSnapshot,debouncedSearch})
+  latestRefresh.current={loadMetadata,loadMessages,selected,messages,matchingSnapshot,debouncedSearch}
   useEffect(()=>{
     bodyCache.current.clear()
     lastListRead.current=0
-    let dirtyBodyId:string|null=null
     const batch=createCoalescedRefresh(async()=>{
       const current=latestRefresh.current
-      if(dirtyBodyId&&dirtyBodyId===current.selected){
-        bodyCache.current.invalidate(JSON.stringify([userId,dirtyBodyId]))
-        setBodyRevision(v=>v+1)
-      }
-      dirtyBodyId=null
       await Promise.all([current.loadMetadata(),current.loadMessages()])
     },caught=>setError(caught instanceof Error?caught.message:'邮件同步刷新失败'),
       (callback,delay)=>window.setTimeout(callback,delay),id=>window.clearTimeout(id))
+    requestListRefresh.current=()=>batch.request()
+    const recheckSelected=()=>{
+      bodyReadEpoch.current++
+      setBodyChecking(true)
+      setBodyCheckRevision(v=>v+1)
+    }
     const onReturn=()=>{
       if(document.visibilityState!=='visible'||Date.now()-lastListRead.current<60_000)return
       bodyCache.current.clear()
-      dirtyBodyId=latestRefresh.current.selected
+      if(latestRefresh.current.selected)recheckSelected()
       batch.request()
     }
     document.addEventListener('visibilitychange',onReturn)
@@ -436,13 +442,31 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         filter:'user_id=eq.'+userId},()=>batch.request())
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'mail_messages',
         filter:'user_id=eq.'+userId},payload=>{
-        bodyCache.current.invalidate(JSON.stringify([userId,payload.new.id]))
-        if(payload.new.id===latestRefresh.current.selected)dirtyBodyId=latestRefresh.current.selected
-        batch.request()
+        const current=latestRefresh.current,next=payload.new,id=next.id
+        if(typeof id!=='string'){batch.request();return}
+        const key=JSON.stringify([userId,id])
+        const snapshot=bodySnapshotRef.current
+        const known=snapshot?.key===key&&!snapshot.error?snapshot.text:bodyCache.current.get(key)
+        const previous=current.matchingSnapshot?current.messages.find(m=>m.id===id):undefined
+        const change=classifyMailUpdate(previous,next,known,Boolean(current.debouncedSearch))
+        if(change.body!=='same'){
+          bodyCache.current.invalidate(key)
+          // Complete realtime text can satisfy a changed selected body without
+          // another request. Truncated/omitted bodies get one targeted read.
+          if(change.text!==undefined&&(id===current.selected||known!==undefined))bodyCache.current.set(key,change.text)
+          if(id===current.selected)recheckSelected()
+        }
+        if(change.refresh){batch.request();return}
+        if(previous){
+          const patch=Object.fromEntries(Object.entries(next).filter(([field])=>field!=='body_text'&&Object.hasOwn(previous,field)))
+          setMessages(rows=>rows.map(row=>row.id===id?{...row,...patch} as Message:row))
+        }
       }).subscribe()
     return ()=>{
       document.removeEventListener('visibilitychange',onReturn)
+      requestListRefresh.current=()=>{}
       batch.dispose()
+      bodyReadEpoch.current++
       bodyCache.current.clear()
       void supabase.removeChannel(channel)
     }
@@ -470,34 +494,50 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     setTranslationProgress(null)
   },[selected,translationLang,translationVisible,bodyRevision])
   useEffect(()=>{
-    if(!selected||!matchingSnapshot){setBodySnapshot(null);return}
+    if(!selected||!matchingSnapshot){setBodySnapshot(null);setBodyChecking(false);return}
     const cacheKey=JSON.stringify([userId,selected])
-    const cached=bodyCache.current.get(cacheKey)
-    if(cached!==undefined){setBodySnapshot({key:bodyKey,text:cached});return}
+    const epoch=bodyReadEpoch.current
     let cancelled=false
     const controller=new AbortController()
-    setBodySnapshot(null)
+    const current=()=>!cancelled&&epoch===bodyReadEpoch.current
+    const publish=(text:string,error=false)=>{
+      if(!current())return
+      const prior=bodySnapshotRef.current
+      if(!error&&prior?.key===bodyKey&&!prior.error&&prior.text!==text)setBodyRevision(v=>v+1)
+      const next={key:bodyKey,text,...(error?{error:true}:{})}
+      bodySnapshotRef.current=next
+      setBodySnapshot(next);setBodyChecking(false)
+    }
+    const cached=bodyCache.current.get(cacheKey)
+    if(cached!==undefined){publish(cached);return}
+    setBodyChecking(true)
     void (async()=>{
       try{
         const {data,error:detailError}=await (supabase.from('mail_messages') as any)
           .select('body_text').eq('user_id',userId).eq('id',selected).abortSignal(controller.signal).maybeSingle()
-        if(cancelled)return
-        if(detailError){setError(detailError.message);setBodySnapshot({key:bodyKey,text:'',error:true});return}
+        if(!current())return
+        if(detailError){setError(detailError.message);publish('',true);return}
         const text=data?.body_text||''
         bodyCache.current.set(cacheKey,text)
-        setBodySnapshot({key:bodyKey,text})
+        publish(text)
       }catch(caught){
-        if(cancelled)return
+        if(!current())return
         setError(caught instanceof Error?caught.message:'无法读取邮件正文')
-        setBodySnapshot({key:bodyKey,text:'',error:true})
+        publish('',true)
       }
     })()
     return ()=>{cancelled=true;controller.abort()}
-  },[selected,userId,matchingSnapshot,bodyKey])
+  },[selected,userId,matchingSnapshot,bodyKey,bodyCheckRevision])
   // Each selected message starts at its title; do not carry over the scroll
   // offset from a previously viewed long newsletter or review correspondence.
   useEffect(()=>{if(readerRef.current)readerRef.current.scrollTop=0},[selected])
-  useEffect(()=>{setNoteDraft(active?.user_note||'')},[active?.id,active?.user_note])
+  const noteAnchor=useRef<{id:string|null;remote:string}>({id:null,remote:''})
+  useEffect(()=>{
+    const next={id:active?.id||null,remote:active?.user_note||''}
+    const previous=noteAnchor.current
+    noteAnchor.current=next
+    setNoteDraft(current=>previous.id!==next.id||current===previous.remote?next.remote:current)
+  },[active?.id,active?.user_note])
   useEffect(()=>{
     // Never reuse a translation solely by message_id. The server checks its
     // SHA-256 source hash and returns a verified cached result if unchanged.
@@ -689,11 +729,11 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       }
       // Never claim a note or cross-mailbox label was saved when RLS or a
       // concurrent archive deletion made the UPDATE match zero rows.
-      listGate.current.cancel()
       setMessages(current=>current.map(m=>m.id===id?{...m,...changes} as Message:m))
       setNotice('邮件信息已更新')
-      // Requery the current filter after a committed mutation; it may have moved out of view.
-      await Promise.all([latestRefresh.current.loadMetadata(),latestRefresh.current.loadMessages()])
+      // Realtime and our own save use the same coalesced refresh. A note
+      // alone cannot change list membership or counters.
+      if(mailMutationNeedsRefresh(changes))requestListRefresh.current()
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setBusy(null)}
   }
@@ -877,7 +917,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const dismissNotice=useCallback(()=>setNotice(''),[])
   const dismissWarning=useCallback(()=>setWarning(''),[])
     const goToAccounts=()=>{setWorkspace('accounts');setNotice('');setError('')}
-  const refresh=async()=>{setNotice('');bodyCache.current.clear();setBodyRevision(v=>v+1);await Promise.all([loadMessages(),loadMetadata()])}
+  const refresh=async()=>{setNotice('');bodyCache.current.clear();bodyReadEpoch.current++;if(selected){setBodyChecking(true);setBodyCheckRevision(v=>v+1)}await Promise.all([loadMessages(),loadMetadata()])}
 
   return <main className={'academic-mail-center am-mode-'+workspace}>
     <header className="am-header am-command-header">

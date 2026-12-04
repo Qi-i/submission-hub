@@ -44,3 +44,16 @@ export function createMailBodyCache({maxEntries=24,maxChars=2_000_000,ttl=60_000
     clear(){entries.clear();chars=0}
   };
 }
+
+// Fields affecting server-side membership, ordering or mailbox counts.
+const queryFields=["account_id","subject","sender_name","sender_address","received_at","first_folder","last_folder","storage_tier","category","importance","ai_category","ai_priority","review_response","virtual_folder_id","user_labels"];
+export function classifyMailUpdate(previous,next,knownBody,searching=false){
+  const hasBody=typeof next?.body_text==="string"||next?.body_text===null&&Object.hasOwn(next,"body_text");
+  const text=hasBody?next.body_text??"":undefined;
+  const body=hasBody?(knownBody===text?"same":"changed"):"unknown";
+  const sameQuery=!!previous&&queryFields.every(key=>Object.hasOwn(next,key)&&JSON.stringify(previous[key])===JSON.stringify(next[key]));
+  return {body,text,refresh:!sameQuery||(searching&&body!=="same")};
+}
+export function mailMutationNeedsRefresh(changes){
+  return Object.keys(changes).some(key=>queryFields.includes(key)||key==="body_text");
+}
