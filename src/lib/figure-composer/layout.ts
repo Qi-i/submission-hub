@@ -1,4 +1,5 @@
 import type { FigurePanel, FigureProject } from './types'
+import { solveTiling } from '../ratioTiling.mjs'
 
 interface GridPlacement {
   row: number
@@ -83,6 +84,7 @@ function desiredPanelHeight(panel: FigurePanel, width: number) {
 
 export function applyGridLayout(project: FigureProject, preset = project.canvas.layoutPreset): FigureProject {
   if (!project.panels.length) return project
+  if(preset==='ratio-slicing') return applyRatioSlicingLayout(project)
 
   let columns = preset === 'hero-right-stack'
     ? 2
@@ -195,3 +197,29 @@ export function autoWrapProject(project: FigureProject): FigureProject {
 }
 
 export const autoWrap = autoWrapProject
+
+/** Explicit opt-in: scientific panels keep their order, actual aspect ratio and
+ * asset bytes. No clipping, forced stretching, rasterization or label renumbering.
+ * Coordinates are persisted, so all export formats and undo use the same geometry. */
+export function applyRatioSlicingLayout(project:FigureProject):FigureProject{
+  if(!project.panels.length)return project
+  const scale=Math.max(.25,Math.min(4,project.canvas.layoutScale/100))
+  const margin=Math.max(0,project.canvas.margin)*scale
+  const gap=Math.max(0,project.canvas.gap)*scale
+  const columns=Math.max(1,Math.min(5,Math.ceil(Math.sqrt(project.panels.length))))
+  const width=Math.max(100,project.canvas.panelWidth)*scale*columns+gap*(columns-1)
+  const ratio=project.exportSettings.physicalHeight&&project.exportSettings.physicalWidth
+    ?project.exportSettings.physicalWidth/project.exportSettings.physicalHeight
+    :Math.max(.5,Math.min(2.4,project.canvas.width/Math.max(1,project.canvas.height)))
+  const result=solveTiling(project.panels.map(panel=>({
+    id:panel.id,ratio:panel.originalAspectRatio>0?panel.originalAspectRatio:panel.width/Math.max(1,panel.height),
+  })),{width,targetAspect:ratio,gap,balance:.85,iterations:200})
+  const byId=new Map(result.rects.map(rect=>[rect.id,rect]))
+  const panels=project.panels.map((panel,index)=>{
+    const rect=byId.get(panel.id)!
+    return {...panel,x:margin+rect.x,y:margin+rect.y,width:rect.width,height:rect.height,
+      lockAspectRatio:true,fit:'contain' as const,gridRow:Math.floor(index/columns),gridColumn:index%columns,rowSpan:1,colSpan:1}
+  })
+  return {...project,panels,canvas:{...project.canvas,width:result.width+margin*2,height:result.height+margin*2,
+    layoutMode:'grid',layoutPreset:'ratio-slicing',gridColumns:columns,gridRows:Math.ceil(panels.length/columns)},updatedAt:new Date().toISOString()}
+}

@@ -27,16 +27,16 @@ const tests=[
  ['Outlook manual connector imports are distinguished from Graph OAuth',
   ui.includes('ChatGPT 手动归档')&&ui.includes('网站自动同步尚未授权')],
 
- ['Translation opens automatically with Chinese target',ui.includes("else {setTranslationLang('zh');setTranslationVisible(true)}")&&ui.includes('if(translationVisible&&active)void runTranslation()')],
+ ['Translation opens automatically with Chinese target',ui.includes("else {setTranslationLang('zh');setTranslationVisible(true)}")&&ui.includes('if(translationVisible&&active&&bodyReady)')],
  ['Translation uses single server-side SHA-validated cache check',
    translator.includes('cached.data?.source_hash===sourceHash')&&
    !ui.includes("supabase.from('mail_translations')")&&
-   ui.match(/if\(translationVisible&&active\)void runTranslation\(\)/g)?.length===1],
+   ui.match(/if\(translationVisible&&active&&bodyReady\)/g)?.length===1&&ui.includes('autoTranslationKey.current===key')],
  ['Concurrent mailbox refreshes discard stale results',
    ui.includes('const metadataSequence = useRef(0)')&&
    ui.includes('const sequence = ++metadataSequence.current')&&
    ui.includes('if (sequence !== metadataSequence.current) return')],
- ['Switching translation language cancels old result',ui.includes('[selected,translationLang,translationVisible]')],
+ ['Switching translation language cancels old result',/\[selected,translationLang,translationVisible(?:,[a-zA-Z]+)*\]/.test(ui)&&ui.includes('translationJob.current++')],
  ['MagicZotero preset uses stated model and endpoint only',settings.includes('https://gpt.magiczotero.top/v1/chat/completions')&&settings.includes('magic-translate-gpt')&&settings.includes('setEndpointKey(\'\')')],
  ['Custom shared route requires explicit selection after successful test',settings.includes("e.declared_free&&e.key_ready&&e.last_test_status==='ok'")&&settings.includes("'设为公共默认'")&&!settings.includes('测试通过，已设为默认翻译模型')],
 

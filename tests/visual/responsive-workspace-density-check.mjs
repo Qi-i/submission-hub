@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 
-const baseUrl = 'http://127.0.0.1:4174/tests/visual/index.html'
-const browser = await chromium.launch({ headless: true })
+const baseUrl = process.env.SUBMISSION_VISUAL_URL || 'http://127.0.0.1:4174/tests/visual/index.html'
+const browser = await chromium.launch({ headless: true, ...(process.env.SUBMISSION_BROWSER_EXE ? { executablePath: process.env.SUBMISSION_BROWSER_EXE } : {}) })
 const failures = []
 const details = []
 

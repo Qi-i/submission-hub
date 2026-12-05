@@ -16,7 +16,9 @@ for(const required of [
   "mail-config", "mail-cloud-collector",
 ])assert.ok(ui.includes(required),'missing mail UI contract: '+required)
 assert.ok(ui.includes("setSelected(current=>"),'selection should survive background refresh')
-assert.ok(ui.includes("setBodyLoading(true)"),'body should be loaded on demand')
+// The reader derives loading from the keyed body snapshot instead of keeping a
+// second boolean that can desynchronise from the fetched body.
+assert.ok(ui.includes("bodyLoading=Boolean(")&&ui.includes("setBodySnapshot({key:bodyKey"),'body should be loaded on demand')
 assert.ok(ui.includes("page*PAGE_SIZE"),'mail list should support server-side pagination')
 assert.ok(ui.includes("and(or("),'combined spam/full text filter must preserve both conditions')
 for(const required of ['.am-workspace','.am-reader','.am-account-card','@media(max-width:700px)'])

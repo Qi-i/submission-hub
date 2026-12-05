@@ -3,22 +3,22 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
 import { useSourceRefresh } from '../lib/use-source-refresh'
+import { readAcademicRows } from '../lib/academic-read'
 import type { Paper } from '../lib/types'
 import { STATUSES } from '../lib/types'
 import type { JournalProfile } from '../lib/preparation'
 import { findJournalProfile } from '../lib/journal-paper-sync'
 import { inferMainSubmissionStatus, inferRevisionRound } from '../lib/submission-intelligence'
 import { changedPaperFields, nextPaperUpdatedAt, rebasePaperFields } from '../lib/paper-field-merge'
-import { createOnlineBackup, importOnlineBackup } from '../lib/online-backup'
 import { DEMO_PAPERS } from '../lib/demo-data'
 import PaperCard from './PaperCard'
-import PaperForm from './PaperForm'
 import MetricCard from './MetricCard'
 import ActionCenter from './ActionCenter'
 import type { PreparationSection } from './preparation/PreparationNavigation'
-import AccountSettingsModal from './AccountSettingsModal'
 import LuminousXStatusBar, { type LuminousXLayoutMode } from './LuminousXStatusBar'
 import { Search, Plus, Download, Upload, LogOut, ChevronDown, FileText, Filter, Sun, Moon, Monitor, BarChart3, Shield, X, Settings, Lightbulb, BookOpen, Mail, MessageSquareText, UserCircle, ExternalLink } from 'lucide-react'
+const PaperForm=lazy(()=>import('./PaperForm'))
+const AccountSettingsModal=lazy(()=>import('./AccountSettingsModal'))
 const OnlinePreparationWorkspace=lazy(()=>import('./OnlinePreparationWorkspace'))
 const JournalCenterWorkspace=lazy(()=>import('./JournalCenterWorkspace'))
 const PersonalStats=lazy(()=>import('./PersonalStats'))
@@ -158,47 +158,39 @@ export default function Dashboard() {
       setLoading(false)
       return
     }
-    const { data, error } = await supabase
-      .from('papers')
-      .select('*')
-      .order('submitted_date', { ascending: false, nullsFirst: false })
-    if (version !== paperReadVersion.current) return
-    if (error) {
-      console.error('Load papers error:', error)
-      setPaperLoadError('投稿记录刷新失败，仍显示最近成功读取的数据。')
-    } else {
+    if(!user?.id)return
+    try{
+      const rows=await readAcademicRows<Paper>('papers',user.id,'*',()=>version===paperReadVersion.current)
+      if(version!==paperReadVersion.current)return
+      setPapers(rows.map(normalizePaperWorkflow).sort((a,b)=>(b.submitted_date||'').localeCompare(a.submitted_date||'')))
       setPaperLoadError('')
-      setPapers(((data || []) as Paper[]).map(normalizePaperWorkflow))
+    }catch{
+      if(version===paperReadVersion.current)setPaperLoadError('投稿记录刷新失败，仍显示最近成功读取的数据。')
+    }finally{
+      if(version===paperReadVersion.current)setLoading(false)
     }
-    setLoading(false)
   }, [isDemo, user?.id])
 
   const loadJournalProfiles = useCallback(async () => {
-    const version = ++journalReadVersion.current
-    if (isDemo) {
-      setJournalProfiles([])
-      return
+    const version=++journalReadVersion.current
+    if(isDemo){setJournalProfiles([]);return}
+    if(!user?.id)return
+    try{
+      const rows=await readAcademicRows<JournalProfile>('journal_profiles',user.id,'*',()=>version===journalReadVersion.current)
+      if(version===journalReadVersion.current)setJournalProfiles(rows.map(normalizeJournalProfile).sort((a,b)=>(b.updated_at||'').localeCompare(a.updated_at||'')))
+    }catch{
+      if(version===journalReadVersion.current)console.error('Load journal profiles failed; retaining the last successful snapshot')
     }
-    const { data, error } = await (supabase.from('journal_profiles') as any)
-      .select('*')
-      .order('updated_at', { ascending: false })
-    if (version !== journalReadVersion.current) return
-    if (error) {
-      console.error('Load journal profiles for submission cards failed:', error)
-      return
-    }
-    setJournalProfiles(((data || []) as JournalProfile[]).map(normalizeJournalProfile))
-  }, [isDemo, user?.id])
+  }, [isDemo,user?.id])
 
-  useEffect(() => {
+  useEffect(()=>{
     void loadPapers()
-    void loadJournalProfiles()
-    return () => { paperReadVersion.current++; journalReadVersion.current++ }
-  }, [loadPapers, loadJournalProfiles])
-
-  useEffect(() => {
-    if (tab === 'dashboard') void loadJournalProfiles()
-  }, [tab, loadJournalProfiles])
+    return()=>{paperReadVersion.current++}
+  },[loadPapers])
+  useEffect(()=>{
+    if(tab==='dashboard'||tab==='stats')void loadJournalProfiles()
+    return()=>{journalReadVersion.current++}
+  },[tab,loadJournalProfiles])
 
   useSourceRefresh(() => Promise.all([loadPapers(), loadJournalProfiles()]),
     !isDemo && !!user && !loading && !editing && !transferring && !showSettings && (tab === 'dashboard' || tab === 'stats'))
@@ -246,7 +238,9 @@ export default function Dashboard() {
     if (transferring) return
     setTransferring(true)
     try {
-      const content = await createOnlineBackup(papers)
+      if (!user || isDemo) throw new Error('请登录实际账号后导出在线备份。')
+      const { createOnlineBackup } = await import('../lib/online-backup')
+      const content = await createOnlineBackup(user.id)
       const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
       const anchor = document.createElement('a')
       anchor.href = url
@@ -272,9 +266,10 @@ export default function Dashboard() {
       if (!file || !user) return
       setTransferring(true)
       try {
-        const result = await importOnlineBackup(await file.text(), user.id, papers)
+        const { importOnlineBackup } = await import('../lib/online-backup')
+        const result = await importOnlineBackup(await file.text(), user.id)
         await Promise.all([loadPapers(), loadJournalProfiles()])
-        alert(`导入完成：投稿 ${result.papers} 条、期刊 ${result.journals} 条、选题 ${result.topics} 条、草稿 ${result.drafts} 条。`)
+        alert(`${result.alreadyRestored ? '该备份已导入，本次未重复写入' : '导入完成'}：投稿 ${result.papers} 条、期刊 ${result.journals} 条、选题 ${result.topics} 条、草稿 ${result.drafts} 条。`)
       } catch (error) {
         console.error('Import backup failed:', error)
         alert(error instanceof Error ? `导入失败：${error.message}` : '导入失败。')
@@ -430,9 +425,9 @@ export default function Dashboard() {
       <Suspense fallback={workspaceLoading}>
       {tab === 'preparation' && user && !isDemo && <OnlinePreparationWorkspace userId={user.id} section={preparationSection} onSectionChange={setPreparationSection} onOpenJournalCenter={() => changeTab('journals')} onPaperCreated={() => { void loadPapers(); void loadJournalProfiles() }} />}
 
-      {tab === 'journals' && user && !isDemo && <JournalCenterWorkspace userId={user.id} onChanged={() => { void loadJournalProfiles() }} />}
+      {tab === 'journals' && user && !isDemo && <JournalCenterWorkspace key={user.id} userId={user.id} onChanged={() => { void loadJournalProfiles() }} />}
 
-      {tab === 'mail' && user && !isDemo && <AcademicMailCenter userId={user.id} />}
+      {tab === 'mail' && user && !isDemo && <AcademicMailCenter key={user.id} userId={user.id} />}
       </Suspense>
 
       {paperLoadError && !isDemo && tab === 'dashboard' && (
@@ -455,7 +450,7 @@ export default function Dashboard() {
       {tab === 'admin' && canAccessAdmin && <AdminPanel />}
       </Suspense>
 
-      {editing && <PaperForm paper={editing} allPapers={papers} currentUsername={user?.username || ''} onSave={async data => {
+      <Suspense fallback={workspaceLoading}>{editing && <PaperForm paper={editing} allPapers={papers} currentUsername={user?.username || ''} onSave={async data => {
         if (editing === 'new') {
           const { error } = await supabase.from('papers').insert({ ...data, id: crypto.randomUUID(), user_id: user!.id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() } as any)
           if (error) throw error
@@ -533,10 +528,10 @@ export default function Dashboard() {
           await loadPapers()
           return
         }
-        const { data: deleted, error } = await ((supabase.from('papers') as any)
-          .delete().eq('id', id)
-          .eq('updated_at', editing.updated_at)
-          .select('id'))
+        const deleteQuery = (supabase.from('papers') as any).delete().eq('id', id)
+        const { data: deleted, error } = await (editing.updated_at
+          ? deleteQuery.eq('updated_at', editing.updated_at)
+          : deleteQuery.is('updated_at', null)).select('id')
         if (error) { alert('删除失败: ' + error.message); return }
         if (!deleted?.length) {
           alert('稿件已在其他设备发生变化，未执行删除。请重新核对。')
@@ -545,9 +540,9 @@ export default function Dashboard() {
         }
         setEditing(null)
         await loadPapers()
-      }} onClose={() => setEditing(null)} />}
+      }} onClose={() => setEditing(null)} />}</Suspense>
 
-      {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
+      <Suspense fallback={workspaceLoading}>{showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}</Suspense>
       <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&!isDemo&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )

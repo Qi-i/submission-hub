@@ -12,6 +12,7 @@ const dashboard = read('src/components/Dashboard.tsx')
 const journalCenter = read('src/components/JournalCenterWorkspace.tsx')
 const offlineJournalCenter = read('src/components/OfflineJournalCenterWorkspace.tsx')
 const journalCard = read('src/components/JournalCatalogCard.tsx')
+const journalResults = read('src/components/JournalCatalogResults.tsx')
 const journalCardCss = read('src/components/JournalCatalogCard.css')
 const journalCardDetailCss = exists('src/components/JournalCatalogCardDetail.css') ? read('src/components/JournalCatalogCardDetail.css') : ''
 const appStyles = read('src/app-styles.ts')
@@ -45,13 +46,14 @@ assert(exists('src/components/JournalCenterWorkspace.tsx'), 'Journal Center must
 assert(exists('src/components/JournalCatalogCard.tsx'), 'Journal Center and Preparation must share one journal card component')
 assert(exists('src/components/JournalCatalogCard.css'), 'Shared journal card must own a dedicated canonical stylesheet')
 assert(exists('src/components/JournalCatalogCardDetail.css'), 'Standalone Journal Center must own a detail-geometry stylesheet')
-assert(journalCenter.includes('JournalCatalogCard') && journalCenter.includes('journal-catalog-grid') && !journalCenter.includes('journal-center-workspace preparation-workspace'), 'Journal Center must reuse the shared journal catalog card system without masquerading as Preparation')
-assert(offlineJournalCenter.includes('JournalCatalogCard') && offlineJournalCenter.includes('journal-catalog-grid') && !offlineJournalCenter.includes('journal-center-workspace preparation-workspace'), 'Offline Journal Center must use the same shared journal card visual system without Preparation coupling')
+assert(journalResults.includes('JournalCatalogCard') && journalResults.includes('journal-center-grid paper-grid journal-catalog-grid'), 'Journal Center must reuse the shared journal catalog card system')
+assert(journalCenter.includes('JournalCatalogResults') && !journalCenter.includes('journal-center-workspace preparation-workspace'), 'Journal Center must render the shared catalog results without masquerading as Preparation')
+assert(offlineJournalCenter.includes('JournalCatalogResults') && !offlineJournalCenter.includes('journal-center-workspace preparation-workspace'), 'Offline Journal Center must use the same shared journal card visual system without Preparation coupling')
 
 // First-class Journal Center participates in the Submission Management shell without
-// inheriting workflow-only internals that distort catalogue details.
-assert(journalCenter.includes('journal-center-grid paper-grid journal-catalog-grid'), 'Online Journal Center must use the same paper-grid layout contract as Submission Management')
-assert(offlineJournalCenter.includes('journal-center-grid paper-grid journal-catalog-grid'), 'Offline Journal Center must use the same paper-grid layout contract as Submission Management')
+// inheriting workflow-only internals that distort catalogue details. The shared results
+// component owns the grid contract for both online and offline Journal Center.
+assert(journalResults.includes('journal-center-grid paper-grid journal-catalog-grid'), 'Journal Center must use the same paper-grid layout contract as Submission Management')
 for (const token of ['paper-card-v3', 'paper-card-head', 'paper-status-area', 'paper-action-rail', 'title-block', 'card-title', 'card-subtitle']) {
   assert(journalCard.includes(token), `Journal Center card must share Submission Management structure: ${token}`)
 }

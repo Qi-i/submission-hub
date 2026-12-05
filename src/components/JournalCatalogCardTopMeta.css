@@ -154,3 +154,19 @@ html[data-ui] body .prep-journal-card .journal-rating-pill {
   font-size: 10.5px;
   white-space: nowrap;
 }
+
+/* Intrinsic content defines the card layout, not the monitor's viewport.
+ * The middle rail moves to its own row in narrow cards rather than becoming
+ * a nearly zero-width publisher label. Metric chips remain whole. */
+html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card{container:journal-card / inline-size;}
+@container journal-card (max-width: 270px){
+  html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card.paper-card-v3 > .journal-catalog-card__head{grid-template-columns:minmax(0,1fr) max-content!important;row-gap:4px!important;column-gap:5px!important;}
+  html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card .journal-catalog-card__status-area{grid-column:1!important;grid-row:1!important;}
+  html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card .journal-catalog-card__oa-slot{grid-column:2!important;grid-row:1!important;}
+  html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card .journal-catalog-card__publisher-rail{grid-column:1/-1!important;grid-row:2!important;}
+  html[data-ui] body .paper-grid.journal-catalog-grid > .journal-center-card .journal-catalog-card__publisher-rail:empty{display:none!important;}
+}
+
+.journal-catalog-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:10px 0;font-size:12px;}
+.journal-catalog-pagination [role=status]{margin-inline-end:auto;}
+.journal-catalog-pagination button{padding:5px 10px;min-height:30px;}

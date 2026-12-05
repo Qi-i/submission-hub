@@ -408,9 +408,14 @@ export default function FigureComposer({ drafts, initialDraftId = null, onDraftF
   const distribute = (axis: DistributionAxis) => replace({ ...project, canvas: { ...project.canvas, layoutMode: 'manual' }, panels: distributePanels(project.panels, project.selectedPanelIds, axis) })
 
   const applyLayout = (preset: FigureProject['canvas']['layoutPreset']) => {
-    let next = applyGridLayout({ ...project, canvas: { ...project.canvas, layoutMode: 'grid', layoutPreset: preset } }, preset)
-    if (next.canvas.autoWrap) next = autoWrapProject(next)
-    replace(next)
+    try {
+      let next = applyGridLayout({ ...project, canvas: { ...project.canvas, layoutMode: 'grid', layoutPreset: preset } }, preset)
+      if (next.canvas.autoWrap) next = autoWrapProject(next)
+      replace(next)
+      if(preset==='ratio-slicing')setStatus('已按原图比例自由组合；子图顺序不变，可撤销或继续手动调整。')
+    } catch(error) {
+      setStatus(error instanceof Error?error.message:'排版失败，已保留原工程。')
+    }
   }
 
   const setGridSize = (rows: number, columns: number) => {

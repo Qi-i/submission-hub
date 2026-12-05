@@ -89,7 +89,9 @@ export function extractAiText(protocol,data){
   let parts=[]
   if(protocol==='chat'){
     const choice=data.choices?.[0]
-    if(!choice||['length','content_filter','tool_calls','function_call'].includes(choice.finish_reason)||choice.message?.refusal)return null
+    // Accept only an explicit normal termination. Unknown or missing reasons
+    // cannot prove that a non-streaming response finished successfully.
+    if(!choice||choice.finish_reason!=='stop'||choice.message?.refusal||choice.message?.tool_calls?.length||choice.message?.function_call)return null
     const content=choice.message?.content
     parts=typeof content==='string'?[content]:Array.isArray(content)?content.filter(x=>x.type==='text').map(x=>x.text):[]
   }else if(protocol==='messages'){

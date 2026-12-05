@@ -10,5 +10,7 @@ Web 端统一保存接口、模型、授权与优先级，Android 使用同一 S
 - ledger-ai-recognize 只接收用户主动选择的文字或图片，使用当前账号的任务配置并返回 transactions 草稿，不写财务数据库，不保存原始账单、不返回 Key。最多5万字、6张图、单张3 MiB、合计6 MiB；返回最多50项。
 - 原有 GLM 路由、旧 Chat Completions 行和 Vault 密钥兼容保留。切换任务配置不会自动启用后台任务。现有邮件分析调度策略保持不变。
 ## 部署依赖
+
+跨站账单草稿回执升级：先发布支持 SHA-256 原始消息摘要的 Qi-Ledger 接收端，再发布 Submission Hub 发送端。新接收端仍接受旧版草稿并返回旧版可识别的回执类型和随机码；新版发送端要求接收窗口声明 `receipt=sha256`，并核对本次独立投递消息的摘要，不接受仅含随机码的旧回执。旧接收端可通过手动复制导入继续工作，不自动发送或声称收到。回执只证明收到草稿，不代表预检、持久保存或入账。该兼容策略需在两个站点的实际浏览器环境联调后放行。
 先备份并在测试数据库执行 supabase/044_mail_ai_protocols.sql，核对现有迁移001–043；再同批部署 mail-ai-settings、mail-ai-analyze、mail-translate、mail-model-probe、ledger-ai-recognize 及共享适配器；最后发布 Web、QiHub Android 和中继。修改前后的 Web 配置写入不可混用。未在生产执行迁移或真实模型测试；公网 DNS 预检查不等同于连接层 DNS 固定，需线上验证出站限制。
 本地 Web 构建、邮件契约、9项协议、任务策略及草稿测试通过。

@@ -9,7 +9,7 @@ export function normalizeJournalIdentity(value?: string | null) {
     .trim()
     .replace(/[\s·•]+/g, ' ')
     .replace(/\s*([:&-])\s*/g, '$1')
-    .toLocaleLowerCase()
+    .toLowerCase()
 }
 
 function usefulQuartile(value?: string | null) {
