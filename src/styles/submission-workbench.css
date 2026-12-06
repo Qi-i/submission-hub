@@ -149,7 +149,6 @@
   box-shadow: inset 0 1px 0 var(--qd-rim-specular), var(--qd-shadow-l3);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  -webkit-backdrop-filter: blur(var(--qd-blur-l3)) saturate(1.5);
 }
 
 /* Scientific Figure Composer canvas stays opaque/neutral to avoid tint distortion */
@@ -168,6 +167,14 @@
 :root[data-ui="luminous-x"] :is(.header-tabs, .lx-view-switch) button:focus-visible {
   outline: 2px solid var(--sh-indigo);
   outline-offset: 2px;
+}
+/* Avoid filling the reading area with a second material layer. The modal
+   scroll container and its existing header/footer sizing stay authoritative. */
+@media (max-width: 680px) {
+  :root[data-ui="luminous-x"] .modal-overlay.modal-overlay-drawer > :is(.compact-form-modal, .journal-form-modal) {
+    border-radius: 0;
+    border-inline: 0;
+  }
 }
 @media (max-width: 680px), (prefers-reduced-transparency: reduce) {
   :root[data-ui="luminous-x"] .app-header.app-header-refined,

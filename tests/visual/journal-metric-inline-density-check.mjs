@@ -1,7 +1,5 @@
-import { chromium } from 'playwright'
-
-const baseUrl = 'http://127.0.0.1:4174/tests/visual/index.html'
-const browser = await chromium.launch({ headless: true, ...(process.env.VISUAL_BROWSER_EXECUTABLE ? {executablePath:process.env.VISUAL_BROWSER_EXECUTABLE} : {}) })
+import { baseUrl, launchBrowser } from './local-browser.mjs'
+const browser = await launchBrowser()
 const failures = []
 
 async function openJournalCenter(page, ui) {

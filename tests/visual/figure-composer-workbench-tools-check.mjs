@@ -1,7 +1,5 @@
-import { chromium } from 'playwright'
-
-const baseUrl = 'http://127.0.0.1:4174/tests/visual/index.html'
-const browser = await chromium.launch({ headless: true })
+import { baseUrl, launchBrowser } from './local-browser.mjs'
+const browser = await launchBrowser()
 const failures = []
 const fail = message => failures.push(message)
 const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400"><rect width="640" height="400" fill="white"/><rect x="8" y="8" width="624" height="384" fill="none" stroke="black"/></svg>')
