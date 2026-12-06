@@ -1,9 +1,9 @@
 import { useLayoutEffect } from 'react'
 
-type MainPage = 'preparation' | 'journals' | 'dashboard' | 'stats' | 'admin'
+type MainPage = 'preparation' | 'journals' | 'dashboard' | 'mail' | 'stats' | 'admin'
 type PreparationSection = 'overview' | 'paper' | 'materials' | 'match' | 'check'
 type LegacyPreparationSection = 'topics' | 'drafts' | 'journals' | 'compare'
-type LayoutMode = 'workflow' | 'board' | 'journal'
+type LayoutMode = 'workflow' | 'board' | 'journal' | 'table'
 
 interface NavigationState {
   page?: MainPage
@@ -17,17 +17,19 @@ interface Props {
 }
 
 const MAIN_LABELS: Record<MainPage, string> = {
-  preparation: '投稿准备',
-  journals: '期刊中心',
-  dashboard: '投稿管理',
+  preparation: '文稿准备室',
+  journals: '期刊库与指标',
+  dashboard: '投稿管线',
+  mail: '邮件聚合',
   stats: '个人统计',
   admin: '后台管理',
 }
 
 const LAYOUT_LABELS: Record<LayoutMode, string> = {
-  workflow: '工作流视图',
+  workflow: '卡片视图',
   board: '看板视图',
   journal: '按期刊视图',
+  table: '表格视图',
 }
 
 const compactText = (value: string | null | undefined) => (value || '').replace(/\s+/g, '')
@@ -91,11 +93,18 @@ export default function NavigationMemory({ scope, disabled = false }: Props) {
       const state = readState(scope)
 
       if (!initialPageRestored) {
-        const mainNav = document.querySelector('.header-tabs, .tab-bar')
+        const mainNav = document.querySelector('.header-tabs, .workspace-utility-menu, .tab-bar')
         if (mainNav) {
           initialPageRestored = true
-          if (state.page && state.page !== 'dashboard') {
-            findButton('.header-tabs button, .tab-bar .tab-btn', MAIN_LABELS[state.page])?.click()
+          const pageKey = state.page
+          const label = pageKey
+            ? Object.entries(MAIN_LABELS).find(([key]) => key === pageKey)?.[1]
+            : undefined
+          if (pageKey && pageKey !== 'dashboard' && label) {
+            const keyButton = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-main-nav-key]'))
+              .find(button => button.dataset.mainNavKey === pageKey)
+            const button = keyButton || findButton('.header-tabs button, .workspace-utility-menu [data-main-nav-key], .tab-bar .tab-btn', label)
+            button?.click()
           }
         }
       }
@@ -126,7 +135,7 @@ export default function NavigationMemory({ scope, disabled = false }: Props) {
       const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button')
       if (!button) return
 
-      if (button.closest('.header-tabs, .tab-bar')) {
+      if (button.closest('.header-tabs, .workspace-utility-menu, .tab-bar')) {
         const page = mainPageFromButton(button)
         if (page) writeState(scope, page === 'preparation' ? { page, preparationSection: 'overview' } : { page })
         return

@@ -258,7 +258,7 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
     finally { setSaving(false) }
   }
 
-  return <div className="modal-overlay" onClick={() => !busy && onClose()}>
+  return <div className="modal-overlay modal-overlay-drawer" onClick={() => !busy && onClose()}>
     <div className="modal prep-modal journal-form-modal" role="dialog" aria-modal="true" aria-labelledby="journal-form-title" onClick={event => event.stopPropagation()}>
       <div className="prep-modal-head journal-modal-head">
         <div><span className="journal-modal-kicker">JOURNAL LIBRARY</span><h3 id="journal-form-title">{source ? '编辑期刊档案' : '收藏期刊'}</h3><p>先识别基础信息，再记录真正影响投稿决策的分区、费用、公开指标与周期来源。</p></div>

@@ -37,7 +37,8 @@
     "check:mail-center": "node tests/academic-mail-center-contract.mjs && node tests/mail-attachment-mime-contract.mjs && node --test tests/mail-ai-protocols.test.mjs tests/ledger-draft-handoff.test.mjs tests/ai-usage.test.mjs",
     "check:submission-business": "node tests/submission-status-business.test.mjs",
     "check:paper-cas": "node tests/paper-field-merge.test.mjs",
-    "verify": "npm run check:release && npm run check:privacy && npm run check:figure-studio && npm run check:preparation-unified && npm run check:workspace-recovery && npm run check:backup-structure && npm run check:online-only && npm run check:qihub-native-source && npm run check:mail-center && npm run check:submission-business && npm run check:paper-cas && node tests/journal-auto-catalog-check.mjs && npm run check:journal-selection && npm run check:journal-rank-display && node tests/visual/document-storage-check.mjs && npm run build",
+    "check:qidesign-workbench": "node tests/qidesign-v2-workbench-contract.mjs",
+    "verify": "npm run check:release && npm run check:privacy && npm run check:figure-studio && npm run check:preparation-unified && npm run check:workspace-recovery && npm run check:backup-structure && npm run check:online-only && npm run check:qihub-native-source && npm run check:mail-center && npm run check:submission-business && npm run check:paper-cas && npm run check:qidesign-workbench && node tests/journal-auto-catalog-check.mjs && npm run check:journal-selection && npm run check:journal-rank-display && node tests/visual/document-storage-check.mjs && npm run build",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -11,11 +11,11 @@
     --qd-canvas: #f4f6fa;
     --qd-canvas-elevated: #edf1f7;
     --qd-surface-l1: rgba(255, 255, 255, 0.62);
-    --qd-surface-l1-hover: rgba(255, 255, 255, 0.78);
-    --qd-surface-l2-pill: rgba(255, 255, 255, 0.74);
-    --qd-surface-l3-sheet: rgba(252, 253, 255, 0.90);
+    --qd-surface-l1-hover: rgba(255, 255, 255, 0.76);
+    --qd-surface-l2-pill: rgba(255, 255, 255, 0.72);
+    --qd-surface-l3-sheet: rgba(252, 253, 255, 0.88);
 
-    --qd-rim-specular: rgba(255, 255, 255, 0.82);
+    --qd-rim-specular: rgba(255, 255, 255, 0.78);
     --qd-rim-subtle: rgba(15, 23, 42, 0.08);
     --qd-shadow-l1: 0 8px 28px -8px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
     --qd-shadow-l2: 0 14px 36px -10px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
@@ -28,7 +28,7 @@
 
     /* Domain default: Submission Hub (Academic Indigo) */
     --qd-accent: #4f46e5;
-    --qd-accent-glow: rgba(99, 102, 241, 0.16);
+    --qd-accent-glow: rgba(99, 102, 241, 0.18);
     --qd-income: #10b981;
     --qd-expense: #ef4444;
     --qd-warning: #f59e0b;
@@ -56,12 +56,12 @@
     --qd-canvas: #090c12;
     --qd-canvas-elevated: #101521;
     --qd-surface-l1: rgba(22, 28, 42, 0.56);
-    --qd-surface-l1-hover: rgba(30, 38, 56, 0.70);
-    --qd-surface-l2-pill: rgba(26, 33, 49, 0.74);
-    --qd-surface-l3-sheet: rgba(18, 23, 35, 0.92);
+    --qd-surface-l1-hover: rgba(30, 38, 56, 0.68);
+    --qd-surface-l2-pill: rgba(26, 33, 49, 0.72);
+    --qd-surface-l3-sheet: rgba(18, 23, 35, 0.90);
 
     --qd-rim-specular: rgba(255, 255, 255, 0.16);
-    --qd-rim-subtle: rgba(255, 255, 255, 0.08);
+    --qd-rim-subtle: rgba(255, 255, 255, 0.07);
     --qd-shadow-l1: 0 10px 30px -10px rgba(0, 0, 0, 0.45);
     --qd-shadow-l2: 0 18px 42px -12px rgba(0, 0, 0, 0.58);
     --qd-shadow-l3: 0 28px 72px -14px rgba(0, 0, 0, 0.72);
@@ -138,3 +138,94 @@
     }
   }
 }
+
+:root,
+[data-theme="light"] {
+    --bg-base: var(--qd-canvas);
+    --bg-surface: var(--qd-surface-l1);
+    --bg-card: var(--qd-surface-l1);
+    --bg-elevated: var(--qd-canvas-elevated);
+    --bg-input: var(--qd-surface-l3-sheet);
+    --bg-hover: var(--qd-surface-l1-hover);
+    --bg-glass: var(--qd-surface-l1);
+    --bg-glass-strong: var(--qd-surface-l2-pill);
+    --border-focus: var(--qd-accent);
+    --border-glass: var(--qd-rim-specular);
+    --text-primary: var(--qd-text-primary);
+    --text-secondary: var(--qd-text-secondary);
+    --text-muted: var(--qd-text-muted);
+    --accent: var(--qd-accent);
+    --accent-hover: #4338ca;
+    --accent-bg: var(--qd-accent-glow);
+    --accent-border: var(--qd-rim-subtle);
+    --accent-glow: var(--qd-accent-glow);
+    --shadow-card: var(--qd-shadow-l1);
+    --gradient-page:
+      radial-gradient(60rem 40rem at 12% -8%, var(--qd-accent-glow), transparent 62%),
+      radial-gradient(48rem 36rem at 92% 4%, rgba(148, 163, 184, 0.10), transparent 60%),
+      var(--qd-canvas);
+    --radius-sm: var(--qd-radius-xs);
+    --radius: var(--qd-radius-sm);
+    --radius-lg: var(--qd-radius-md);
+    --app-small-radius: var(--qd-radius-xs);
+    color-scheme: light;
+  }
+
+  [data-theme="dark"] {
+    --bg-base: var(--qd-canvas);
+    --bg-surface: var(--qd-surface-l1);
+    --bg-card: var(--qd-surface-l1);
+    --bg-elevated: var(--qd-canvas-elevated);
+    --bg-input: var(--qd-surface-l3-sheet);
+    --bg-hover: var(--qd-surface-l1-hover);
+    --bg-glass: var(--qd-surface-l1);
+    --bg-glass-strong: var(--qd-surface-l2-pill);
+    --border-focus: var(--qd-accent);
+    --border-glass: var(--qd-rim-specular);
+    --text-primary: var(--qd-text-primary);
+    --text-secondary: var(--qd-text-secondary);
+    --text-muted: var(--qd-text-muted);
+    --accent: var(--qd-accent);
+    --accent-hover: #a5b4fc;
+    --accent-bg: var(--qd-accent-glow);
+    --accent-border: var(--qd-rim-subtle);
+    --accent-glow: var(--qd-accent-glow);
+    --shadow-card: var(--qd-shadow-l1);
+    --gradient-page:
+      radial-gradient(60rem 40rem at 12% -8%, var(--qd-accent-glow), transparent 62%),
+      radial-gradient(48rem 36rem at 92% 4%, rgba(148, 163, 184, 0.08), transparent 60%),
+      var(--qd-canvas);
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    min-width: 320px;
+    background-color: var(--qd-canvas);
+    background-image:
+      radial-gradient(60rem 40rem at 12% -8%, var(--qd-accent-glow), transparent 62%),
+      radial-gradient(48rem 36rem at 92% 4%, rgba(148, 163, 184, 0.10), transparent 60%);
+    color: var(--qd-text-primary);
+    font-family: var(--qd-font-sans);
+  }
+
+  .qd-tabular,
+  .lx-submission-table,
+  .lx-submission-table :is(th, td),
+  .journal-metric-value,
+  .journal-metric-number,
+  .metric-card-value,
+  .lx-status-count b {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html[data-theme] *,
+    html[data-theme] *::before,
+    html[data-theme] *::after {
+      animation-duration: 0.01ms;
+      animation-iteration-count: 1;
+      scroll-behavior: auto;
+      transition-duration: 0.01ms;
+    }
+  }

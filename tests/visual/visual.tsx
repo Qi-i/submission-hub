@@ -201,9 +201,9 @@ localStorage.setItem('submission-hub-stats-modules', JSON.stringify({ overview: 
 document.documentElement.dataset.visualTest = 'true'
 
 void import('./visual-app').then(() => {
-  const target = view === 'stats' ? '个人统计' : view === 'preparation' ? '投稿准备' : '投稿管理'
+  const target = view === 'stats' ? '个人统计' : view === 'preparation' ? '文稿准备室' : '投稿管线'
   const switchTab = (attempt = 0) => {
-    const button = Array.from(document.querySelectorAll<HTMLButtonElement>('.tab-btn')).find(item => item.textContent?.includes(target))
+    const button = Array.from(document.querySelectorAll<HTMLButtonElement>('.tab-btn, .workspace-utility-menu [data-main-nav-key]')).find(item => item.textContent?.includes(target))
     if (button) {
       button.click()
       window.scrollTo(0, 0)

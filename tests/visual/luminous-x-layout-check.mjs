@@ -102,7 +102,7 @@ async function inspectDesktop(page, name) {
     if (switcherRect.left < -1 || visibleSwitcherWidth < 28 || visibleSwitcherWidth > 54 || switcherRect.bottom > viewportHeight + 1) failures.push(`${name}: UI switcher does not expose a safe edge handle (${visibleSwitcherWidth}px visible)`)
 
     if (name.includes('dashboard')) {
-      if (!viewSwitch || viewSwitch.querySelectorAll('button').length !== 3) failures.push(`${name}: three functional view controls are missing`)
+      if (!viewSwitch || viewSwitch.querySelectorAll('button').length !== 4) failures.push(`${name}: pipeline view controls are missing`)
     }
 
     if (name.includes('preparation')) {
@@ -244,6 +244,11 @@ try {
   await dashboardLight.getByRole('button', { name: '按期刊视图' }).click()
   await dashboardLight.locator('.lx-journal-view').waitFor({ state: 'visible' })
   if (await dashboardLight.locator('.lx-journal-group').count() < 1) failures.push('Luminous X journal view did not create journal groups')
+  await dashboardLight.getByRole('button', { name: '表格视图' }).click()
+  await dashboardLight.locator('.lx-submission-table').waitFor({ state: 'visible' })
+  if (await dashboardLight.locator('.lx-submission-table th').count() !== 7) failures.push('Submission table is missing its impact, APC, status, date, and deadline columns')
+  const tableOverflow = await dashboardLight.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  if (tableOverflow > 2) failures.push(`Submission table creates ${tableOverflow}px of page overflow`)
   await dashboardLight.close()
 
   const dashboardDark = await openView({ view: 'dashboard', theme: 'dark', selector: '.paper-card-v3' })
