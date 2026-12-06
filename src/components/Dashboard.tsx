@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
 import { useSourceRefresh } from '../lib/use-source-refresh'
 import type { Paper } from '../lib/types'
-import { STATUSES } from '../lib/types'
+import { daysUntilDate, STATUSES } from '../lib/types'
 import type { JournalProfile } from '../lib/preparation'
 import { findJournalProfile } from '../lib/journal-paper-sync'
 import { inferMainSubmissionStatus, inferRevisionRound } from '../lib/submission-intelligence'
@@ -18,7 +18,7 @@ import ActionCenter from './ActionCenter'
 import type { PreparationSection } from './preparation/PreparationNavigation'
 import AccountSettingsModal from './AccountSettingsModal'
 import LuminousXStatusBar, { type LuminousXLayoutMode } from './LuminousXStatusBar'
-import { Search, Plus, Download, Upload, LogOut, ChevronDown, FileText, Filter, Sun, Moon, Monitor, BarChart3, Shield, X, Settings, Lightbulb, BookOpen, Mail, MessageSquareText, UserCircle, ExternalLink } from 'lucide-react'
+import { Search, Plus, Download, Upload, LogOut, ChevronDown, FileText, Filter, Sun, Moon, Monitor, BarChart3, Shield, X, Settings, Lightbulb, BookOpen, Mail, MessageSquareText, UserCircle, ExternalLink, ArrowUpDown, LayoutGrid, List } from 'lucide-react'
 const OnlinePreparationWorkspace=lazy(()=>import('./OnlinePreparationWorkspace'))
 const JournalCenterWorkspace=lazy(()=>import('./JournalCenterWorkspace'))
 const PersonalStats=lazy(()=>import('./PersonalStats'))
@@ -32,18 +32,18 @@ type Tab = 'preparation' | 'journals' | 'dashboard' | 'mail' | 'stats' | 'admin'
 type StatusFilter = 'all' | string
 
 const TAB_LABELS: Record<Tab, string> = {
-  preparation: '投稿准备工作区',
-  journals: '期刊中心',
-  dashboard: '投稿管理控制台',
+  preparation: '文稿准备室',
+  journals: '期刊库与指标',
+  dashboard: '投稿管线',
   mail: '邮件聚合',
   stats: '个人统计分析舱',
   admin: '后台管理中心',
 }
 
 const TAB_SUBTITLES: Record<Tab, string> = {
-  preparation: '组织选题、论文草稿和目标期刊，形成清晰的投稿前流程。',
-  journals: '集中管理期刊档案、投稿入口、评价指标、费用与横向比较。',
-  dashboard: '集中管理与跟踪学术投稿的状态、作者、期刊和版本链。',
+  preparation: '统一整理草稿、附件、组图与投稿前检查。',
+  journals: '搜索、比较期刊档案、评价指标与开放获取费用。',
+  dashboard: '按投稿状态跟踪稿件、截止日期与下一步行动。',
   mail: '统一收发、检索与归档学术邮件。',
   stats: '从投稿状态、周期、期刊与作者维度审视个人成果进展。',
   admin: '管理系统账户、权限和后台配置。',
@@ -52,6 +52,19 @@ const TAB_SUBTITLES: Record<Tab, string> = {
 const localDateLabel = () => {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function formatWorkbenchDate(value?: string | null) {
+  return value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '—'
+}
+
+function getDeadlineLabel(paper: Paper) {
+  if (!paper.deadline || paper.status !== 'revision') return '—'
+  const days = daysUntilDate(paper.deadline)
+  if (days === null) return '—'
+  if (days < 0) return `逾期 ${Math.abs(days)} 天`
+  if (days === 0) return '今天截止'
+  return `剩余 ${days} 天`
 }
 
 function normalizePaperWorkflow(paper: Paper): Paper {
@@ -88,6 +101,7 @@ export default function Dashboard() {
   const [tab, setTab] = useState<Tab>(()=>new URLSearchParams(window.location.search).get('view')==='ai-settings'&&!isDemo?'mail':'dashboard')
   const [layoutMode, setLayoutMode] = useState<LuminousXLayoutMode>('workflow')
   const [preparationSection, setPreparationSection] = useState<PreparationSection>('overview')
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [ledgerAiOpen,setLedgerAiOpen]=useState(()=>window.location.hash==='#ledger-ai')
   useEffect(()=>{const open=()=>{if(window.location.hash==='#ledger-ai')setLedgerAiOpen(true)};window.addEventListener('hashchange',open);return()=>window.removeEventListener('hashchange',open)},[])
@@ -99,7 +113,7 @@ export default function Dashboard() {
   const journalReadVersion = useRef(0)
 
   const canAccessAdmin = user?.is_admin === true && !isDemo
-  const effectiveLayoutMode = uiMode === 'luminous-x' ? layoutMode : 'workflow'
+  const effectiveLayoutMode = layoutMode
 
   useEffect(() => {
     if (tab === 'admin' && !canAccessAdmin) setTab('dashboard')
@@ -129,6 +143,7 @@ export default function Dashboard() {
 
   const changeTab = (next: Tab) => {
     closeTools()
+    setWorkspaceMenuOpen(false)
     setUserMenuOpen(false)
     if(next!=='mail'){
       const url=new URL(window.location.href)
@@ -353,6 +368,44 @@ export default function Dashboard() {
         </section>
       ))}
     </div>
+  ) : effectiveLayoutMode === 'table' ? (
+    <div className="lx-submission-table-wrap">
+      <table className="lx-submission-table" aria-label="投稿管线列表">
+        <thead>
+          <tr><th>文稿</th><th>期刊</th><th>影响因子</th><th>APC</th><th>状态</th><th>投稿日期</th><th>修回截止</th></tr>
+        </thead>
+        <tbody>
+          {filtered.map(paper => {
+            const journal = findJournalProfile(journalProfiles, paper.journal)
+            const status = STATUSES.find(item => item.key === paper.status)
+            const deadlineLabel = getDeadlineLabel(paper)
+            const deadlineDays = paper.status === 'revision' ? daysUntilDate(paper.deadline) : null
+            const apcAmount = paper.apc_amount ?? journal?.apc_amount
+            const apcCurrency = paper.apc_currency || journal?.apc_currency
+            const apcLabel = apcAmount == null ? '—' : `${apcAmount} ${apcCurrency || '币种未注明'}`
+            const deadlineClass = paper.deadline && deadlineDays !== null
+              ? deadlineDays <= 3 ? 'is-urgent' : 'is-upcoming'
+              : ''
+            return (
+              <tr key={paper.id}>
+                <td>
+                  <button type="button" className="lx-table-title" onClick={isDemo ? undefined : () => openPaperForm(paper)} disabled={isDemo}>
+                    <strong>{paper.title_zh || paper.title}</strong>
+                    {paper.manuscript_no && <small>{paper.manuscript_no}</small>}
+                  </button>
+                </td>
+                <td data-label="期刊">{paper.journal || '未指定'}</td>
+                <td data-label="影响因子" className="qd-tabular">{journal?.impact_factor ?? '—'}</td>
+                <td data-label="APC" className="qd-tabular">{apcLabel}</td>
+                <td data-label="状态"><span className="lx-table-status" style={status ? { color: status.color, backgroundColor: `${status.color}18` } : undefined}>{status?.label || paper.status}</span></td>
+                <td data-label="投稿日期" className="qd-tabular">{formatWorkbenchDate(paper.submitted_date)}</td>
+                <td data-label="修回截止" className={`qd-tabular lx-table-deadline ${deadlineClass}`}>{deadlineLabel}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   ) : (
     <div className="paper-grid lx-workflow-view">{filtered.map((paper, index) => renderPaperCard(paper, index))}</div>
   )
@@ -363,16 +416,13 @@ export default function Dashboard() {
     <div className={tab === 'mail' ? 'app-layout app-layout-mail' : 'app-layout'}>
       {isDemo && <div className="demo-banner"><span>🎭 演示模式 — 数据为示例，不会保存更改</span><button className="btn btn-sm btn-ghost" onClick={exitDemo}><X size={14} /> 退出演示</button></div>}
 
-      <header className="app-header app-header-refined">
+      <header className="app-header app-header-refined qd-glass-l2-pill">
         <div className="header-left-cluster">
           <div className="header-brand"><div className="header-logo">SH</div><div><div className="header-title">Submission Hub</div><div className="header-subtitle">学术投稿与成果管理</div></div></div>
-          <nav className="header-tabs" aria-label="主导航">
-            <button data-main-nav-key="dashboard" className={tab === 'dashboard' ? 'active' : ''} onClick={() => changeTab('dashboard')}><FileText size={14} /> 投稿管理</button>
-            {!isDemo && <button data-main-nav-key="journals" className={tab === 'journals' ? 'active' : ''} onClick={() => changeTab('journals')}><BookOpen size={14} /> 期刊中心</button>}
-            {!isDemo && <button data-main-nav-key="mail" className={tab === 'mail' ? 'active' : ''} onClick={() => changeTab('mail')}><Mail size={14} /> 邮件聚合</button>}
-            {!isDemo && <button data-main-nav-key="preparation" className={tab === 'preparation' ? 'active' : ''} onClick={() => changeTab('preparation')}><Lightbulb size={14} /> 投稿准备</button>}
-            <button data-main-nav-key="stats" className={tab === 'stats' ? 'active' : ''} onClick={() => changeTab('stats')}><BarChart3 size={14} /> 个人统计</button>
-            {canAccessAdmin && <button data-main-nav-key="admin" className={tab === 'admin' ? 'active' : ''} onClick={() => changeTab('admin')}><Shield size={14} /> 后台管理</button>}
+          <nav className="header-tabs qd-glass-l2-pill" aria-label="学术工作台">
+            <button data-main-nav-key="dashboard" className={tab === 'dashboard' ? 'active' : ''} onClick={() => changeTab('dashboard')}><FileText size={14} /> 投稿管线</button>
+            {!isDemo && <button data-main-nav-key="preparation" className={tab === 'preparation' ? 'active' : ''} onClick={() => changeTab('preparation')}><Lightbulb size={14} /> 文稿准备室</button>}
+            {!isDemo && <button data-main-nav-key="journals" className={tab === 'journals' ? 'active' : ''} onClick={() => changeTab('journals')}><BookOpen size={14} /> 期刊库与指标</button>}
           </nav>
         </div>
 
@@ -381,7 +431,21 @@ export default function Dashboard() {
         <div className="header-actions">
           <div className="header-utility-stack">
             {tab === 'dashboard' && <div className={`header-toolbox ${showTools ? 'open' : ''}`}><button className={`btn btn-ghost btn-sm toolbar-toggle ${hasActiveTools ? 'active' : ''}`} onClick={() => { setShowTools(!showTools); setShowFilterDrop(false) }}><Filter size={13} /> 检索筛选 <span className="toolbar-count-mini">{filtered.length}</span> <ChevronDown size={12} className={showTools ? 'rotated' : ''} /></button>{toolPanel}</div>}
+            {tab === 'dashboard' && uiMode !== 'luminous-x' && <div className="lx-view-switch" role="group" aria-label="投稿记录视图">
+              <button type="button" className={layoutMode === 'workflow' ? 'active' : ''} aria-pressed={layoutMode === 'workflow'} onClick={() => setLayoutMode('workflow')}><ArrowUpDown size={14} /> 卡片视图</button>
+              <button type="button" className={layoutMode === 'board' ? 'active' : ''} aria-pressed={layoutMode === 'board'} onClick={() => setLayoutMode('board')}><LayoutGrid size={14} /> 看板视图</button>
+              <button type="button" className={layoutMode === 'journal' ? 'active' : ''} aria-pressed={layoutMode === 'journal'} onClick={() => setLayoutMode('journal')}><BookOpen size={14} /> 按期刊视图</button>
+              <button type="button" className={layoutMode === 'table' ? 'active' : ''} aria-pressed={layoutMode === 'table'} onClick={() => setLayoutMode('table')}><List size={14} /> 表格视图</button>
+            </div>}
             <div className="header-utility-grid">
+              <div className="workspace-utility-menu">
+                <button type="button" className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={workspaceMenuOpen} onClick={() => setWorkspaceMenuOpen(open => !open)}>更多工作区 <ChevronDown size={12} /></button>
+                <div className="workspace-utility-popover" role="menu" aria-label="其他工作区" style={{ display: workspaceMenuOpen ? 'grid' : 'none' }}>
+                  {!isDemo && <button type="button" role="menuitem" data-main-nav-key="mail" onClick={() => changeTab('mail')}><Mail size={14} /> 邮件聚合</button>}
+                  <button type="button" role="menuitem" data-main-nav-key="stats" onClick={() => changeTab('stats')}><BarChart3 size={14} /> 个人统计</button>
+                  {canAccessAdmin && <button type="button" role="menuitem" data-main-nav-key="admin" onClick={() => changeTab('admin')}><Shield size={14} /> 后台管理</button>}
+                </div>
+              </div>
               <button className="btn btn-ghost btn-sm btn-icon theme-toggle-btn" onClick={cycleTheme} title={mode === 'light' ? '浅色模式' : mode === 'dark' ? '深色模式' : '跟随系统'}>{mode === 'light' ? <Sun size={15} /> : mode === 'dark' ? <Moon size={15} /> : <Monitor size={15} />}</button>
               {!isDemo && <button className="btn btn-ghost btn-sm" onClick={handleImport} disabled={transferring} title="导入完整备份"><Upload size={14} /> 导入</button>}
               {!isDemo && <button className="btn btn-ghost btn-sm" onClick={() => void handleExport()} disabled={transferring} title="备份投稿和准备数据"><Download size={14} /> {transferring ? '处理中' : '备份'}</button>}

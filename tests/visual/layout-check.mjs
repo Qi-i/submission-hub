@@ -124,7 +124,7 @@ try {
   failures.push(...preparation.failures)
   details.preparation = preparation.details
 
-  const journalCenter = page.locator("button[data-main-nav-key='journals']:visible, .tab-bar .tab-btn:visible").filter({ hasText: '期刊中心' }).first()
+  const journalCenter = page.locator("button[data-main-nav-key='journals']:visible, .tab-bar .tab-btn:visible").filter({ hasText: '期刊库与指标' }).first()
   if (await journalCenter.count()) {
     await journalCenter.click()
     await page.locator('.journal-center-workspace .journal-center-grid').waitFor({ state: 'visible' })

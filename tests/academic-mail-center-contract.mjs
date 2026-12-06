@@ -22,7 +22,7 @@ assert.ok(ui.includes("and(or("),'combined spam/full text filter must preserve b
 for(const required of ['.am-workspace','.am-reader','.am-account-card','@media(max-width:700px)'])
   assert.ok(css.includes(required),'missing responsive UI element: '+required)
 assert.ok(dashboard.includes("tab === 'mail' && user"),'first-class mail route missing')
-assert.ok(dashboard.includes('data-main-nav-key="mail"'),'mail must be in top-level menu')
+assert.ok(dashboard.includes('data-main-nav-key="mail"') && dashboard.includes('workspace-utility-menu'),'mail must remain reachable from the workspace utility menu')
 assert.ok(!dashboard.includes('mail-subnav'),'legacy tiny subnav must be removed')
 assert.ok(!dashboard.includes('dashboardPanel'),'mail must not be nested within Dashboard')
 assert.ok(dashboard.includes('header-account-dropdown'),'settings/feedback must be inside avatar dropdown')

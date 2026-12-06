@@ -1,8 +1,8 @@
-import { ArrowUpDown, BookOpen, LayoutGrid } from 'lucide-react'
+import { ArrowUpDown, BookOpen, LayoutGrid, List } from 'lucide-react'
 import type { PreparationSection } from './preparation/PreparationNavigation'
 import LuminousXStatsProxy from './LuminousXStatsProxy'
 
-export type LuminousXLayoutMode = 'workflow' | 'board' | 'journal'
+export type LuminousXLayoutMode = 'workflow' | 'board' | 'journal' | 'table'
 
 type PageKey = 'preparation' | 'journals' | 'dashboard' | 'stats' | 'admin'
 
@@ -16,17 +16,18 @@ interface Props {
 }
 
 const VIEW_OPTIONS: Array<{ key: LuminousXLayoutMode; label: string; icon: typeof ArrowUpDown }> = [
-  { key: 'workflow', label: '工作流视图', icon: ArrowUpDown },
+  { key: 'workflow', label: '卡片视图', icon: ArrowUpDown },
   { key: 'board', label: '看板视图', icon: LayoutGrid },
   { key: 'journal', label: '按期刊视图', icon: BookOpen },
+  { key: 'table', label: '表格视图', icon: List },
 ]
 
 function pageMeta(modeLabel: string): { key: PageKey; label: string } {
-  if (modeLabel.includes('期刊')) return { key: 'journals', label: '期刊中心' }
-  if (modeLabel.includes('准备')) return { key: 'preparation', label: '投稿准备' }
+  if (modeLabel.includes('期刊')) return { key: 'journals', label: '期刊库与指标' }
+  if (modeLabel.includes('准备')) return { key: 'preparation', label: '文稿准备室' }
   if (modeLabel.includes('统计')) return { key: 'stats', label: '个人统计' }
   if (modeLabel.includes('后台')) return { key: 'admin', label: '后台管理' }
-  return { key: 'dashboard', label: '投稿管理' }
+  return { key: 'dashboard', label: '投稿管线' }
 }
 
 export default function LuminousXStatusBar({

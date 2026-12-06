@@ -26,7 +26,7 @@ const STEPS = [
     eyebrow: 'RECORD VIEWS', title: '三种方式查看投稿', icon: Columns3,
     description: '顶部三种视图只改变呈现方式，不会改变任何投稿数据。',
     points: [
-      { icon: FileText, title: '工作流视图', text: '适合逐篇阅读完整投稿信息。' },
+      { icon: FileText, title: '卡片视图', text: '适合逐篇阅读完整投稿信息。' },
       { icon: Columns3, title: '看板视图', text: '按状态分组，并在当前页面完整换行展示。' },
       { icon: BarChart3, title: '按期刊视图', text: '按投稿期刊聚合，便于查看改投和版本关系。' },
     ],

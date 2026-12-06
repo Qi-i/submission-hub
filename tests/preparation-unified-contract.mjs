@@ -72,7 +72,8 @@ expect(prepTokens.includes('--ui-page-width: 2400px') && prepTokens.includes('--
 expect(dashboardSource.includes("type Tab = 'preparation' | 'journals' | 'dashboard'"), 'Dashboard Tab union must contain a first-class journals page.')
 expect(dashboardSource.includes("onClick={() => changeTab('journals')}") && dashboardSource.includes("tab === 'journals' ? 'active'"), 'Journal Center top navigation must directly mutate and reflect the journals tab state.')
 expect(dashboardSource.includes("tab === 'journals'") && dashboardSource.includes('JournalCenterWorkspace') && !dashboardSource.includes('workspaceMode="journal-center"'), 'The journals tab must render the independent Journal Center workspace.')
-expect(navigationMemory.includes("journals: '期刊中心'") && navigationMemory.includes("'preparation' | 'journals' | 'dashboard'"), 'Navigation memory must understand Journal Center as a top-level page.')
+expect(navigationMemory.includes("journals: '期刊库与指标'") && navigationMemory.includes("'preparation' | 'journals' | 'dashboard'"), 'Navigation memory must understand Journal Center as a top-level page.')
+expect(dashboardSource.includes('aria-label="学术工作台"') && dashboardSource.includes('更多工作区'), 'Primary navigation must expose the three-workspace workbench separately from utility destinations.')
 expect(!globalNavigationSource.includes('createJournalCenterButton') && !globalNavigationSource.includes("clickPreparationSection('match')"), 'Global navigation must never fake Journal Center by redirecting to Preparation match.')
 
 if (failures.length) {

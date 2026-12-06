@@ -55,7 +55,8 @@ function matchingJournalCard(journalName: string) {
 }
 
 async function navigateToJournalLibrary(journalName: string, mode: 'view' | 'edit') {
-  const journalCenter = findButton(MAIN_NAV_SELECTOR, '期刊中心')
+  const journalCenter = document.querySelector<HTMLButtonElement>('[data-main-nav-key="journals"]')
+    || findButton(MAIN_NAV_SELECTOR, '期刊库与指标')
   if (!journalCenter) return
   journalCenter.click()
 

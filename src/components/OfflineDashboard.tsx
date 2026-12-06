@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTheme } from '../lib/theme'
 import type { Paper } from '../lib/types'
-import { STATUSES } from '../lib/types'
+import { daysUntilDate, STATUSES } from '../lib/types'
 import { createBackup, parseBackupBundle } from '../lib/backup'
 import { mergePreparationSnapshots } from '../lib/preparation-backup'
 import * as store from '../lib/local-store'
@@ -20,22 +20,35 @@ type ViewFilter = 'all' | 'me' | 'author'
 type Tab = 'preparation' | 'journals' | 'dashboard' | 'stats'
 
 const TAB_LABELS: Record<Tab, string> = {
-  preparation: '投稿准备工作区',
-  journals: '期刊中心',
-  dashboard: '投稿管理控制台',
+  preparation: '文稿准备室',
+  journals: '期刊库与指标',
+  dashboard: '投稿管线',
   stats: '个人统计分析舱',
 }
 
 const TAB_SUBTITLES: Record<Tab, string> = {
-  preparation: '在本地组织选题、草稿和目标期刊，所有数据仅保存在当前浏览器。',
-  journals: '集中管理期刊档案、投稿入口、评价指标、费用与横向比较。',
-  dashboard: '离线集中管理投稿状态、作者、期刊、版本链和备份文件。',
+  preparation: '在本地整理草稿、附件、组图与投稿前检查。',
+  journals: '搜索、比较期刊档案、评价指标与开放获取费用。',
+  dashboard: '按投稿状态跟踪稿件、截止日期与下一步行动。',
   stats: '从投稿状态、周期、期刊与作者维度审视本地成果进展。',
 }
 
 const localDateLabel = () => {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function formatWorkbenchDate(value?: string | null) {
+  return value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '—'
+}
+
+function getDeadlineLabel(paper: Paper) {
+  if (!paper.deadline || paper.status !== 'revision') return '—'
+  const days = daysUntilDate(paper.deadline)
+  if (days === null) return '—'
+  if (days < 0) return `逾期 ${Math.abs(days)} 天`
+  if (days === 0) return '今天截止'
+  return `剩余 ${days} 天`
 }
 
 export default function OfflineDashboard() {
@@ -60,8 +73,9 @@ export default function OfflineDashboard() {
   const [authorNameInput, setAuthorNameInput] = useState('')
   const [prepRefresh, setPrepRefresh] = useState(0)
   const [transferring, setTransferring] = useState(false)
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
 
-  const effectiveLayoutMode = uiMode === 'luminous-x' ? layoutMode : 'workflow'
+  const effectiveLayoutMode = layoutMode
 
   useEffect(() => {
     setPapers(store.getPapers())
@@ -234,6 +248,40 @@ export default function OfflineDashboard() {
         </section>
       ))}
     </div>
+  ) : effectiveLayoutMode === 'table' ? (
+    <div className="lx-submission-table-wrap">
+      <table className="lx-submission-table" aria-label="投稿管线列表">
+        <thead>
+          <tr><th>文稿</th><th>期刊</th><th>JCR 分区</th><th>APC</th><th>状态</th><th>投稿日期</th><th>修回截止</th></tr>
+        </thead>
+        <tbody>
+          {filtered.map(paper => {
+            const status = STATUSES.find(item => item.key === paper.status)
+            const deadlineDays = paper.status === 'revision' ? daysUntilDate(paper.deadline) : null
+            const apcLabel = paper.apc_amount == null
+              ? '—'
+              : `${paper.apc_amount} ${paper.apc_currency || '币种未注明'}`
+            const deadlineClass = paper.deadline && deadlineDays !== null
+              ? deadlineDays <= 3 ? 'is-urgent' : 'is-upcoming'
+              : ''
+            return (
+              <tr key={paper.id}>
+                <td><button type="button" className="lx-table-title" onClick={() => setEditing(paper)}>
+                  <strong>{paper.title_zh || paper.title}</strong>
+                  {paper.manuscript_no && <small>{paper.manuscript_no}</small>}
+                </button></td>
+                <td data-label="期刊">{paper.journal || '未指定'}</td>
+                <td data-label="JCR 分区" className="qd-tabular">{paper.quartile_jcr || '—'}</td>
+                <td data-label="APC" className="qd-tabular">{apcLabel}</td>
+                <td data-label="状态"><span className="lx-table-status" style={status ? { color: status.color, backgroundColor: `${status.color}18` } : undefined}>{status?.label || paper.status}</span></td>
+                <td data-label="投稿日期" className="qd-tabular">{formatWorkbenchDate(paper.submitted_date)}</td>
+                <td data-label="修回截止" className={`qd-tabular lx-table-deadline ${deadlineClass}`}>{getDeadlineLabel(paper)}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   ) : (
     <div className="paper-grid lx-workflow-view">{filtered.map((paper, index) => renderPaperCard(paper, index))}</div>
   )
@@ -253,6 +301,12 @@ export default function OfflineDashboard() {
           <div className="header-utility-stack">
             {tab === 'dashboard' && <div className={`header-toolbox ${showTools ? 'open' : ''}`}><button className={`btn btn-ghost btn-sm toolbar-toggle ${hasActiveTools ? 'active' : ''}`} onClick={() => { setShowTools(!showTools); setShowFilterDrop(false) }}><Filter size={13} /> 检索筛选 <span className="toolbar-count-mini">{filtered.length}</span> <ChevronDown size={12} className={showTools ? 'rotated' : ''} /></button>{toolPanel}</div>}
             <div className="header-utility-grid">
+              <div className="workspace-utility-menu">
+                <button type="button" className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={workspaceMenuOpen} onClick={() => setWorkspaceMenuOpen(open => !open)}>更多工作区 <ChevronDown size={12} /></button>
+                <div className="workspace-utility-popover" role="menu" aria-label="其他工作区" style={{ display: workspaceMenuOpen ? 'grid' : 'none' }}>
+                  <button type="button" role="menuitem" data-main-nav-key="stats" onClick={() => { setTab('stats'); setWorkspaceMenuOpen(false); setShowTools(false) }}><BarChart3 size={14} /> 个人统计</button>
+                </div>
+              </div>
               <button className="btn btn-ghost btn-sm btn-icon theme-toggle-btn" onClick={cycleTheme} title={mode === 'light' ? '浅色模式' : mode === 'dark' ? '深色模式' : '跟随系统'}>{mode === 'light' ? <Sun size={15} /> : mode === 'dark' ? <Moon size={15} /> : <Monitor size={15} />}</button>
               <button className="btn btn-ghost btn-sm" onClick={handleImport} disabled={transferring} title="导入新旧版本完整备份"><Upload size={14} /> 导入</button>
               <button className="btn btn-ghost btn-sm" onClick={handleExport} disabled={transferring} title="备份投稿和准备数据"><Download size={14} /> {transferring ? '处理中' : '备份'}</button>
@@ -264,12 +318,11 @@ export default function OfflineDashboard() {
         </div>
       </header>
 
-      <div className="tab-bar">
-        <button className={`tab-btn ${tab === 'preparation' ? 'active' : ''}`} onClick={() => { setPreparationSection('overview'); setTab('preparation'); setShowTools(false) }}><Lightbulb size={14} /> 投稿准备</button>
-        <button className={`tab-btn ${tab === 'journals' ? 'active' : ''}`} onClick={() => { setTab('journals'); setShowTools(false) }}><BookOpen size={14} /> 期刊中心</button>
-        <button className={`tab-btn ${tab === 'dashboard' ? 'active' : ''}`} onClick={() => setTab('dashboard')}><FileText size={14} /> 投稿管理</button>
-        <button className={`tab-btn ${tab === 'stats' ? 'active' : ''}`} onClick={() => { setTab('stats'); setShowTools(false) }}><BarChart3 size={14} /> 个人统计</button>
-      </div>
+      <nav className="tab-bar" aria-label="学术工作台">
+        <button data-main-nav-key="dashboard" className={`tab-btn ${tab === 'dashboard' ? 'active' : ''}`} onClick={() => setTab('dashboard')}><FileText size={14} /> 投稿管线</button>
+        <button data-main-nav-key="preparation" className={`tab-btn ${tab === 'preparation' ? 'active' : ''}`} onClick={() => { setPreparationSection('overview'); setTab('preparation'); setShowTools(false) }}><Lightbulb size={14} /> 文稿准备室</button>
+        <button data-main-nav-key="journals" className={`tab-btn ${tab === 'journals' ? 'active' : ''}`} onClick={() => { setTab('journals'); setShowTools(false) }}><BookOpen size={14} /> 期刊库与指标</button>
+      </nav>
 
       {uiMode === 'luminous-x' && tab !== 'journals' && <LuminousXStatusBar
         modeLabel={TAB_LABELS[tab]}
@@ -302,6 +355,12 @@ export default function OfflineDashboard() {
           <ActionCenter papers={papers} onOpen={paper => setEditing(paper)} />
 
           <div className="toolbar offline-main-toolbar">
+            {uiMode !== 'luminous-x' && <div className="lx-view-switch offline-view-switch" role="group" aria-label="投稿记录视图">
+              <button type="button" className={layoutMode === 'workflow' ? 'active' : ''} aria-pressed={layoutMode === 'workflow'} onClick={() => setLayoutMode('workflow')}>卡片视图</button>
+              <button type="button" className={layoutMode === 'board' ? 'active' : ''} aria-pressed={layoutMode === 'board'} onClick={() => setLayoutMode('board')}>看板视图</button>
+              <button type="button" className={layoutMode === 'journal' ? 'active' : ''} aria-pressed={layoutMode === 'journal'} onClick={() => setLayoutMode('journal')}>按期刊视图</button>
+              <button type="button" className={layoutMode === 'table' ? 'active' : ''} aria-pressed={layoutMode === 'table'} onClick={() => setLayoutMode('table')}>表格视图</button>
+            </div>}
             <div className="search-wrap">
               <Search size={15} className="search-icon" />
               <input className="search-input" placeholder="搜索标题、期刊、作者、稿件编号或 DOI..." value={search} onChange={event => setSearch(event.target.value)} />
