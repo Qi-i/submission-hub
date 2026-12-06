@@ -6,47 +6,50 @@
 
 :root {
   --sh-indigo: var(--qd-accent, #4f46e5);
+  --sh-on-indigo: #fff;
+  --sh-solid: #fff;
   --sh-indigo-glow: var(--qd-accent-glow, rgba(79, 70, 229, 0.14));
   --sh-surface-dense: var(--qd-canvas-elevated, #edf1f7);
 }
 
 [data-theme="dark"] {
   --sh-indigo: var(--qd-accent, #818cf8);
+  --sh-on-indigo: #111827;
+  --sh-solid: #161c2a;
   --sh-surface-dense: var(--qd-canvas-elevated, #101521);
 }
 
-.app-layout {
+:root[data-ui="luminous-x"] .app-layout {
   min-height: 100dvh;
   background: transparent;
   color: var(--qd-text-primary);
 }
 
-.app-header.app-header-refined {
-  width: min(calc(100% - 24px), var(--app-page-width, 2400px));
-  margin: 12px auto 8px;
-  padding: 10px 16px;
+:root[data-ui="luminous-x"] .app-header.app-header-refined {
+  box-sizing: border-box;
+  padding: 6px 12px;
   border: 1px solid var(--qd-rim-subtle);
-  border-radius: var(--qd-radius-xl);
+  border-radius: var(--qd-radius-md);
   background: var(--qd-surface-l2-pill);
   box-shadow: inset 0 1px 0 var(--qd-rim-specular), var(--qd-shadow-l2);
   backdrop-filter: blur(var(--qd-blur-l2)) saturate(var(--qd-saturate-l2));
   -webkit-backdrop-filter: blur(var(--qd-blur-l2)) saturate(var(--qd-saturate-l2));
 }
 
-.header-tabs {
+:root[data-ui="luminous-x"] .header-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  gap: 3px;
+  padding: 3px;
   border-radius: var(--qd-radius-pill);
   background: color-mix(in srgb, var(--qd-canvas-elevated) 78%, transparent);
   border: 1px solid var(--qd-rim-subtle);
 }
 
-.header-tabs button.active {
+:root[data-ui="luminous-x"] .header-tabs button.active {
   background: var(--sh-indigo);
-  color: #ffffff;
-  box-shadow: 0 4px 14px var(--sh-indigo-glow);
+  color: var(--sh-on-indigo);
+  box-shadow: none;
 }
 
 .workspace-utility-menu {
@@ -82,17 +85,18 @@
 
 .lx-view-switch button.active {
   background: var(--sh-indigo);
-  color: #ffffff;
+  color: var(--sh-on-indigo);
 }
 
 .lx-submission-table-wrap {
-  width: min(calc(100% - 24px), var(--app-page-width, 2400px));
-  margin: 10px auto 24px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 8px 0 16px;
   overflow-x: auto;
   border: 1px solid var(--qd-rim-subtle);
   border-radius: var(--qd-radius-lg);
-  background: var(--sh-surface-dense);
-  box-shadow: inset 0 1px 0 var(--qd-rim-specular), var(--qd-shadow-l1);
+  background: var(--sh-solid);
 }
 
 .lx-submission-table {
@@ -104,13 +108,13 @@
 
 .lx-submission-table th,
 .lx-submission-table td {
-  padding: 12px 14px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--qd-rim-subtle);
   vertical-align: middle;
 }
 
 .lx-submission-table th {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--qd-text-muted);
   white-space: nowrap;
@@ -126,7 +130,7 @@
   white-space: nowrap;
 }
 
-.modal-overlay.modal-overlay-drawer {
+:root[data-ui="luminous-x"] .modal-overlay.modal-overlay-drawer {
   justify-content: flex-end;
   padding: 0;
   background: var(--qd-scrim);
@@ -134,16 +138,17 @@
   -webkit-backdrop-filter: blur(8px);
 }
 
-.modal-overlay.modal-overlay-drawer > :is(.compact-form-modal, .journal-form-modal) {
+:root[data-ui="luminous-x"] .modal-overlay.modal-overlay-drawer > :is(.compact-form-modal, .journal-form-modal) {
   width: min(920px, 100vw);
   max-width: none;
   height: 100dvh;
   max-height: 100dvh;
   border-radius: var(--qd-radius-xl) 0 0 var(--qd-radius-xl);
   border: 1px solid var(--qd-rim-subtle);
-  background: var(--qd-surface-l3-sheet);
+  background: var(--sh-solid);
   box-shadow: inset 0 1px 0 var(--qd-rim-specular), var(--qd-shadow-l3);
-  backdrop-filter: blur(var(--qd-blur-l3)) saturate(1.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   -webkit-backdrop-filter: blur(var(--qd-blur-l3)) saturate(1.5);
 }
 
@@ -153,4 +158,26 @@
 .figure-composer__workspace {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+/* Keep the mail reader's existing full-height contract and keyboard focus. */
+:root[data-ui="luminous-x"] .app-layout-mail .app-header.app-header-refined {
+  margin-block: 0;
+  border-radius: 0;
+}
+:root[data-ui="luminous-x"] :is(.header-tabs, .lx-view-switch) button:focus-visible {
+  outline: 2px solid var(--sh-indigo);
+  outline-offset: 2px;
+}
+@media (max-width: 680px), (prefers-reduced-transparency: reduce) {
+  :root[data-ui="luminous-x"] .app-header.app-header-refined,
+  .workspace-utility-popover,
+  :root[data-ui="luminous-x"] .modal-overlay.modal-overlay-drawer {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  :root[data-ui="luminous-x"] .app-header.app-header-refined,
+  .workspace-utility-popover {
+    background: var(--sh-solid);
+  }
 }
