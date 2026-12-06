@@ -1,0 +1,115 @@
+{
+  "$schema": "https://qihub.liuzhiqi.top/schemas/qidesign-v2.tokens.schema.json",
+  "version": "2.0.0",
+  "name": "QiDesign v2 — Liquid Glass Unified System (2026-2027)",
+  "description": "Single source of truth for QiHub (Web + Android/HyperOS 4), submission-hub (Web), live-memory (Web), and Qi-Ledger (Web).",
+  "color": {
+    "light": {
+      "canvas": "#F4F6FA",
+      "canvasElevated": "#EDF1F7",
+      "surfaceL1": "rgba(255, 255, 255, 0.62)",
+      "surfaceL1Hover": "rgba(255, 255, 255, 0.76)",
+      "surfaceL2Pill": "rgba(255, 255, 255, 0.72)",
+      "surfaceL3Sheet": "rgba(252, 253, 255, 0.88)",
+      "rimSpecular": "rgba(255, 255, 255, 0.78)",
+      "rimSubtle": "rgba(15, 23, 42, 0.08)",
+      "textPrimary": "#0F172A",
+      "textSecondary": "#475569",
+      "textMuted": "#64748B",
+      "scrim": "rgba(15, 23, 42, 0.24)"
+    },
+    "dark": {
+      "canvas": "#090C12",
+      "canvasElevated": "#101521",
+      "surfaceL1": "rgba(22, 28, 42, 0.56)",
+      "surfaceL1Hover": "rgba(30, 38, 56, 0.68)",
+      "surfaceL2Pill": "rgba(26, 33, 49, 0.72)",
+      "surfaceL3Sheet": "rgba(18, 23, 35, 0.90)",
+      "rimSpecular": "rgba(255, 255, 255, 0.16)",
+      "rimSubtle": "rgba(255, 255, 255, 0.07)",
+      "textPrimary": "#F1F5F9",
+      "textSecondary": "#94A3B8",
+      "textMuted": "#64748B",
+      "scrim": "rgba(0, 0, 0, 0.54)"
+    },
+    "domains": {
+      "qihub": {
+        "accent": "#2563EB",
+        "accentDark": "#60A5FA",
+        "glow": "rgba(59, 130, 246, 0.18)",
+        "islandTint": "#3B82F6"
+      },
+      "submission": {
+        "accent": "#4F46E5",
+        "accentDark": "#818CF8",
+        "glow": "rgba(99, 102, 241, 0.18)",
+        "islandTint": "#6366F1"
+      },
+      "memory": {
+        "accent": "#D97706",
+        "accentDark": "#FBBF24",
+        "glow": "rgba(245, 158, 11, 0.16)",
+        "islandTint": "#F59E0B"
+      },
+      "ledger": {
+        "accent": "#0D9488",
+        "accentDark": "#2DD4BF",
+        "glow": "rgba(20, 184, 166, 0.18)",
+        "islandTint": "#14B8A6",
+        "income": "#10B981",
+        "expense": "#EF4444",
+        "warning": "#F59E0B"
+      }
+    }
+  },
+  "material": {
+    "l1Card": {
+      "blurPx": 24,
+      "saturate": 1.65,
+      "refractionStrength": 0.018,
+      "chromaticEdge": 0.0035,
+      "specularIntensity": 0.42
+    },
+    "l2Pill": {
+      "blurPx": 32,
+      "saturate": 1.85,
+      "refractionStrength": 0.024,
+      "chromaticEdge": 0.005,
+      "specularIntensity": 0.58
+    },
+    "l3Sheet": {
+      "blurPx": 40,
+      "saturate": 1.5,
+      "refractionStrength": 0.01,
+      "chromaticEdge": 0.002,
+      "specularIntensity": 0.30
+    }
+  },
+  "radius": {
+    "xs": 8,
+    "sm": 12,
+    "md": 18,
+    "lg": 24,
+    "xl": 32,
+    "pill": 9999
+  },
+  "spacing": {
+    "unit": 4,
+    "xs": 8,
+    "sm": 12,
+    "md": 16,
+    "lg": 24,
+    "xl": 32,
+    "section": 40
+  },
+  "typography": {
+    "fontFamilySans": "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'MiSans', 'PingFang SC', 'Segoe UI', Inter, system-ui, sans-serif",
+    "fontFamilyMono": "'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace",
+    "numericVariant": "tabular-nums"
+  },
+  "motion": {
+    "cssEasingFluid": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "durationFastMs": 180,
+    "durationFluidMs": 320
+  }
+}
