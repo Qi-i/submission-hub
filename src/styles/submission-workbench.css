@@ -1,13 +1,16 @@
 /*
  * QiDesign v2 — submission-hub Academic Workbench Stylesheet
- * Restrained glass on navigation chrome and slide-over drawers;
- * high-contrast crisp surfaces for data tables, figure composer canvas, and mail reading.
+ * Applies across both Luminous and Luminous X modes:
+ *  - Subtle academic-indigo ambient canvas
+ *  - L2 Liquid Glass navigation header & segmented view switchers
+ *  - Crisp high-contrast tabular metrics & opaque scientific Figure Composer canvas
+ *  - Elevated hover depth on paper & journal cards
  */
 
 :root {
   --sh-indigo: var(--qd-accent, #4f46e5);
-  --sh-on-indigo: #fff;
-  --sh-solid: #fff;
+  --sh-on-indigo: #ffffff;
+  --sh-solid: #ffffff;
   --sh-indigo-glow: var(--qd-accent-glow, rgba(79, 70, 229, 0.14));
   --sh-surface-dense: var(--qd-canvas-elevated, #edf1f7);
 }
@@ -19,15 +22,18 @@
   --sh-surface-dense: var(--qd-canvas-elevated, #101521);
 }
 
-:root[data-ui="luminous-x"] .app-layout {
+:root[data-ui] .app-layout {
   min-height: 100dvh;
-  background: transparent;
+  background-color: var(--qd-canvas, #f4f6fa);
+  background-image:
+    radial-gradient(58rem 36rem at 10% -8%, var(--sh-indigo-glow), transparent 62%),
+    radial-gradient(46rem 34rem at 92% 4%, rgba(14, 165, 233, 0.08), transparent 60%);
   color: var(--qd-text-primary);
 }
 
-:root[data-ui="luminous-x"] .app-header.app-header-refined {
+:root[data-ui] .app-header.app-header-refined {
   box-sizing: border-box;
-  padding: 6px 12px;
+  padding: 7px 14px;
   border: 1px solid var(--qd-rim-subtle);
   border-radius: var(--qd-radius-md);
   background: var(--qd-surface-l2-pill);
@@ -36,20 +42,35 @@
   -webkit-backdrop-filter: blur(var(--qd-blur-l2)) saturate(var(--qd-saturate-l2));
 }
 
-:root[data-ui="luminous-x"] .header-tabs {
+:root[data-ui] .header-tabs {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   padding: 3px;
   border-radius: var(--qd-radius-pill);
-  background: color-mix(in srgb, var(--qd-canvas-elevated) 78%, transparent);
+  background: color-mix(in srgb, var(--qd-canvas-elevated) 82%, transparent);
   border: 1px solid var(--qd-rim-subtle);
 }
 
-:root[data-ui="luminous-x"] .header-tabs button.active {
+:root[data-ui] .header-tabs button {
+  border-radius: var(--qd-radius-pill);
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+:root[data-ui] .header-tabs button.active {
   background: var(--sh-indigo);
   color: var(--sh-on-indigo);
-  box-shadow: none;
+  box-shadow: 0 4px 14px -4px rgba(79, 70, 229, 0.45);
+}
+
+:root[data-ui] :is(.metric-card, .action-center, .paper-grid .paper-card-v3) {
+  box-shadow: inset 0 1px 0 var(--qd-rim-specular), var(--qd-shadow-l1);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, border-color 180ms ease;
+}
+
+:root[data-ui] .paper-grid .paper-card-v3:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 var(--qd-rim-specular), var(--qd-shadow-l2);
 }
 
 .workspace-utility-menu {
@@ -97,6 +118,7 @@
   border: 1px solid var(--qd-rim-subtle);
   border-radius: var(--qd-radius-lg);
   background: var(--sh-solid);
+  box-shadow: inset 0 1px 0 var(--qd-rim-specular), var(--qd-shadow-l1);
 }
 
 .lx-submission-table {
@@ -108,7 +130,7 @@
 
 .lx-submission-table th,
 .lx-submission-table td {
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--qd-rim-subtle);
   vertical-align: middle;
 }
@@ -130,7 +152,7 @@
   white-space: nowrap;
 }
 
-:root[data-ui="luminous-x"] .modal-overlay.modal-overlay-drawer {
+:root[data-ui] .modal-overlay.modal-overlay-drawer {
   justify-content: flex-end;
   padding: 0;
   background: var(--qd-scrim);
@@ -138,7 +160,7 @@
   -webkit-backdrop-filter: blur(8px);
 }
 
-:root[data-ui="luminous-x"] .modal-overlay.modal-overlay-drawer > :is(.compact-form-modal, .journal-form-modal) {
+:root[data-ui] .modal-overlay.modal-overlay-drawer > :is(.compact-form-modal, .journal-form-modal) {
   width: min(920px, 100vw);
   max-width: none;
   height: 100dvh;
@@ -160,30 +182,29 @@
 }
 
 /* Keep the mail reader's existing full-height contract and keyboard focus. */
-:root[data-ui="luminous-x"] .app-layout-mail .app-header.app-header-refined {
+:root[data-ui] .app-layout-mail .app-header.app-header-refined {
   margin-block: 0;
   border-radius: 0;
 }
-:root[data-ui="luminous-x"] :is(.header-tabs, .lx-view-switch) button:focus-visible {
+:root[data-ui] :is(.header-tabs, .lx-view-switch) button:focus-visible {
   outline: 2px solid var(--sh-indigo);
   outline-offset: 2px;
 }
-/* Avoid filling the reading area with a second material layer. The modal
-   scroll container and its existing header/footer sizing stay authoritative. */
+
 @media (max-width: 680px) {
-  :root[data-ui="luminous-x"] .modal-overlay.modal-overlay-drawer > :is(.compact-form-modal, .journal-form-modal) {
+  :root[data-ui] .modal-overlay.modal-overlay-drawer > :is(.compact-form-modal, .journal-form-modal) {
     border-radius: 0;
     border-inline: 0;
   }
 }
 @media (max-width: 680px), (prefers-reduced-transparency: reduce) {
-  :root[data-ui="luminous-x"] .app-header.app-header-refined,
+  :root[data-ui] .app-header.app-header-refined,
   .workspace-utility-popover,
-  :root[data-ui="luminous-x"] .modal-overlay.modal-overlay-drawer {
+  :root[data-ui] .modal-overlay.modal-overlay-drawer {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  :root[data-ui="luminous-x"] .app-header.app-header-refined,
+  :root[data-ui] .app-header.app-header-refined,
   .workspace-utility-popover {
     background: var(--sh-solid);
   }
