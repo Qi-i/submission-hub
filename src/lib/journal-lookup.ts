@@ -1,6 +1,7 @@
 export interface JournalLookupResult {
   name?: string
   nameZh?: string
+  alternateName?: string
   officialAbbreviation?: string
   publisher?: string
   issn?: string
@@ -48,6 +49,21 @@ async function crossref(path: string) {
 const chineseName = (value: unknown): value is string => typeof value === 'string' && /\p{Script=Han}/u.test(value)
 const firstText = (value: unknown): string | undefined => typeof value === 'string' ? value.trim() || undefined : Array.isArray(value) ? value.find(v => typeof v === 'string' && v.trim())?.trim() : undefined
 
+// Verified official journal identities, keyed by ISSN, not DOI prefix or a
+// translated title. Extend with publisher/authoritative catalogue evidence.
+const officialIdentities: Record<string, {name: string; alternateName: string; websiteUrl: string}> = {
+  '1006-6616': {name:'地质力学学报', alternateName:'Journal of Geomechanics', websiteUrl:'https://journal.geomech.ac.cn/'},
+  '1000-2383': {name:'地球科学', alternateName:'Earth Science', websiteUrl:'http://www.earth-science.net/'},
+  '1671-2552': {name:'地质通报', alternateName:'Geological Bulletin of China', websiteUrl:'http://dzhtb.cgs.cn/'},
+  '1004-9665': {name:'工程地质学报', alternateName:'Journal of Engineering Geology', websiteUrl:'http://www.gcdz.org/'},
+}
+
+function applyOfficialIdentity(result: JournalLookupResult): JournalLookupResult {
+  const identity = [result.issn,result.eissn].filter((v): v is string => !!v).map(normalizeIssn).map(id=>officialIdentities[id]).find(Boolean)
+  if (!identity) return result
+  return {...result,...identity,nameZh:identity.name,note:'已按 ISSN 核对官方期刊原名及另一语言名称。'}
+}
+
 async function publicJson(url: string, accept = 'application/json') {
   const response = await fetch(url, {headers:{Accept:accept},signal:AbortSignal.timeout(10000)})
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -65,7 +81,7 @@ async function lookupAlternativeDoi(doi: string): Promise<JournalLookupResult> {
     const data=await publicJson(sourceUrl,'application/vnd.citationstyles.csl+json')
     const name=firstText(data['container-title'])
     if (data.type==='article-journal' && name && String(data.DOI||'').toLowerCase()===doi.toLowerCase()) {
-      return {name, nameZh:chineseName(name)?name:undefined, publisher:firstText(data.publisher),...splitIssns(data.ISSN),sourceUrl,sourceLabel:'DOI 注册机构元数据',note:'已识别期刊原名与出版信息。'}
+      return {name, nameZh:chineseName(name)?name:undefined, publisher:firstText(data.publisher),...splitIssns(data.ISSN),sourceUrl,sourceLabel:'DOI 注册机构元数据',note:'已识别期刊名称与出版信息。'}
     }
   } catch { /* not every registration agency exposes CSL metadata */ }
   try {
@@ -74,7 +90,8 @@ async function lookupAlternativeDoi(doi: string): Promise<JournalLookupResult> {
     if (String(work.doi||'').replace(/^https?:\/\/doi\.org\//i,'').toLowerCase()===doi.toLowerCase() && source?.type==='journal' && firstText(source.display_name)) {
       const name=firstText(source.display_name)!
       const zh=[name,...(Array.isArray(source.alternate_titles)?source.alternate_titles:[])].find(chineseName)
-      return {name:zh||name,nameZh:zh,...splitIssns(source.issn),sourceUrl,sourceLabel:'OpenAlex DOI',note:'已匹配 DOI 所属期刊，请核对原名和 ISSN。'}
+      const preferChinese=chineseName(name)||(/^zh(?:-|$)/i.test(String(work.language||''))&&Boolean(zh))
+      return {name:preferChinese?zh||name:name,nameZh:zh,alternateName:preferChinese&&!chineseName(name)?name:zh!==name?zh:undefined,...splitIssns(source.issn),sourceUrl,sourceLabel:'OpenAlex DOI',note:'已匹配 DOI 所属期刊，请核对原名和 ISSN。'}
     }
   } catch { /* OpenAlex coverage and access vary */ }
   const embedded=doi.match(/(?:^|[./])issn[.-]?(\d{4}-?\d{3}[\dXx])(?:[./]|$)/i)?.[1]
@@ -116,18 +133,37 @@ async function lookupByDoi(doi: string): Promise<JournalLookupResult> {
     try { journal = await lookupByIssn(ids.issn) } catch { journal = null }
   }
 
-  const nameZh = [...containers,journal?.name].find(chineseName)
+  const names = [...containers,journal?.name].filter((v): v is string=>typeof v==='string'&&!!v.trim())
+  const nameZh = names.find(chineseName)
+  const primary = journal?.name || (typeof container === 'string' ? container : undefined)
+  const preferChinese=chineseName(primary)||(/^zh(?:-|$)/i.test(String(message.language||''))&&Boolean(nameZh))
   return {
-    name: nameZh || journal?.name || (typeof container === 'string' ? container : undefined),
+    name: preferChinese ? nameZh || primary : primary,
     nameZh,
+    alternateName: preferChinese ? names.find(v=>!chineseName(v)) : nameZh!==primary?nameZh:undefined,
     officialAbbreviation: typeof shortContainer === 'string' && shortContainer.trim() ? shortContainer.trim() : undefined,
     publisher: journal?.publisher || (typeof message.publisher === 'string' ? message.publisher : undefined),
     issn: journal?.issn || ids.issn,
     eissn: journal?.eissn || ids.eissn,
     sourceUrl: `https://doi.org/${doi}`,
     sourceLabel: 'Crossref DOI',
-    note: '已从 DOI 识别所属期刊、官方缩写及基础出版信息。中文译名和简介翻译请人工核对后保存。',
+    note: '已从 DOI 识别所属期刊及基础出版信息。',
   }
+}
+
+async function enrichIdentity(result: JournalLookupResult, embedded?: string): Promise<JournalLookupResult> {
+  const found=applyOfficialIdentity({...result,issn:result.issn||(embedded&&validIssn(embedded)?normalizeIssn(embedded):undefined)})
+  if(found.alternateName||!found.issn||chineseName(found.name))return found
+  // A second source may supply aliases omitted by the DOI registration agency.
+  // An alias alone is not proof that an English journal publishes in Chinese.
+  try {
+    const source=await publicJson(`https://api.openalex.org/sources/issn:${encodeURIComponent(found.issn)}`)
+    if(source.type==='journal'&&Array.isArray(source.issn)&&source.issn.some((v:unknown)=>typeof v==='string'&&normalizeIssn(v)===found.issn)) {
+      const alias=[source.display_name,...(Array.isArray(source.alternate_titles)?source.alternate_titles:[])].find(chineseName)
+      if(alias)return {...found,nameZh:alias,alternateName:alias,note:'已取得中英文刊名；原名请按期刊官网核对。'}
+    }
+  } catch { /* keep verified metadata when aliases are unavailable */ }
+  return found
 }
 
 export function journalLookupHint(value: string) {
@@ -142,10 +178,19 @@ export async function lookupJournalMetadata(value: string): Promise<JournalLooku
   if (!input) throw new Error('请输入 DOI、ISSN 或期刊官网')
 
   const doi = extractDoi(input)
-  if (doi) { try { const found=await lookupByDoi(doi); if(found.name)return found } catch { /* try other DOI metadata sources */ } return lookupAlternativeDoi(doi) }
+  if (doi) {
+    const embedded=doi.match(/(?:^|[./])issn[.-]?(\d{4}-?\d{3}[\dXx])(?:[./]|$)/i)?.[1]
+    try { const found=await lookupByDoi(doi); if(found.name)return enrichIdentity(found,embedded) } catch { /* try other DOI metadata sources */ }
+    return enrichIdentity(await lookupAlternativeDoi(doi),embedded)
+  }
 
   const issn = extractIssn(input)
-  if (issn) return lookupByIssn(issn)
+  if (issn) {
+    if (!validIssn(issn)) throw new Error('ISSN 校验失败，请检查号码。')
+    const verified=officialIdentities[issn]
+    if(verified)return applyOfficialIdentity({issn,sourceUrl:verified.websiteUrl,sourceLabel:'期刊官网',note:''})
+    return enrichIdentity(await lookupByIssn(issn))
+  }
 
   if (/^https?:\/\//i.test(input)) {
     return {

@@ -26,7 +26,7 @@
     "build": "npm run typecheck && vite build",
     "check:privacy": "node scripts/check-sample-privacy.mjs",
     "check:release": "node scripts/check-release-consistency.mjs",
-    "check:journal-selection": "node scripts/check-journal-selection-metadata.mjs",
+    "check:journal-selection": "node scripts/check-journal-selection-metadata.mjs && node tests/journal-chinese-lookup-check.mjs",
     "check:journal-rank-display": "node scripts/check-journal-rank-display.mjs",
     "check:figure-studio": "node tests/figure-studio-contract.mjs",
     "check:preparation-unified": "node tests/preparation-unified-contract.mjs",

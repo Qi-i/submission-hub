@@ -126,7 +126,8 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
     try {
       const result = await lookupJournalMetadata(lookupInput)
       if (result.name) setName(result.name)
-      if (result.nameZh && result.nameZh !== result.name) setNameZh(result.nameZh)
+      const alternateName = result.alternateName || result.nameZh
+      if (alternateName && alternateName !== result.name) setNameZh(alternateName)
       if (result.officialAbbreviation) setOfficialAbbreviation(result.officialAbbreviation)
       if (result.publisher) setPublisher(result.publisher)
       if (result.issn) setIssn(result.issn)
