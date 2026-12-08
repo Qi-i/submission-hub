@@ -25,7 +25,7 @@ const sourceLink = (url: string | null, label: string) => url
   : '未记录'
 
 const rows: Row[] = [
-  { label: '中文译名', value: journal => journal.name_zh || '未记录' },
+  { label: '另一语言名称', value: journal => journal.name_zh || '未记录' },
   { label: '缩写', value: journal => journal.official_abbreviation || '未记录' },
   { label: '主要分区 / 核心收录', value: journal => journalPrimarySummary(journal as RankedJournalProfile, 5) },
   { label: 'JCR 分区', value: journal => journal.jcr_quartile || '未定' },
@@ -70,8 +70,8 @@ const rows: Row[] = [
   { label: '风险状态', value: journal => journal.risk_level === 'warning' ? '预警 / 谨慎' : journal.risk_level === 'watch' ? '关注' : '正常' },
   { label: '学科标签', value: journal => journal.subject_tags.length ? journal.subject_tags.join('、') : '未记录' },
   { label: '选刊标签', value: journal => journal.selection_tags.length ? journal.selection_tags.join('、') : '未记录' },
-  { label: '英文期刊简介', value: journal => journal.scope || '未记录' },
-  { label: '中文简介翻译', value: journal => journal.scope_zh || '未记录' },
+  { label: '期刊简介（原文）', value: journal => journal.scope || '未记录' },
+  { label: '另一语言简介', value: journal => journal.scope_zh || '未记录' },
   { label: '选刊备注', value: journal => journal.selection_notes || '未记录' },
 ]
 

@@ -126,6 +126,7 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
     try {
       const result = await lookupJournalMetadata(lookupInput)
       if (result.name) setName(result.name)
+      if (result.nameZh && result.nameZh !== result.name) setNameZh(result.nameZh)
       if (result.officialAbbreviation) setOfficialAbbreviation(result.officialAbbreviation)
       if (result.publisher) setPublisher(result.publisher)
       if (result.issn) setIssn(result.issn)
@@ -146,7 +147,7 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
 
   const lookupRanks = async () => {
     if (!onLookupRanks || rankLookingUp) return
-    if (!name.trim()) {
+    if (!name.trim() && !nameZh.trim()) {
       setRankMessageError(true)
       setRankMessage('请先填写期刊名称。')
       return
@@ -156,7 +157,11 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
     setRankMessage('')
     setRankMessageError(false)
     try {
-      const result = await onLookupRanks(name.trim())
+      let result: JournalRankLookupResult
+      try { result = await onLookupRanks((name.trim() || nameZh.trim())) } catch (error) {
+        if (!nameZh.trim() || nameZh.trim() === name.trim()) throw error
+        result = await onLookupRanks(nameZh.trim())
+      }
       const suggestions = rankFieldSuggestions(result.values)
       setRankData(previous => ({
         ...Object.fromEntries(Object.entries(previous).filter(([key]) => key.startsWith('metric_') || key.startsWith('ui_'))),
@@ -198,8 +203,8 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
   }
 
   const save = async () => {
-    if (!name.trim() || saving) {
-      if (!name.trim()) alert('请填写期刊名称。')
+    if ((!name.trim() && !nameZh.trim()) || saving) {
+      if (!name.trim() && !nameZh.trim()) alert('请填写期刊名称。')
       return
     }
 
@@ -224,7 +229,7 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
       })
       const rankDataWithUi = { ...publicMetricsRankData, ui_star_rating: String(starRating) }
       const payload = {
-        ...(source || {}), name: name.trim(), name_zh: nameZh.trim() || null,
+        ...(source || {}), name: name.trim() || nameZh.trim(), name_zh: nameZh.trim() && nameZh.trim() !== (name.trim() || nameZh.trim()) ? nameZh.trim() : null,
         official_abbreviation: officialAbbreviation.trim() || null, publisher: publisher.trim() || null,
         website_url: website.trim() || null, author_guide_url: guide.trim() || null,
         submission_url: submission.trim() || null, third_party_links: parseLinks(thirdParty),
@@ -274,8 +279,8 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
           {lookupSource && safeUrl(lookupSource) && <a className="journal-lookup-source" href={lookupSource} target="_blank" rel="noopener noreferrer">查看数据来源 <ExternalLink size={11} /></a>}
         </section>
 
-        <section className="journal-form-section identity journal-identity-localized"><div className="journal-form-section-head"><b>基础身份</b><span>英文名与缩写可由 DOI 识别；中文信息需人工核对</span></div>
-          <div className="prep-form-grid two"><Field label="英文期刊名" wide><input className="input" value={name} onChange={event => setName(event.target.value)} autoFocus={!source} maxLength={200} /></Field><Field label="中文译名"><input className="input" value={nameZh} onChange={event => setNameZh(event.target.value)} maxLength={200} placeholder="用于中文检索与快速辨认" /></Field><Field label="缩写"><input className="input" value={officialAbbreviation} onChange={event => setOfficialAbbreviation(event.target.value)} maxLength={80} placeholder="以期刊官网或数据库为准" /></Field></div>
+        <section className="journal-form-section identity journal-identity-localized"><div className="journal-form-section-head"><b>基础身份</b><span>使用期刊原名，另一语言名称选填</span></div>
+          <div className="prep-form-grid two"><Field label="期刊原名（中文或英文）" wide><input className="input" value={name} onChange={event => setName(event.target.value)} autoFocus={!source} maxLength={200} /></Field><Field label="另一语言名称（选填）"><input className="input" value={nameZh} onChange={event => setNameZh(event.target.value)} maxLength={200} placeholder="用于中文检索与快速辨认" /></Field><Field label="缩写"><input className="input" value={officialAbbreviation} onChange={event => setOfficialAbbreviation(event.target.value)} maxLength={80} placeholder="以期刊官网或数据库为准" /></Field></div>
           <div className="prep-form-grid three"><Field label="出版社"><input className="input" value={publisher} onChange={event => setPublisher(event.target.value)} /></Field><Field label="投稿星级"><div className="journal-star-rating-control" role="radiogroup" aria-label="投稿星级">{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" className={value <= starRating ? 'active' : ''} aria-label={`${value} 星`} aria-pressed={value === starRating} title={`设为 ${value} 星`} onClick={() => setStarRating(value)}>★</button>)}<span>{starRating}/5</span></div></Field><Field label="选刊标签"><input className="input" value={selectionTags} onChange={event => setSelectionTags(event.target.value)} placeholder="主投, 备选, 审稿快, 岩土工程" /></Field></div>
           <div className="prep-form-grid four"><Field label="ISSN"><input className="input" value={issn} onChange={event => setIssn(event.target.value)} /></Field><Field label="EISSN"><input className="input" value={eissn} onChange={event => setEissn(event.target.value)} /></Field><Field label="JCR 分区"><input className="input" value={jcr} onChange={event => setJcr(event.target.value)} placeholder="Q1" /></Field><Field label="中科院分区"><input className="input" value={cas} onChange={event => setCas(event.target.value)} placeholder="一区" /></Field></div>
         </section>
@@ -283,14 +288,14 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
         <section className="journal-form-section links"><div className="journal-form-section-head"><b>投稿入口</b><span>卡片底部直接打开</span></div><div className="prep-form-grid three"><Field label="期刊官网"><input className="input" value={website} onChange={event => setWebsite(event.target.value)} placeholder="https://..." /></Field><Field label="作者指南"><input className="input" value={guide} onChange={event => setGuide(event.target.value)} placeholder="https://..." /></Field><Field label="投稿系统"><input className="input" value={submission} onChange={event => setSubmission(event.target.value)} placeholder="https://..." /></Field></div></section>
 
         <section className="journal-rank-panel">
-          <div className="journal-rank-head"><div><BadgeCheck size={17} /><span><strong>期刊等级记录</strong><small>{onLookupRanks ? '查询后自动回填可识别的 JCR、中科院分区和影响因子；点击“保存期刊”后生效' : '请按已核实数据填写'}</small></span></div>{onLookupRanks && <button type="button" className="btn btn-rank btn-sm" onClick={() => void lookupRanks()} disabled={rankLookingUp || !name.trim()}>{rankLookingUp ? <RefreshCw size={13} className="spin" /> : <RefreshCw size={13} />} {rankItems.length ? '刷新等级' : '查询等级'}</button>}</div>
+          <div className="journal-rank-head"><div><BadgeCheck size={17} /><span><strong>期刊等级记录</strong><small>{onLookupRanks ? '查询国内外收录、分区和影响因子；保存后生效' : '请按已核实数据填写'}</small></span></div>{onLookupRanks && <button type="button" className="btn btn-rank btn-sm" onClick={() => void lookupRanks()} disabled={rankLookingUp || (!name.trim() && !nameZh.trim())}>{rankLookingUp ? <RefreshCw size={13} className="spin" /> : <RefreshCw size={13} />} {rankItems.length ? '刷新等级' : '查询等级'}</button>}</div>
           {rankItems.length > 0 ? <>
             <div className="journal-rank-chips">{rankItems.slice(0, 18).map(item => <span key={item.key} data-group={item.group}><b>{item.label}</b>{item.value}</span>)}</div>
             <div className="journal-rank-display-control">
               <div className="journal-rank-display-head"><span><b>卡片外显</b><small>默认隐藏“中科院基础版”和“中科院升级版小类”</small></span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setRankDisplayKeys(null)}>恢复默认</button></div>
               <div className="journal-rank-display-options">{rankItems.map(item => <label key={item.key} className={effectiveRankDisplayKeys.includes(item.key) ? 'selected' : ''}><input type="checkbox" checked={effectiveRankDisplayKeys.includes(item.key)} onChange={event => toggleRankDisplay(item.key, event.target.checked)} /><span><b>{item.label}</b>{item.value}</span></label>)}</div>
             </div>
-          </> : <div className="journal-rank-empty">暂无等级快照，可点击查询或在下方填写 JCR 分区、中科院分区和影响因子。</div>}
+          </> : <div className="journal-rank-empty">暂无等级记录，可查询或手动填写。</div>}
           {rankMessage && <small className={`journal-rank-time ${rankMessageError ? 'danger' : ''}`} role="status" aria-live="polite">{rankMessage}</small>}
           {rankUpdatedAt && <small className="journal-rank-time">更新时间：{new Date(rankUpdatedAt).toLocaleString()}</small>}
         </section>
@@ -312,8 +317,8 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
 
         <section className="journal-form-section notes selection-profile"><div className="journal-form-section-head"><b>选刊信息与简介</b><span>保留原文、中文翻译与个人判断，便于检索和横向比较</span></div>
           <div className="prep-form-grid two"><Field label="研究领域标签"><input className="input" value={tags} onChange={event => setTags(event.target.value)} placeholder="地质灾害, 滑坡, 岩土工程, 遥感" /></Field><Field label="风险状态"><select className="select" value={risk} onChange={event => setRisk(event.target.value)}><option value="normal">正常</option><option value="watch">关注</option><option value="warning">预警 / 谨慎</option></select></Field></div>
-          <Field label="英文期刊简介 / Aims & Scope" wide><textarea className="textarea journal-scope-source" value={scope} onChange={event => setScope(event.target.value)} placeholder="粘贴官网 Aims & Scope 或自行概括" /></Field>
-          <Field label="中文简介翻译" wide><textarea className="textarea journal-scope-translation" value={scopeZh} onChange={event => setScopeZh(event.target.value)} placeholder="概括收稿范围、偏好方法、常见研究对象及不适合方向" /></Field>
+          <Field label="期刊简介（原文）" wide><textarea className="textarea journal-scope-source" value={scope} onChange={event => setScope(event.target.value)} placeholder="粘贴官网 Aims & Scope 或自行概括" /></Field>
+          <Field label="另一语言简介（选填）" wide><textarea className="textarea journal-scope-translation" value={scopeZh} onChange={event => setScopeZh(event.target.value)} placeholder="概括收稿范围、偏好方法、常见研究对象及不适合方向" /></Field>
           <Field label="选刊备注" wide><textarea className="textarea journal-selection-notes" value={selectionNotes} onChange={event => setSelectionNotes(event.target.value)} placeholder="例如：主投；偏工程地质；接收机器学习但需机理讨论；不适合纯遥感分类" /></Field>
           <Field label="第三方介绍与数据来源" wide><textarea className="textarea" value={thirdParty} onChange={event => setThirdParty(event.target.value)} placeholder={'每行：LetPub|https://...\nCrossref|https://...'} /></Field>
           <div className="prep-form-grid two"><Field label="费用与开放获取备注"><textarea className="textarea" value={feeNotes} onChange={event => setFeeNotes(event.target.value)} /></Field><Field label="其它备注"><textarea className="textarea" value={notes} onChange={event => setNotes(event.target.value)} /></Field></div>

@@ -166,7 +166,7 @@ export const ARTICLE_TYPE_OPTIONS = [
   'Methods Paper', 'Data Paper', 'Case Study', '中文核心论文', '学位论文成果', '其它',
 ]
 
-export const INDEXING_OPTIONS = ['SCIE', 'SSCI', 'ESCI', 'EI', 'Scopus', 'CSCD', '北大核心', '科技核心']
+export const INDEXING_OPTIONS = ['SCIE', 'SSCI', 'ESCI', 'EI', 'Scopus', 'CSCD', 'CSSCI', '北大核心', '科技核心']
 
 export const DEFAULT_PREPARATION_CHECKLIST: PreparationChecklistItem[] = [
   { id: 'title', category: 'manuscript', label: '题名准确、简洁并符合期刊风格', required: true, done: false },

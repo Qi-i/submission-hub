@@ -66,6 +66,7 @@ expect(main?.selection_notes?.includes('2 条投稿记录'), 'duplicate historic
 const existing = [{ id: 'journal-existing', name: 'JOURNAL OF ROCK MECHANICS AND GEOTECHNICAL ENGINEERING', selection_tags: [] }]
 const noDuplicate = deriveAutomaticJournalProfiles([submitted], existing, 'user-1')
 expect(noDuplicate.length === 0, 'existing journal profile was duplicated')
+expect(deriveAutomaticJournalProfiles([{...submitted,journal:'地质力学学报'}],[{name:'Journal of Geomechanics',name_zh:'地质力学学报'}],'user-1').length===0,'Chinese official name created duplicate profile')
 
 if (failures.length) {
   console.error('Automatic journal catalog check failed:')

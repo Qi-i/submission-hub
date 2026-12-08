@@ -28,7 +28,7 @@ export function deriveAutomaticJournalProfiles(
   existing: JournalProfile[],
   userId: string,
 ) {
-  const existingNames = new Set(existing.map(item => normalizeJournalIdentity(item.name)).filter(Boolean))
+  const existingNames = new Set(existing.flatMap(item => [item.name,item.name_zh,item.official_abbreviation].map(normalizeJournalIdentity)).filter(Boolean))
   const grouped = new Map<string, Paper[]>()
 
   papers.forEach(paper => {

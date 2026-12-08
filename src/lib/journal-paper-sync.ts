@@ -5,6 +5,7 @@ import type { Paper } from './types'
 
 export function normalizeJournalName(value?: string | null) {
   return (value || '')
+    .normalize('NFKC')
     .trim()
     .toLocaleLowerCase()
     .replace(/[‐‑‒–—−]/g, '-')
@@ -14,7 +15,11 @@ export function normalizeJournalName(value?: string | null) {
 export function findJournalProfile(profiles: JournalProfile[], name?: string | null) {
   const key = normalizeJournalName(name)
   if (!key) return undefined
-  return profiles.find(profile => normalizeJournalName(profile.name) === key)
+  const exact=profiles.filter(profile=>normalizeJournalName(profile.name)===key)
+  if(exact.length===1)return exact[0]
+  if(exact.length>1)return undefined
+  const aliases=profiles.filter(profile=>[profile.name_zh,profile.official_abbreviation].some(alias=>normalizeJournalName(alias)===key))
+  return aliases.length===1?aliases[0]:undefined
 }
 
 function newRank(profile: RankedJournalProfile) {

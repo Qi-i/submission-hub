@@ -192,6 +192,7 @@ export function rankFieldSuggestions(values: Record<string, string>) {
   if (hasMeaningfulValue(values.ssci)) indexing.push('SSCI')
   if (hasMeaningfulValue(values.eii)) indexing.push('EI')
   if (hasMeaningfulValue(values.cscd)) indexing.push('CSCD')
+  if (hasMeaningfulValue(values.cssci)) indexing.push('CSSCI')
   if (hasMeaningfulValue(values.pku)) indexing.push('北大核心')
   if (hasMeaningfulValue(values.zhongguokejihexin)) indexing.push('科技核心')
 

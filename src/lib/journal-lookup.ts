@@ -1,5 +1,6 @@
 export interface JournalLookupResult {
   name?: string
+  nameZh?: string
   officialAbbreviation?: string
   publisher?: string
   issn?: string
@@ -24,7 +25,9 @@ function normalizeIssn(value: string) {
 }
 
 function extractDoi(value: string) {
-  const match = decodeURIComponent(value.trim()).match(DOI_PATTERN)
+  let decoded = value.trim()
+  try { decoded = decodeURIComponent(decoded) } catch { /* malformed URL escape */ }
+  const match = decoded.match(DOI_PATTERN)
   return match?.[0]?.replace(/[.,;]+$/, '') || null
 }
 
@@ -40,6 +43,45 @@ async function crossref(path: string) {
   const payload = await response.json() as CrossrefResponse
   if (!payload.message) throw new Error('Crossref 未返回可用元数据')
   return payload.message
+}
+
+const chineseName = (value: unknown): value is string => typeof value === 'string' && /\p{Script=Han}/u.test(value)
+const firstText = (value: unknown): string | undefined => typeof value === 'string' ? value.trim() || undefined : Array.isArray(value) ? value.find(v => typeof v === 'string' && v.trim())?.trim() : undefined
+
+async function publicJson(url: string, accept = 'application/json') {
+  const response = await fetch(url, {headers:{Accept:accept},signal:AbortSignal.timeout(10000)})
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  return await response.json()
+}
+
+function validIssn(value: string) {
+  const id = normalizeIssn(value).replace('-', '')
+  return /^\d{7}[\dX]$/.test(id) && [...id].reduce((sum,ch,i)=>sum+(ch==='X'?10:Number(ch))*(8-i),0)%11===0
+}
+
+async function lookupAlternativeDoi(doi: string): Promise<JournalLookupResult> {
+  const sourceUrl = `https://doi.org/${doi}`
+  try {
+    const data=await publicJson(sourceUrl,'application/vnd.citationstyles.csl+json')
+    const name=firstText(data['container-title'])
+    if (data.type==='article-journal' && name && String(data.DOI||'').toLowerCase()===doi.toLowerCase()) {
+      return {name, nameZh:chineseName(name)?name:undefined, publisher:firstText(data.publisher),...splitIssns(data.ISSN),sourceUrl,sourceLabel:'DOI 注册机构元数据',note:'已识别期刊原名与出版信息。'}
+    }
+  } catch { /* not every registration agency exposes CSL metadata */ }
+  try {
+    const work=await publicJson(`https://api.openalex.org/works/doi:${encodeURIComponent(doi)}`)
+    const source=work.primary_location?.source
+    if (String(work.doi||'').replace(/^https?:\/\/doi\.org\//i,'').toLowerCase()===doi.toLowerCase() && source?.type==='journal' && firstText(source.display_name)) {
+      const name=firstText(source.display_name)!
+      const zh=[name,...(Array.isArray(source.alternate_titles)?source.alternate_titles:[])].find(chineseName)
+      return {name:zh||name,nameZh:zh,...splitIssns(source.issn),sourceUrl,sourceLabel:'OpenAlex DOI',note:'已匹配 DOI 所属期刊，请核对原名和 ISSN。'}
+    }
+  } catch { /* OpenAlex coverage and access vary */ }
+  const embedded=doi.match(/(?:^|[./])issn[.-]?(\d{4}-?\d{3}[\dXx])(?:[./]|$)/i)?.[1]
+  if (embedded && validIssn(embedded)) {
+    try { return {...await lookupByIssn(embedded),sourceUrl,sourceLabel:'DOI 内 ISSN 匹配'} } catch { return {issn:normalizeIssn(embedded),sourceUrl,sourceLabel:'DOI 内 ISSN',note:'已提取 DOI 中的有效 ISSN；未取得期刊元数据，请填写官方刊名。'} }
+  }
+  return {sourceUrl,sourceLabel:'DOI',note:'未取得期刊元数据。可打开 DOI 查看期刊原名，或输入 ISSN；不会自动猜测期刊。'}
 }
 
 function splitIssns(values: unknown): { issn?: string; eissn?: string } {
@@ -64,7 +106,8 @@ async function lookupByIssn(issn: string): Promise<JournalLookupResult> {
 
 async function lookupByDoi(doi: string): Promise<JournalLookupResult> {
   const message = await crossref(`works/${encodeURIComponent(doi)}`)
-  const container = Array.isArray(message['container-title']) ? message['container-title'][0] : undefined
+  const containers = Array.isArray(message['container-title']) ? message['container-title'] : []
+  const container = containers[0]
   const shortContainer = Array.isArray(message['short-container-title']) ? message['short-container-title'][0] : undefined
   const ids = splitIssns(message.ISSN)
 
@@ -73,8 +116,10 @@ async function lookupByDoi(doi: string): Promise<JournalLookupResult> {
     try { journal = await lookupByIssn(ids.issn) } catch { journal = null }
   }
 
+  const nameZh = [...containers,journal?.name].find(chineseName)
   return {
-    name: journal?.name || (typeof container === 'string' ? container : typeof shortContainer === 'string' ? shortContainer : undefined),
+    name: nameZh || journal?.name || (typeof container === 'string' ? container : undefined),
+    nameZh,
     officialAbbreviation: typeof shortContainer === 'string' && shortContainer.trim() ? shortContainer.trim() : undefined,
     publisher: journal?.publisher || (typeof message.publisher === 'string' ? message.publisher : undefined),
     issn: journal?.issn || ids.issn,
@@ -97,7 +142,7 @@ export async function lookupJournalMetadata(value: string): Promise<JournalLooku
   if (!input) throw new Error('请输入 DOI、ISSN 或期刊官网')
 
   const doi = extractDoi(input)
-  if (doi) return lookupByDoi(doi)
+  if (doi) { try { const found=await lookupByDoi(doi); if(found.name)return found } catch { /* try other DOI metadata sources */ } return lookupAlternativeDoi(doi) }
 
   const issn = extractIssn(input)
   if (issn) return lookupByIssn(issn)
