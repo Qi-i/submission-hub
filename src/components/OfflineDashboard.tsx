@@ -8,6 +8,8 @@ import * as store from '../lib/local-store'
 import * as prepStore from '../lib/local-preparation-store'
 import PaperCard from './OfflinePaperCard'
 import PaperForm from './OfflinePaperForm'
+import MetricCard from './MetricCard'
+import './DashboardCompact.css'
 import ActionCenter from './ActionCenter'
 import OfflinePreparationWorkspace from './OfflinePreparationWorkspace'
 import OfflineJournalCenterWorkspace from './OfflineJournalCenterWorkspace'
@@ -286,17 +288,11 @@ export default function OfflineDashboard() {
 
       {tab === 'dashboard' && (
         <>
-          <div className="stats-bar">
+          <div className="metric-grid dashboard-metrics dashboard-intrinsic-metrics">
             {stats.map(status => (
-              <div key={status.key} className="stat-card">
-                <div className="stat-value" style={{ color: status.color }}>{status.count}</div>
-                <div><div className="stat-label">{status.emoji} {status.label}</div></div>
-              </div>
+              <MetricCard key={status.key} icon={status.emoji} label={status.label} value={status.count} color={status.color} tone={`${status.color}18`} />
             ))}
-            <div className="stat-card" style={{ flex: '0 0 auto', minWidth: 80 }}>
-              <div className="stat-value" style={{ color: 'var(--text-primary)' }}>{papers.length}</div>
-              <div className="stat-label">📊 总计</div>
-            </div>
+            <MetricCard icon="📊" label="总计" value={papers.length} color="var(--text-primary)" tone="var(--bg-elevated)" />
           </div>
 
           <ActionCenter papers={papers} onOpen={paper => setEditing(paper)} />

@@ -1,0 +1,58 @@
+/* Feedback must not change the geometry of the paper collection. */
+.dashboard-floating-feedback {
+  position: fixed;
+  inset: auto 16px max(18px, env(safe-area-inset-bottom)) auto;
+  z-index: 1800;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-elevated) 93%, transparent);
+  color: var(--text-primary);
+  box-shadow: 0 8px 28px #18223226;
+  backdrop-filter: blur(24px) saturate(120%);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dashboard-floating-feedback > span { min-width: 0; overflow-wrap: anywhere; }
+.dashboard-floating-feedback > button { flex: 0 0 auto; }
+/* Intrinsic status chips: never stretch a short number to fill a grid cell. */
+html:root .dashboard-metrics.dashboard-intrinsic-metrics {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+}
+html:root .dashboard-intrinsic-metrics.dashboard-metrics .metric-card {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  max-width: 100%;
+  min-width: 0 !important;
+  min-height: 38px !important;
+  padding: 6px 10px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+}
+html:root .dashboard-intrinsic-metrics.dashboard-metrics .metric-icon {
+  width: 20px !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  font-size: 13px !important;
+}
+html:root .dashboard-intrinsic-metrics.dashboard-metrics .metric-copy {
+  display: flex !important;
+  flex-direction: row-reverse !important;
+  align-items: center !important;
+  gap: 7px !important;
+}
+html:root .dashboard-intrinsic-metrics.dashboard-metrics .metric-label { font-size: 12px !important; white-space: nowrap; }
+html:root .dashboard-intrinsic-metrics.dashboard-metrics .metric-value { font-size: 16px !important; font-variant-numeric: tabular-nums; }
+html:root .dashboard-intrinsic-metrics.dashboard-metrics .metric-helper { display: none !important; }
+@media (max-width: 700px) {
+  .dashboard-floating-feedback { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}

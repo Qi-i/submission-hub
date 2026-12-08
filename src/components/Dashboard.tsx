@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import './DashboardCompact.css'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
@@ -435,14 +437,14 @@ export default function Dashboard() {
       {tab === 'mail' && user && !isDemo && <AcademicMailCenter userId={user.id} />}
       </Suspense>
 
-      {paperLoadError && !isDemo && tab === 'dashboard' && (
-        <div className="paper-load-notice" role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', padding: '6px 10px', borderRadius: 10, border: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)', fontSize: 13 }}>
-          {paperLoadError} <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadPapers()}>重新读取</button>
-        </div>
+      {paperLoadError && !isDemo && tab === 'dashboard' && createPortal(
+        <div className="paper-load-notice dashboard-floating-feedback" role="alert">
+          <span>{paperLoadError}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadPapers()}>重新读取</button>
+        </div>, document.body
       )}
 
       {tab === 'dashboard' && <>
-        <div className="metric-grid dashboard-metrics" style={{ ['--metric-columns' as any]: 8 }}>
+        <div className="metric-grid dashboard-metrics dashboard-intrinsic-metrics">
           {stats.map(status => <MetricCard key={status.key} icon={status.emoji} value={status.count} label={status.label} helper="点击筛选" color={status.color} tone={`${status.color}18`} active={statusFilter === status.key} onClick={() => setStatusFilter(statusFilter === status.key ? 'all' : status.key)} />)}
           <MetricCard icon="📊" value={papers.length} label="总计" helper="全部记录" color="var(--text-primary)" tone="var(--bg-elevated)" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
         </div>
