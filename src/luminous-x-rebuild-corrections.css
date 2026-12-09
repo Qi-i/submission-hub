@@ -250,7 +250,7 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-dashboard-next-card {
   align-self: start !important;
 }
 
-/* Draft progression keeps the same panel height as saved journals while showing at least two complete records. */
+/* Draft progression uses intrinsic record heights, without clipping. */
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-drafts {
   display: flex !important;
   flex-direction: column !important;
@@ -270,9 +270,7 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list {
   align-content: start;
   gap: 7px;
   padding: 1px 4px 1px 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
+  overflow: visible;
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-card.compact {
@@ -378,7 +376,7 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .pre
 @media (min-width: 1080px) {
   html[data-ui='luminous-x'] .preparation-workspace .prep-overview-grid {
     grid-auto-rows: auto !important;
-    align-items: stretch !important;
+    align-items: start !important;
   }
 
   html[data-ui='luminous-x'] .preparation-workspace .prep-overview-grid > .prep-panel {
@@ -389,7 +387,7 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .pre
   }
 
   html[data-ui='luminous-x'] .preparation-workspace .prep-overview-journals {
-    overflow-y: auto !important;
+    overflow-y: visible !important;
   }
 }
 
@@ -530,12 +528,12 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list {
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-card.compact {
   box-sizing: border-box !important;
-  height: 126px !important;
-  min-height: 126px !important;
-  max-height: 126px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   padding: 7px 8px !important;
   gap: 7px !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-main {
@@ -749,7 +747,7 @@ html[data-ui='luminous-x'] .lx-workflow-view > .paper-card-v3 {
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-card.compact h3 {
-  min-height: 31px !important;
+  min-height: 0 !important;
   display: -webkit-box !important;
   overflow: hidden !important;
   -webkit-box-orient: vertical !important;
