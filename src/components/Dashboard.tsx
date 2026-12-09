@@ -103,8 +103,8 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (tab === 'admin' && !canAccessAdmin) setTab('dashboard')
-    if ((tab === 'preparation' || tab === 'journals' || tab === 'mail') && isDemo) setTab('dashboard')
-  }, [tab, canAccessAdmin, isDemo])
+    if (tab === 'mail' && !canAccessAdmin) setTab('dashboard')
+  }, [tab, canAccessAdmin])
 
   useEffect(() => {
     if (!userMenuOpen) return
@@ -128,6 +128,7 @@ export default function Dashboard() {
   }
 
   const changeTab = (next: Tab) => {
+    if ((next === 'mail' || next === 'admin') && !canAccessAdmin) return
     closeTools()
     setUserMenuOpen(false)
     if(next!=='mail'){
@@ -160,7 +161,7 @@ export default function Dashboard() {
     }
     const { data, error } = await supabase
       .from('papers')
-      .select('*')
+      .select('*').eq('user_id', user?.id || '')
       .order('submitted_date', { ascending: false, nullsFirst: false })
     if (version !== paperReadVersion.current) return
     if (error) {
@@ -180,7 +181,7 @@ export default function Dashboard() {
       return
     }
     const { data, error } = await (supabase.from('journal_profiles') as any)
-      .select('*')
+      .select('*').eq('user_id', user?.id || '')
       .order('updated_at', { ascending: false })
     if (version !== journalReadVersion.current) return
     if (error) {
@@ -361,16 +362,16 @@ export default function Dashboard() {
 
   return (
     <div className={tab === 'mail' ? 'app-layout app-layout-mail' : 'app-layout'}>
-      {isDemo && <div className="demo-banner"><span>🎭 演示模式 — 数据为示例，不会保存更改</span><button className="btn btn-sm btn-ghost" onClick={exitDemo}><X size={14} /> 退出演示</button></div>}
+      {isDemo && <div className="demo-banner"><span>🎭 游客模式 — 投稿管理为示例；期刊中心与投稿准备可编辑，数据仅保存于当前浏览器</span><button className="btn btn-sm btn-ghost" onClick={exitDemo}><X size={14} /> 退出演示</button></div>}
 
       <header className="app-header app-header-refined">
         <div className="header-left-cluster">
           <div className="header-brand"><div className="header-logo">SH</div><div><div className="header-title">Submission Hub</div><div className="header-subtitle">学术投稿与成果管理</div></div></div>
           <nav className="header-tabs" aria-label="主导航">
             <button data-main-nav-key="dashboard" className={tab === 'dashboard' ? 'active' : ''} onClick={() => changeTab('dashboard')}><FileText size={14} /> 投稿管理</button>
-            {!isDemo && <button data-main-nav-key="journals" className={tab === 'journals' ? 'active' : ''} onClick={() => changeTab('journals')}><BookOpen size={14} /> 期刊中心</button>}
-            {!isDemo && <button data-main-nav-key="mail" className={tab === 'mail' ? 'active' : ''} onClick={() => changeTab('mail')}><Mail size={14} /> 邮件聚合</button>}
-            {!isDemo && <button data-main-nav-key="preparation" className={tab === 'preparation' ? 'active' : ''} onClick={() => changeTab('preparation')}><Lightbulb size={14} /> 投稿准备</button>}
+            {<button data-main-nav-key="journals" className={tab === 'journals' ? 'active' : ''} onClick={() => changeTab('journals')}><BookOpen size={14} /> 期刊中心</button>}
+            {canAccessAdmin && <button data-main-nav-key="mail" className={tab === 'mail' ? 'active' : ''} onClick={() => changeTab('mail')}><Mail size={14} /> 邮件聚合</button>}
+            {<button data-main-nav-key="preparation" className={tab === 'preparation' ? 'active' : ''} onClick={() => changeTab('preparation')}><Lightbulb size={14} /> 投稿准备</button>}
             <button data-main-nav-key="stats" className={tab === 'stats' ? 'active' : ''} onClick={() => changeTab('stats')}><BarChart3 size={14} /> 个人统计</button>
             {canAccessAdmin && <button data-main-nav-key="admin" className={tab === 'admin' ? 'active' : ''} onClick={() => changeTab('admin')}><Shield size={14} /> 后台管理</button>}
           </nav>
@@ -397,8 +398,8 @@ export default function Dashboard() {
                 <div className="header-account-identity">{user.display_name || user.username}<small>Submission Hub</small></div>
                 {!isDemo && <button type="button" role="menuitem" onClick={() => { setUserMenuOpen(false); setShowSettings(true) }}>
                   <Settings size={15}/> 个人设置</button>}
-                {!isDemo && <button type="button" role="menuitem" onClick={()=>{setUserMenuOpen(false);setLedgerAiOpen(true)}}><FileText size={15}/> 账单智能识别</button>}
-                {!isDemo && <a role="menuitem" href="?view=ai-settings" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><Settings size={15}/> 共享 AI 模型库 <ExternalLink size={12}/></a>}
+                {canAccessAdmin && <button type="button" role="menuitem" onClick={()=>{setUserMenuOpen(false);setLedgerAiOpen(true)}}><FileText size={15}/> 账单智能识别</button>}
+                {canAccessAdmin && <a role="menuitem" href="?view=ai-settings" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><Settings size={15}/> 共享 AI 模型库 <ExternalLink size={12}/></a>}
                 <a role="menuitem" href="https://qihub.pages.dev/" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><ExternalLink size={15}/> QiHub 工作台</a>
                 <button type="button" role="menuitem" onClick={() => { cycleTheme(); setUserMenuOpen(false) }}>
                   {mode === 'light' ? <Moon size={15}/> : mode === 'dark' ? <Monitor size={15}/> : <Sun size={15}/>} 切换主题</button>
@@ -428,11 +429,11 @@ export default function Dashboard() {
       />}
 
       <Suspense fallback={workspaceLoading}>
-      {tab === 'preparation' && user && !isDemo && <OnlinePreparationWorkspace userId={user.id} section={preparationSection} onSectionChange={setPreparationSection} onOpenJournalCenter={() => changeTab('journals')} onPaperCreated={() => { void loadPapers(); void loadJournalProfiles() }} />}
+      {tab === 'preparation' && user && <OnlinePreparationWorkspace userId={user.id} guest={isDemo} section={preparationSection} onSectionChange={setPreparationSection} onOpenJournalCenter={() => changeTab('journals')} onPaperCreated={() => { void loadPapers(); void loadJournalProfiles() }} />}
 
-      {tab === 'journals' && user && !isDemo && <JournalCenterWorkspace userId={user.id} onChanged={() => { void loadJournalProfiles() }} />}
+      {tab === 'journals' && user && <JournalCenterWorkspace userId={user.id} guest={isDemo} onChanged={() => { void loadJournalProfiles() }} />}
 
-      {tab === 'mail' && user && !isDemo && <AcademicMailCenter userId={user.id} />}
+      {tab === 'mail' && user && canAccessAdmin && <AcademicMailCenter userId={user.id} />}
       </Suspense>
 
       {paperLoadError && !isDemo && tab === 'dashboard' && (
@@ -548,7 +549,7 @@ export default function Dashboard() {
       }} onClose={() => setEditing(null)} />}
 
       {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
-      <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&!isDemo&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
+      <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&canAccessAdmin&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )
 }
