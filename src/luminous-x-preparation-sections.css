@@ -123,11 +123,11 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .pre
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-card.compact,
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-journal-list .prep-journal-overview-card {
   width: 100% !important;
-  height: var(--coh-overview-row-height, 106px) !important;
-  min-height: var(--coh-overview-row-height, 106px) !important;
-  max-height: var(--coh-overview-row-height, 106px) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   margin: 0 !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-card.compact {
@@ -136,7 +136,7 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .pre
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-main {
   min-height: 0 !important;
-  height: 100% !important;
+  height: auto !important;
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-card h3,
