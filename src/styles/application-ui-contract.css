@@ -607,8 +607,13 @@ html[data-ui] body .preparation-workspace .prep-draft-card.compact .prep-draft-m
   padding: 10px !important;
   grid-template-rows: auto !important;
   grid-auto-rows: auto;
+  overflow: visible !important;
 }
 html[data-ui] body .preparation-workspace .prep-draft-card.compact {
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) !important;
+  grid-template-rows: auto !important;
+  overflow: visible !important;
   height: auto !important;
   min-height: 0 !important;
   max-height: none !important;
@@ -641,7 +646,8 @@ html[data-ui] body .preparation-workspace .prep-draft-card.compact .prep-draft-m
   overflow-wrap: anywhere;
 }
 html[data-ui] body .preparation-workspace :is(.prep-topic-strip,.prep-overview-draft-list,.prep-overview-journal-list) {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)) !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)) !important;
+  grid-auto-rows: auto !important;
   min-width: 0;
 }
 @media(max-width: 900px) {
