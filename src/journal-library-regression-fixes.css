@@ -116,7 +116,7 @@
   display: none;
 }
 
-/* Overview journal rows retain the shared compact height without clipping bilingual identity or metadata. */
+/* Overview journal rows retain the content-driven height without clipping bilingual identity or metadata. */
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card {
   padding: 7px 11px 6px 13px !important;
   gap: 3px !important;
@@ -125,17 +125,19 @@
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card .prep-journal-rank-blocks,
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card .prep-overview-journal-meta {
   min-height: 18px !important;
-  height: 18px !important;
+  height: auto !important;
   align-items: center !important;
+  flex-wrap: wrap !important;
+  overflow: visible !important;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card .prep-journal-rank-blocks > span,
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card .prep-overview-journal-meta > span {
   min-height: 18px !important;
-  height: 18px !important;
+  height: auto !important;
   padding: 1px 5px !important;
-  font-size: 8.2px !important;
-  line-height: 1 !important;
+  font-size: 10.5px !important;
+  line-height: 1.25 !important;
 }
 
 /* The review lookup is a first-class form action, not an instructional placeholder. */
