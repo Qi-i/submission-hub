@@ -318,9 +318,9 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .pre
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-meta {
-  flex-wrap: nowrap !important;
+  flex-wrap: wrap !important;
   gap: 4px !important;
-  overflow: hidden;
+  overflow: visible;
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-meta > span {
@@ -377,14 +377,14 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .pre
 
 @media (min-width: 1080px) {
   html[data-ui='luminous-x'] .preparation-workspace .prep-overview-grid {
-    grid-auto-rows: 420px !important;
+    grid-auto-rows: auto !important;
     align-items: stretch !important;
   }
 
   html[data-ui='luminous-x'] .preparation-workspace .prep-overview-grid > .prep-panel {
-    height: 420px !important;
-    min-height: 420px !important;
-    max-height: 420px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     align-self: stretch !important;
   }
 
@@ -539,9 +539,9 @@ html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .pre
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-main {
-  height: 100% !important;
+  height: auto !important;
   min-height: 0 !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 html[data-ui='luminous-x'] .preparation-workspace .prep-overview-draft-list .prep-draft-head {
