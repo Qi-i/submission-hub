@@ -358,16 +358,15 @@
 
   .prep-overview-grid {
     grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr) !important;
-    grid-auto-rows: 420px !important;
+    grid-auto-rows: auto !important;
     align-items: stretch !important;
   }
   .prep-overview-grid > .prep-panel {
-    height: 420px !important;
-    min-height: 420px !important;
-    max-height: 420px !important;
-    overflow: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
     box-sizing: border-box !important;
-    scrollbar-gutter: stable !important;
   }
 }
 
