@@ -2,7 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import {buildAiRequest,extractAiText,extractAiUsage,checkedEndpoint,routeFields,type AiUsage} from '../_shared/ai-protocol.mjs'
 import {taskPolicy,endpointEligible} from '../_shared/ai-task-policy.mjs'
 import {ledgerEvidenceId,buildLedgerDraft} from '../_shared/ai-ledger-draft.mjs'
-import {intakeSchema,intakeTask,intakePrompt,parseIntakeRecords} from '../_shared/ai-business-intake.mjs'
+import {intakeSchema,intakeTask,intakePrompt,parseIntakeRecords,withIntakeInstructions} from '../_shared/ai-business-intake.mjs'
 const cors={'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'https://qi-i.github.io','access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type'}
 const reply=(data:unknown,status=200)=>new Response(status===204?null:JSON.stringify(data),{status,headers:cors})
 const maxEncoded=8*1024*1024
@@ -92,7 +92,7 @@ Deno.serve(async req=>{
   const started=Date.now()
   attempts.push(attempt)
   try{
-   const request=buildAiRequest(route,{system:kind?intakePrompt(kind):SYSTEM,user:text||(kind?'识别选中的资料图片。':'识别选中的账单图片，按实际交易去重。'),images,maxTokens:8192})
+   const request=buildAiRequest(route,{system:withIntakeInstructions(kind?intakePrompt(kind):SYSTEM,prefs.data,kind==='concert'?'memory':kind?'submission':'ledger'),user:text||(kind?'识别选中的资料图片。':'识别选中的账单图片，按实际交易去重。'),images,maxTokens:8192})
    const result=await fetch(route.url,{method:'POST',headers:request.headers,body:JSON.stringify(request.body),redirect:'error',signal:controller.signal})
    if(!result.ok){attempt.status='http_'+result.status;await result.body?.cancel();continue}
    const response=JSON.parse(await boundedText(result.body,2*1024*1024))
