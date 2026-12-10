@@ -27,6 +27,7 @@ const PersonalStats=lazy(()=>import('./PersonalStats'))
 const AdminPanel=lazy(()=>import('./AdminPanel'))
 const AcademicMailCenter=lazy(()=>import('./AcademicMailCenter'))
 const LedgerAiWorkspace=lazy(()=>import('./LedgerAiWorkspace'))
+const BusinessAiWorkspace=lazy(()=>import('./BusinessAiWorkspace'))
 const workspaceLoading=<div className="loading-screen" role="status"><div className="spinner"/><span>正在加载工作区…</span></div>
 
 type ViewFilter = 'all' | 'me' | 'author'
@@ -91,6 +92,7 @@ export default function Dashboard() {
   const [layoutMode, setLayoutMode] = useState<LuminousXLayoutMode>('workflow')
   const [preparationSection, setPreparationSection] = useState<PreparationSection>('overview')
   const [showSettings, setShowSettings] = useState(false)
+  const [businessAiKind,setBusinessAiKind]=useState<'paper'|'journal'|'manuscript'|null>(null)
   const [ledgerAiOpen,setLedgerAiOpen]=useState(()=>window.location.hash==='#ledger-ai')
   useEffect(()=>{const open=()=>{if(window.location.hash==='#ledger-ai')setLedgerAiOpen(true)};window.addEventListener('hashchange',open);return()=>window.removeEventListener('hashchange',open)},[])
   const closeLedgerAi=()=>{setLedgerAiOpen(false);if(window.location.hash==='#ledger-ai')history.replaceState(null,'',window.location.pathname+window.location.search)}
@@ -402,6 +404,7 @@ export default function Dashboard() {
               {!isDemo && <button className="btn btn-ghost btn-sm" onClick={handleImport} disabled={transferring} title="导入完整备份"><Upload size={14} /> 导入</button>}
               {!isDemo && <button className="btn btn-ghost btn-sm" onClick={() => void handleExport()} disabled={transferring} title="备份投稿和准备数据"><Download size={14} /> {transferring ? '处理中' : '备份'}</button>}
             </div>
+            {canAccessAdmin && ['dashboard','journals','preparation'].includes(tab) && <button className="btn btn-ghost btn-sm" onClick={()=>setBusinessAiKind(tab==='journals'?'journal':tab==='preparation'?'manuscript':'paper')}><FileText size={14}/> AI 录入</button>}
             {!isDemo && tab === 'dashboard' && <button className="btn btn-primary btn-sm lx-new-paper" onClick={() => openPaperForm('new')}><Plus size={14} /> 新建投稿</button>}
             {user && <div className="header-user-menu" ref={userMenuRef}>
               <button type="button" className="header-user header-user-trigger" aria-haspopup="menu" aria-expanded={userMenuOpen}
@@ -564,6 +567,7 @@ export default function Dashboard() {
       }} onClose={() => setEditing(null)} />}
 
       {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
+      <Suspense fallback={workspaceLoading}>{businessAiKind&&user&&canAccessAdmin&&<BusinessAiWorkspace key={user.id+businessAiKind} userId={user.id} initialKind={businessAiKind} onClose={()=>setBusinessAiKind(null)}/>}</Suspense>
       <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&canAccessAdmin&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )
