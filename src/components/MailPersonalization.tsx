@@ -14,7 +14,7 @@ export type MailSettings={
  ai_failover_enabled?:boolean;ai_route_order?:string[];ai_slow_mode?:boolean;ai_max_wait_seconds?:number;ai_glm_probe_ms?:number|null;ai_glm_probe_times?:Record<string,number>;ai_task_routes?:Partial<Record<AiTask,AiTaskPolicy|null>>;ai_shared_disabled?:boolean
 }
 type Endpoint={id:string;label:string;api_url:string;model:string;declared_free:boolean;allow_paid:boolean;key_ready:boolean;last_test_at:string|null;last_test_status:string|null;last_test_latency_ms?:number|null;api_protocol?:AiProtocol;auth_scheme?:AiAuth;chat_token_field?:ChatTokenField;config_revision?:string;vision_test_status?:string|null;credential_source_id?:string|null}
-const taskLabels:Record<AiTask,string>={mail_translation:'邮件翻译',mail_analysis:'邮件自动分析',ledger_text:'账单文字智能导入',ledger_vision:'账单截图识别'}
+const taskLabels:Record<AiTask,string>={mail_translation:'邮件翻译',mail_analysis:'邮件自动分析',ledger_text:'账单文字智能导入',ledger_vision:'账单截图识别',memory_text:'演出文字录入',memory_vision:'演出截图识别',academic_text:'学术资料文字录入',academic_vision:'学术资料截图识别'}
 const protocolLabels:Record<AiProtocol,string>={chat:'OpenAI Chat Completions',messages:'Anthropic Messages',responses:'OpenAI Responses',gemini:'Gemini GenerateContent'}
 const presets=[{label:'OpenAI',url:'https://api.openai.com/v1',protocol:'responses'},{label:'Anthropic',url:'https://api.anthropic.com/v1',protocol:'messages'},{label:'Gemini',url:'https://generativelanguage.googleapis.com/v1beta',protocol:'gemini'},{label:'OpenAI 兼容 / 中转',url:'',protocol:'chat'}] as const
 export const DEFAULT_MAIL_VIEWS:MailView[]=[
@@ -308,12 +308,12 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
      <div className="am-section-heading"><strong>{taskLabels[task]}</strong><label><select aria-label={taskLabels[task]+'配置方式'} disabled={busy||saving} value={policy.inherit?'inherit':'custom'} onChange={e=>updateTask(task,e.target.value==='inherit'?null:{routes:[...ids],allowPaid:false})}><option value="inherit">继承公共方案</option><option value="custom">独立配置</option></select></label></div>
      <div className="am-route-list">{ids.map((id,i)=>{
       const r=availableRoutes.find(x=>x.id===id),ep=endpoints.find(x=>'endpoint:'+x.id===id)
-      return <div className="am-route-row" key={id}><span>{i+1}</span><div className="am-route-detail"><strong>{r?.label||'已移除的模型'}</strong><small>{!r?.keyReady?'未授权':task==='ledger_vision'&&ep?.vision_test_status!=='ok'?'视觉尚未通过':!r.tested?'尚未测试':r.free?'免费标记':'可能收费'}</small></div>
+      return <div className="am-route-row" key={id}><span>{i+1}</span><div className="am-route-detail"><strong>{r?.label||'已移除的模型'}</strong><small>{!r?.keyReady?'未授权':task.endsWith('_vision')&&ep?.vision_test_status!=='ok'?'视觉尚未通过':!r.tested?'尚未测试':r.free?'免费标记':'可能收费'}</small></div>
        {!policy.inherit&&<div className="am-route-position"><button type="button" aria-label="上移线路" disabled={busy||i===0} onClick={()=>move(i,-1)}><ArrowUp size={14}/></button><button type="button" aria-label="下移线路" disabled={busy||i===ids.length-1} onClick={()=>move(i,1)}><ArrowDown size={14}/></button><button type="button" aria-label="移除线路" disabled={busy} onClick={()=>updateTask(task,{routes:ids.filter(x=>x!==id),allowPaid:false})}><X size={14}/></button></div>}
       </div>
      })}</div>
      {!ids.length&&<small>未配置线路：该任务不会请求模型。</small>}
-     {!policy.inherit&&<><label className="am-choice-label">添加候选模型<select value="" disabled={busy||ids.length>=6} onChange={e=>{if(e.target.value)updateTask(task,{routes:[...ids,e.target.value],allowPaid:false})}}><option value="">选择模型</option>{availableRoutes.filter(r=>!ids.includes(r.id)&&r.keyReady&&(task!=='mail_translation'||r.free)&&(task!=='ledger_vision'||endpoints.some(ep=>'endpoint:'+ep.id===r.id&&ep.vision_test_status==='ok'))).map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
+     {!policy.inherit&&<><label className="am-choice-label">添加候选模型<select value="" disabled={busy||ids.length>=6} onChange={e=>{if(e.target.value)updateTask(task,{routes:[...ids,e.target.value],allowPaid:false})}}><option value="">选择模型</option>{availableRoutes.filter(r=>!ids.includes(r.id)&&r.keyReady&&(task!=='mail_translation'||r.free)&&(!task.endsWith('_vision')||endpoints.some(ep=>'endpoint:'+ep.id===r.id&&ep.vision_test_status==='ok'))).map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
       {task!=='mail_translation'&&ids.length===1&&<label className="am-option"><input type="checkbox" checked={custom?.allowPaid===true} disabled={busy} onChange={e=>updateTask(task,{routes:ids,allowPaid:e.target.checked})}/> 明确允许此任务使用已授权的付费模型</label>}</>}
     </div>
    })}
