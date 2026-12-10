@@ -31,8 +31,8 @@ export const MAIL_VIEW_KINDS:Record<MailViewKind,string>={
 const DEFAULT_PROMPT='请概述邮件主题、关键事实与待处理事项，并判断重要性、可能的处理期限及与投稿论文的关联。没有依据的信息不要推测。'
 type Props={userId:string;settings:MailSettings|null;busy:boolean;
  onUpdate:(changes:Partial<MailSettings>)=>Promise<void>;
- onSaveKey:(key:string)=>Promise<void>;onToast:(kind:MailToastKind,message:string)=>void;onRefresh:()=>Promise<void>}
-export default function MailPersonalization({userId,settings,busy,onUpdate,onSaveKey,onToast,onRefresh}:Props){
+ onSaveKey:(key:string)=>Promise<void>;onToast:(kind:MailToastKind,message:string)=>void;onRefresh:()=>Promise<void>;aiOnly?:boolean}
+export default function MailPersonalization({userId,settings,busy,onUpdate,onSaveKey,onToast,onRefresh,aiOnly=false}:Props){
  const [newTitle,setNewTitle]=useState('')
  const [newKind,setNewKind]=useState<MailViewKind>('review_invite')
  const [apiKey,setApiKey]=useState('')
@@ -74,6 +74,7 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
   else setEndpoints((r.data||[]) as Endpoint[])
  },[userId])
  useEffect(()=>{void reload()},[reload])
+ useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible')void reload()};window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}},[reload])
  const call=async(action:string,details:Record<string,unknown>={})=>{
   const {data,error}=await supabase.auth.getSession()
   if(error||!data.session?.access_token||data.session.user.id!==userId)throw Error('请先重新登录当前账号')
@@ -216,9 +217,9 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
  const updateInstruction=(domain:IntakeInstructionDomain,value:string)=>void onUpdate({ai_task_routes:{...settings?.ai_task_routes,intake_instructions:{...settings?.ai_task_routes?.intake_instructions,[domain]:value.trim().slice(0,INTAKE_INSTRUCTION_MAX)}}})
  const updateTask=(task:AiTask,policy:AiTaskPolicy|null)=>void onUpdate({ai_task_routes:{...settings?.ai_task_routes,[task]:policy},...(task==='mail_analysis'?{ai_enabled:false}:{})})
  return <section className="am-personalization">
-  <header><h3>邮件工作台设置</h3></header>
+  <header><h3>{aiOnly?'共享 AI 服务':'邮件工作台设置'}</h3>{aiOnly&&<p>同一账号的 API 授权、模型库、任务线路与业务提示词可在 Web、Android 和各业务工作台共同使用。</p>}</header>
 
-  <div className="am-personal-section">
+  {!aiOnly&&<>  <div className="am-personal-section">
    <h4><Settings2 size={16}/> 快捷分类</h4>
    <div className="am-view-editor">{views.map((v,i)=><div className="am-view-row" key={v.id}>
     <input key={v.id+v.title} aria-label={v.title+'名称'} defaultValue={v.title} onBlur={e=>{const name=e.target.value.trim().slice(0,16);if(name&&name!==v.title)void updateViews(views.map(x=>x.id===v.id?{...x,title:name}:x))}}/>
@@ -234,6 +235,7 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
    <label className="am-option"><input type="checkbox" checked={settings?.workspace?.show_statistics!==false} disabled={busy} onChange={e=>void updateWorkspace({show_statistics:e.target.checked})}/> 显示快捷分类</label>
    <label className="am-option"><input type="checkbox" checked={!!settings?.workspace?.compact} disabled={busy} onChange={e=>void updateWorkspace({compact:e.target.checked})}/> 紧凑型邮件列表</label>
   </div>
+</>}
   <div className="am-personal-section">
    <h4><Sparkles size={16}/> 共享 AI 模型库</h4>
    <label className="am-choice-label">公共默认线路
@@ -328,7 +330,7 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
      <label className="am-choice-label">{instructionLabels[domain]}<textarea name="instruction" rows={3} maxLength={INTAKE_INSTRUCTION_MAX} defaultValue={intakeInstruction(settings,domain)} disabled={busy} placeholder="可选：补充识别规则"/></label>
      <button type="submit" className="am-main-button" disabled={busy||saving}>保存共享提示词</button>
    </form>)}
-   <button type="button" className="am-main-button" disabled={busy||saving} onClick={()=>void onRefresh()}>重新读取云端设置</button>
+   <button type="button" className="am-main-button" disabled={busy||saving} onClick={()=>void Promise.all([reload(),onRefresh()])}>重新读取云端设置</button>
   </div>
   <details className="am-personal-section am-advanced-models">
    <summary>模型优先级与备用线路</summary>
