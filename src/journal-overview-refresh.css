@@ -75,7 +75,8 @@
   font-weight: 760;
   line-height: 1.35;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .prep-overview-journal-title small {
@@ -85,7 +86,8 @@
   font-weight: 520;
   line-height: 1.4;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .prep-journal-star {

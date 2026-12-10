@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import './DashboardCompact.css'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
@@ -94,6 +96,8 @@ export default function Dashboard() {
   const closeLedgerAi=()=>{setLedgerAiOpen(false);if(window.location.hash==='#ledger-ai')history.replaceState(null,'',window.location.pathname+window.location.search)}
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const accountMenuRef = useRef<HTMLDivElement>(null)
+  const [accountMenuPosition, setAccountMenuPosition] = useState({ top: 0, right: 10 })
   const [transferring, setTransferring] = useState(false)
   const paperReadVersion = useRef(0)
   const journalReadVersion = useRef(0)
@@ -103,22 +107,33 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (tab === 'admin' && !canAccessAdmin) setTab('dashboard')
-    if ((tab === 'preparation' || tab === 'journals' || tab === 'mail') && isDemo) setTab('dashboard')
-  }, [tab, canAccessAdmin, isDemo])
+    if (tab === 'mail' && !canAccessAdmin) setTab('dashboard')
+  }, [tab, canAccessAdmin])
 
   useEffect(() => {
     if (!userMenuOpen) return
     const onPointer = (event: PointerEvent) => {
-      if (!userMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false)
+      if (!userMenuRef.current?.contains(event.target as Node) && !accountMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setUserMenuOpen(false)
     }
     document.addEventListener('pointerdown', onPointer)
     document.addEventListener('keydown', onKey)
+    const reposition = () => {
+      const rect = userMenuRef.current?.getBoundingClientRect()
+      if (!rect) return
+      setAccountMenuPosition({top: Math.min(rect.bottom + 9, Math.max(10, window.innerHeight - 280)),
+        right: Math.max(10, window.innerWidth - rect.right)})
+    }
+    reposition()
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', reposition, true)
     return () => {
       document.removeEventListener('pointerdown', onPointer)
       document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', reposition, true)
     }
   }, [userMenuOpen])
 
@@ -128,6 +143,7 @@ export default function Dashboard() {
   }
 
   const changeTab = (next: Tab) => {
+    if ((next === 'mail' || next === 'admin') && !canAccessAdmin) return
     closeTools()
     setUserMenuOpen(false)
     if(next!=='mail'){
@@ -160,7 +176,7 @@ export default function Dashboard() {
     }
     const { data, error } = await supabase
       .from('papers')
-      .select('*')
+      .select('*').eq('user_id', user?.id || '')
       .order('submitted_date', { ascending: false, nullsFirst: false })
     if (version !== paperReadVersion.current) return
     if (error) {
@@ -180,7 +196,7 @@ export default function Dashboard() {
       return
     }
     const { data, error } = await (supabase.from('journal_profiles') as any)
-      .select('*')
+      .select('*').eq('user_id', user?.id || '')
       .order('updated_at', { ascending: false })
     if (version !== journalReadVersion.current) return
     if (error) {
@@ -361,16 +377,16 @@ export default function Dashboard() {
 
   return (
     <div className={tab === 'mail' ? 'app-layout app-layout-mail' : 'app-layout'}>
-      {isDemo && <div className="demo-banner"><span>🎭 演示模式 — 数据为示例，不会保存更改</span><button className="btn btn-sm btn-ghost" onClick={exitDemo}><X size={14} /> 退出演示</button></div>}
+      {isDemo && <div className="demo-banner"><span>游客预览 · 投稿与统计为示例；期刊、投稿准备及科研组图仅保存在本浏览器，不与账号同步</span><button className="btn btn-sm btn-ghost" onClick={exitDemo}><X size={14} /> 返回登录</button></div>}
 
       <header className="app-header app-header-refined">
         <div className="header-left-cluster">
           <div className="header-brand"><div className="header-logo">SH</div><div><div className="header-title">Submission Hub</div><div className="header-subtitle">学术投稿与成果管理</div></div></div>
           <nav className="header-tabs" aria-label="主导航">
             <button data-main-nav-key="dashboard" className={tab === 'dashboard' ? 'active' : ''} onClick={() => changeTab('dashboard')}><FileText size={14} /> 投稿管理</button>
-            {!isDemo && <button data-main-nav-key="journals" className={tab === 'journals' ? 'active' : ''} onClick={() => changeTab('journals')}><BookOpen size={14} /> 期刊中心</button>}
-            {!isDemo && <button data-main-nav-key="mail" className={tab === 'mail' ? 'active' : ''} onClick={() => changeTab('mail')}><Mail size={14} /> 邮件聚合</button>}
-            {!isDemo && <button data-main-nav-key="preparation" className={tab === 'preparation' ? 'active' : ''} onClick={() => changeTab('preparation')}><Lightbulb size={14} /> 投稿准备</button>}
+            <button data-main-nav-key="journals" className={tab === 'journals' ? 'active' : ''} onClick={() => changeTab('journals')}><BookOpen size={14} /> 期刊中心</button>
+            {canAccessAdmin && <button data-main-nav-key="mail" className={tab === 'mail' ? 'active' : ''} onClick={() => changeTab('mail')}><Mail size={14} /> 邮件聚合</button>}
+            <button data-main-nav-key="preparation" className={tab === 'preparation' ? 'active' : ''} onClick={() => changeTab('preparation')}><Lightbulb size={14} /> 投稿准备</button>
             <button data-main-nav-key="stats" className={tab === 'stats' ? 'active' : ''} onClick={() => changeTab('stats')}><BarChart3 size={14} /> 个人统计</button>
             {canAccessAdmin && <button data-main-nav-key="admin" className={tab === 'admin' ? 'active' : ''} onClick={() => changeTab('admin')}><Shield size={14} /> 后台管理</button>}
           </nav>
@@ -393,13 +409,13 @@ export default function Dashboard() {
                 {user.avatar_url ? <img src={user.avatar_url} alt="" /> : <UserCircle size={21}/>}
                 <span>{user.display_name || user.username}</span><ChevronDown size={13} className={userMenuOpen ? 'rotated' : ''}/>
               </button>
-              {userMenuOpen && <div className="header-account-dropdown" role="menu" aria-label="账户操作">
+              {userMenuOpen && createPortal(<div ref={accountMenuRef} className="header-account-dropdown" style={accountMenuPosition} role="menu" aria-label="账户操作">
                 <div className="header-account-identity">{user.display_name || user.username}<small>Submission Hub</small></div>
                 {!isDemo && <button type="button" role="menuitem" onClick={() => { setUserMenuOpen(false); setShowSettings(true) }}>
                   <Settings size={15}/> 个人设置</button>}
-                {!isDemo && <button type="button" role="menuitem" onClick={()=>{setUserMenuOpen(false);setLedgerAiOpen(true)}}><FileText size={15}/> 账单智能识别</button>}
-                {!isDemo && <a role="menuitem" href="?view=ai-settings" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><Settings size={15}/> 共享 AI 模型库 <ExternalLink size={12}/></a>}
-                <a role="menuitem" href="https://qihub.pages.dev/" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><ExternalLink size={15}/> QiHub 工作台</a>
+                {canAccessAdmin && <button type="button" role="menuitem" onClick={()=>{setUserMenuOpen(false);setLedgerAiOpen(true)}}><FileText size={15}/> 账单智能识别</button>}
+                {canAccessAdmin && <a role="menuitem" href="?view=ai-settings" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><Settings size={15}/> 共享 AI 模型库 <ExternalLink size={12}/></a>}
+                {canAccessAdmin && <a role="menuitem" href="https://qihub.pages.dev/" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><ExternalLink size={15}/> QiHub 工作台</a>}
                 <button type="button" role="menuitem" onClick={() => { cycleTheme(); setUserMenuOpen(false) }}>
                   {mode === 'light' ? <Moon size={15}/> : mode === 'dark' ? <Monitor size={15}/> : <Sun size={15}/>} 切换主题</button>
                 <div className="header-account-divider"/>
@@ -411,8 +427,8 @@ export default function Dashboard() {
                   <Lightbulb size={15}/> 功能建议 <ExternalLink size={12}/></a>
                 <div className="header-account-divider"/>
                 <button type="button" role="menuitem" onClick={() => { setUserMenuOpen(false); if (isDemo) exitDemo(); else void signOut() }}>
-                  <LogOut size={15}/> {isDemo ? '退出演示' : '退出登录'}</button>
-              </div>}
+                  <LogOut size={15}/> {isDemo ? '返回登录' : '退出登录'}</button>
+              </div>, document.body)}
             </div>}
           </div>
         </div>
@@ -428,21 +444,21 @@ export default function Dashboard() {
       />}
 
       <Suspense fallback={workspaceLoading}>
-      {tab === 'preparation' && user && !isDemo && <OnlinePreparationWorkspace userId={user.id} section={preparationSection} onSectionChange={setPreparationSection} onOpenJournalCenter={() => changeTab('journals')} onPaperCreated={() => { void loadPapers(); void loadJournalProfiles() }} />}
+      {tab === 'preparation' && user && <OnlinePreparationWorkspace userId={user.id} guest={isDemo} section={preparationSection} onSectionChange={setPreparationSection} onOpenJournalCenter={() => changeTab('journals')} onPaperCreated={() => { void loadPapers(); void loadJournalProfiles() }} />}
 
-      {tab === 'journals' && user && !isDemo && <JournalCenterWorkspace userId={user.id} onChanged={() => { void loadJournalProfiles() }} />}
+      {tab === 'journals' && user && <JournalCenterWorkspace userId={user.id} guest={isDemo} onChanged={() => { void loadJournalProfiles() }} />}
 
-      {tab === 'mail' && user && !isDemo && <AcademicMailCenter userId={user.id} />}
+      {tab === 'mail' && user && canAccessAdmin && <AcademicMailCenter userId={user.id} />}
       </Suspense>
 
-      {paperLoadError && !isDemo && tab === 'dashboard' && (
-        <div className="paper-load-notice" role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0', padding: '6px 10px', borderRadius: 10, border: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)', fontSize: 13 }}>
-          {paperLoadError} <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadPapers()}>重新读取</button>
-        </div>
+      {paperLoadError && !isDemo && tab === 'dashboard' && createPortal(
+        <div className="paper-load-notice dashboard-floating-feedback" role="alert">
+          <span>{paperLoadError}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadPapers()}>重新读取</button>
+        </div>, document.body
       )}
 
       {tab === 'dashboard' && <>
-        <div className="metric-grid dashboard-metrics" style={{ ['--metric-columns' as any]: 8 }}>
+        <div className="metric-grid dashboard-metrics dashboard-intrinsic-metrics">
           {stats.map(status => <MetricCard key={status.key} icon={status.emoji} value={status.count} label={status.label} helper="点击筛选" color={status.color} tone={`${status.color}18`} active={statusFilter === status.key} onClick={() => setStatusFilter(statusFilter === status.key ? 'all' : status.key)} />)}
           <MetricCard icon="📊" value={papers.length} label="总计" helper="全部记录" color="var(--text-primary)" tone="var(--bg-elevated)" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
         </div>
@@ -548,7 +564,7 @@ export default function Dashboard() {
       }} onClose={() => setEditing(null)} />}
 
       {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
-      <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&!isDemo&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
+      <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&canAccessAdmin&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )
 }

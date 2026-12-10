@@ -86,13 +86,13 @@ html[data-ui='luminous-x'] {
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-overview-drafts,
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-overview-journals {
-  height: var(--coh-panel-height) !important;
-  min-height: var(--coh-panel-height) !important;
-  max-height: var(--coh-panel-height) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   display: grid !important;
-  grid-template-rows: 58px minmax(0, 1fr) !important;
-  align-content: stretch !important;
-  overflow: hidden !important;
+  grid-template-rows: auto auto !important;
+  align-content: start !important;
+  overflow: visible !important;
   border-radius: var(--coh-panel-radius) !important;
   background: var(--coh-panel-bg) !important;
 }
@@ -125,7 +125,8 @@ html[data-ui='luminous-x'] {
   font-size: 10px !important;
   line-height: 1.25 !important;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-panel-head > button {
@@ -151,27 +152,27 @@ html[data-ui='luminous-x'] .prep-panel-head > button {
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-overview-draft-list,
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-overview-journal-list {
   min-height: 0 !important;
-  height: 100% !important;
+  height: auto !important;
   margin: 0 !important;
   padding: 10px !important;
   display: grid !important;
   grid-auto-flow: row !important;
-  grid-auto-rows: var(--coh-overview-row-height) !important;
+  grid-auto-rows: auto !important;
+  align-items: start !important;
   align-content: start !important;
   gap: 8px !important;
-  overflow: auto !important;
-  scrollbar-gutter: stable;
+  overflow: visible !important;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-draft-card.compact,
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card {
   position: relative !important;
   width: 100% !important;
-  height: var(--coh-overview-row-height) !important;
-  min-height: var(--coh-overview-row-height) !important;
-  max-height: var(--coh-overview-row-height) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   margin: 0 !important;
-  overflow: hidden !important;
+  overflow: visible !important;
   border: 1px solid var(--coh-card-border) !important;
   border-radius: var(--coh-card-radius) !important;
   background: var(--coh-card-bg) !important;
@@ -206,14 +207,15 @@ html[data-ui='luminous-x'] .prep-panel-head > button {
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-draft-card.compact .prep-draft-main {
   width: 100% !important;
-  height: 100% !important;
+  height: auto !important;
   min-height: 0 !important;
-  padding: 9px 116px 8px 12px !important;
+  padding: 10px 12px !important;
   display: grid !important;
-  grid-template-rows: auto auto 3px auto !important;
+  grid-template-rows: auto !important;
+  grid-auto-rows: auto;
   align-content: start !important;
   gap: 4px !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-draft-card.compact .prep-draft-head,
@@ -226,25 +228,29 @@ html[data-ui='luminous-x'] .prep-panel-head > button {
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-draft-card.compact h3 {
   min-width: 0;
   overflow: hidden;
-  font-size: 12.5px !important;
+  font-size: 13px !important;
   line-height: 1.25 !important;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-draft-card.compact .prep-draft-meta {
   min-width: 0;
   display: flex !important;
-  flex-wrap: nowrap !important;
+  flex-wrap: wrap !important;
   gap: 5px !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-draft-card.compact .prep-draft-meta > span {
-  min-width: max-content;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   padding: 2px 6px !important;
   border-radius: 7px !important;
-  font-size: 9px !important;
+  font-size: 11px !important;
   line-height: 1.2 !important;
 }
 
@@ -254,17 +260,15 @@ html[data-ui='luminous-x'] .prep-panel-head > button {
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-draft-card.compact .prep-promote {
-  position: absolute !important;
-  top: 50% !important;
-  right: 10px !important;
+  position: static !important;
   z-index: 3 !important;
-  width: 96px !important;
-  min-width: 96px !important;
+  width: auto !important;
+  min-width: 0 !important;
   height: 32px !important;
   min-height: 32px !important;
   margin: 0 !important;
   padding: 0 9px !important;
-  transform: translateY(-50%);
+  transform: none;
   border-radius: var(--coh-control-radius) !important;
   font-size: 10px !important;
 }
@@ -295,10 +299,11 @@ html[data-ui='luminous-x'] .prep-panel-head > button {
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-overview-journal-title b {
   display: block;
   overflow: hidden;
-  font-size: 12.5px !important;
+  font-size: 13px !important;
   line-height: 1.2 !important;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-overview-journal-title small {
@@ -308,24 +313,28 @@ html[data-ui='luminous-x'] .prep-panel-head > button {
   font-size: 9px !important;
   line-height: 1.15 !important;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card .prep-journal-rank-blocks,
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card .prep-overview-journal-meta {
   min-width: 0;
   display: flex !important;
-  flex-wrap: nowrap !important;
+  flex-wrap: wrap !important;
   gap: 4px !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card .prep-journal-rank-blocks > span,
 :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-journal-overview-card .prep-overview-journal-meta > span {
-  min-width: max-content;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   padding: 2px 6px !important;
   border-radius: 7px !important;
-  font-size: 8.5px !important;
+  font-size: 10.5px !important;
   line-height: 1.2 !important;
 }
 
@@ -431,7 +440,7 @@ html[data-ui='luminous-x'] .prep-panel-head > button {
 
   :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-overview-draft-list,
   :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .prep-overview-journal-list {
-    max-height: 344px !important;
+    max-height: none !important;
   }
 
   :is(html[data-ui='luminous'], html[data-ui='luminous-x']) .modal-overlay {

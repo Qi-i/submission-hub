@@ -1,9 +1,6 @@
 import type { JournalProfile, ManuscriptDraft, PreparationSnapshot, ResearchTopic } from './preparation'
 import { createDefaultChecklist } from './preparation'
 
-const JOURNALS_KEY = 'submission-hub-prep-journals'
-const TOPICS_KEY = 'submission-hub-prep-topics'
-const DRAFTS_KEY = 'submission-hub-prep-drafts'
 
 function id() {
   return globalThis.crypto?.randomUUID?.() || `prep-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -29,7 +26,12 @@ function write<T>(key: string, rows: T[]) {
   }
 }
 
-export function getPreparationSnapshot(): PreparationSnapshot {
+export function createLocalPreparationStore(namespace = 'submission-hub-prep', owner = 'offline') {
+const JOURNALS_KEY = namespace + '-journals'
+const TOPICS_KEY = namespace + '-topics'
+const DRAFTS_KEY = namespace + '-drafts'
+
+function getPreparationSnapshot(): PreparationSnapshot {
   return {
     journals: read<JournalProfile>(JOURNALS_KEY),
     topics: read<ResearchTopic>(TOPICS_KEY),
@@ -40,19 +42,19 @@ export function getPreparationSnapshot(): PreparationSnapshot {
   }
 }
 
-export function replacePreparationSnapshot(snapshot: PreparationSnapshot) {
+function replacePreparationSnapshot(snapshot: PreparationSnapshot) {
   write(JOURNALS_KEY, snapshot.journals || [])
   write(TOPICS_KEY, snapshot.topics || [])
   write(DRAFTS_KEY, snapshot.drafts || [])
 }
 
-export function upsertJournal(input: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) {
+function upsertJournal(input: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) {
   const rows = read<JournalProfile>(JOURNALS_KEY)
   const now = new Date().toISOString()
   const existing = input.id ? rows.find(item => item.id === input.id) : undefined
   const journal: JournalProfile = {
     id: input.id || id(),
-    user_id: 'offline',
+    user_id: owner,
     name: input.name.trim() || '未命名期刊',
     name_zh: input.name_zh || null,
     official_abbreviation: input.official_abbreviation || null,
@@ -90,7 +92,7 @@ export function upsertJournal(input: Partial<JournalProfile> & Pick<JournalProfi
   return journal
 }
 
-export function deleteJournal(journalId: string) {
+function deleteJournal(journalId: string) {
   write(JOURNALS_KEY, read<JournalProfile>(JOURNALS_KEY).filter(item => item.id !== journalId))
   write(DRAFTS_KEY, read<ManuscriptDraft>(DRAFTS_KEY).map(draft => ({
     ...draft,
@@ -99,13 +101,13 @@ export function deleteJournal(journalId: string) {
   })))
 }
 
-export function upsertTopic(input: Partial<ResearchTopic> & Pick<ResearchTopic, 'title'>) {
+function upsertTopic(input: Partial<ResearchTopic> & Pick<ResearchTopic, 'title'>) {
   const rows = read<ResearchTopic>(TOPICS_KEY)
   const now = new Date().toISOString()
   const existing = input.id ? rows.find(item => item.id === input.id) : undefined
   const topic: ResearchTopic = {
     id: input.id || id(),
-    user_id: 'offline',
+    user_id: owner,
     title: input.title.trim() || '未命名选题',
     research_question: input.research_question || null,
     objective: input.objective || null,
@@ -133,18 +135,18 @@ export function upsertTopic(input: Partial<ResearchTopic> & Pick<ResearchTopic, 
   return topic
 }
 
-export function deleteTopic(topicId: string) {
+function deleteTopic(topicId: string) {
   write(TOPICS_KEY, read<ResearchTopic>(TOPICS_KEY).filter(item => item.id !== topicId))
   write(DRAFTS_KEY, read<ManuscriptDraft>(DRAFTS_KEY).map(draft => draft.topic_id === topicId ? { ...draft, topic_id: null } : draft))
 }
 
-export function upsertDraft(input: Partial<ManuscriptDraft> & Pick<ManuscriptDraft, 'title'>) {
+function upsertDraft(input: Partial<ManuscriptDraft> & Pick<ManuscriptDraft, 'title'>) {
   const rows = read<ManuscriptDraft>(DRAFTS_KEY)
   const now = new Date().toISOString()
   const existing = input.id ? rows.find(item => item.id === input.id) : undefined
   const draft: ManuscriptDraft = {
     id: input.id || id(),
-    user_id: 'offline',
+    user_id: owner,
     topic_id: input.topic_id || null,
     title: input.title.trim() || '未命名草稿',
     article_type: input.article_type || 'Research Article',
@@ -173,6 +175,13 @@ export function upsertDraft(input: Partial<ManuscriptDraft> & Pick<ManuscriptDra
   return draft
 }
 
-export function deleteDraft(draftId: string) {
+function deleteDraft(draftId: string) {
   write(DRAFTS_KEY, read<ManuscriptDraft>(DRAFTS_KEY).filter(item => item.id !== draftId))
 }
+
+  return { getPreparationSnapshot, replacePreparationSnapshot, upsertJournal, deleteJournal, upsertTopic, deleteTopic, upsertDraft, deleteDraft }
+}
+
+export const { getPreparationSnapshot, replacePreparationSnapshot, upsertJournal, deleteJournal, upsertTopic, deleteTopic, upsertDraft, deleteDraft } = createLocalPreparationStore()
+// The online guest workspace never reads offline or authenticated records.
+export const guestPreparationStore = createLocalPreparationStore('submission-hub-guest-prep-v1', 'guest')

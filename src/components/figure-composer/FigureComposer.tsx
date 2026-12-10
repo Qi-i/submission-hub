@@ -31,6 +31,7 @@ import useFigureProjectHistory, { isFigureHistoryEditableTarget } from './useFig
 
 interface Props {
   drafts: ManuscriptDraft[]
+  storageScope?: string
   initialDraftId?: string | null
   onDraftFigureCountChange?: (draftId: string, count: number) => Promise<void> | void
   onBack?: () => void
@@ -74,14 +75,14 @@ function scaleProjectToWidth(project: FigureProject, width: number) {
 
 const PANE_STORAGE_KEY = 'submission-hub.figure-composer.panes'
 const DEFAULT_PANES = { left: 270, right: 330 }
-function readPaneWidths() {
+function readPaneWidths(storageKey: string) {
   try {
-    const value = JSON.parse(localStorage.getItem(PANE_STORAGE_KEY) || 'null')
+    const value = JSON.parse(localStorage.getItem(storageKey) || 'null')
     return { left: Math.max(210, Math.min(460, Number(value?.left) || DEFAULT_PANES.left)), right: Math.max(260, Math.min(520, Number(value?.right) || DEFAULT_PANES.right)) }
   } catch { return DEFAULT_PANES }
 }
 
-export default function FigureComposer({ drafts, initialDraftId = null, onDraftFigureCountChange, onBack }: Props) {
+export default function FigureComposer({ drafts, storageScope = 'offline', initialDraftId = null, onDraftFigureCountChange, onBack }: Props) {
   const {
     project,
     replace,
@@ -105,20 +106,21 @@ export default function FigureComposer({ drafts, initialDraftId = null, onDraftF
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('第一步从左侧“图片与图层”导入子图；工程保存到当前浏览器 IndexedDB。')
   const [textDraft, setTextDraft] = useState('')
-  const [paneWidths, setPaneWidths] = useState(readPaneWidths)
+  const paneStorageKey = storageScope === 'offline' ? PANE_STORAGE_KEY : `${PANE_STORAGE_KEY}:${storageScope}`
+  const [paneWidths, setPaneWidths] = useState(() => readPaneWidths(paneStorageKey))
 
   useEffect(() => { assetsRef.current = assets }, [assets])
-  useEffect(() => { localStorage.setItem(PANE_STORAGE_KEY, JSON.stringify(paneWidths)) }, [paneWidths])
+  useEffect(() => { localStorage.setItem(paneStorageKey, JSON.stringify(paneWidths)) }, [paneWidths, paneStorageKey])
   useEffect(() => () => revokeFigureAssets(assetsRef.current.values()), [])
 
   const refreshProjects = useCallback(async () => {
     try {
-      setProjects(await listFigureProjects())
+      setProjects(await listFigureProjects(undefined, storageScope))
     } catch (error) {
       console.error('Load figure projects failed:', error)
       setStatus('无法读取浏览器中的组图工程；请检查 IndexedDB 是否可用。')
     }
-  }, [])
+  }, [storageScope])
 
   useEffect(() => { void refreshProjects() }, [refreshProjects])
 
@@ -214,9 +216,9 @@ export default function FigureComposer({ drafts, initialDraftId = null, onDraftF
 
   const syncDraftCount = useCallback(async (draftId: string | null) => {
     if (!draftId || !onDraftFigureCountChange) return
-    const count = await countFigureProjectsForDraft(draftId)
+    const count = await countFigureProjectsForDraft(draftId, storageScope)
     await onDraftFigureCountChange(draftId, count)
-  }, [onDraftFigureCountChange])
+  }, [onDraftFigureCountChange, storageScope])
 
   const clearRuntimeAssets = () => {
     revokeFigureAssets(assetsRef.current.values())
@@ -241,7 +243,7 @@ export default function FigureComposer({ drafts, initialDraftId = null, onDraftF
   const openProject = async (projectId: string) => {
     setBusy(true)
     try {
-      const loaded = await loadFigureProject(projectId)
+      const loaded = await loadFigureProject(projectId, storageScope)
       if (!loaded) throw new Error('工程不存在或已被删除')
       clearRuntimeAssets()
       setAssets(loaded.assets)
@@ -264,7 +266,7 @@ export default function FigureComposer({ drafts, initialDraftId = null, onDraftF
       if (projectToSave !== project) replaceTransient(projectToSave)
       const usedAssetIds = new Set(projectToSave.panels.map(panel => panel.assetId))
       const activeAssets = [...assets.values()].filter(asset => usedAssetIds.has(asset.id))
-      await saveFigureProject(projectToSave, activeAssets)
+      await saveFigureProject(projectToSave, activeAssets, storageScope)
       await refreshProjects()
       await syncDraftCount(projectToSave.draftId)
       setStatus(`已保存本地草稿“${projectToSave.name}”到当前浏览器 IndexedDB；编辑记录与图片 Blob 均未上传服务器。`)
@@ -281,7 +283,7 @@ export default function FigureComposer({ drafts, initialDraftId = null, onDraftF
     setBusy(true)
     const oldDraftId = project.draftId
     try {
-      await deleteFigureProject(project.id)
+      await deleteFigureProject(project.id, storageScope)
       clearRuntimeAssets()
       resetProject(createEmptyFigureProject(null))
       await refreshProjects()
@@ -527,6 +529,7 @@ export default function FigureComposer({ drafts, initialDraftId = null, onDraftF
         </div>
       </div>
       <FigureToolbar
+        storageScope={storageScope}
         selectedCount={project.selectedPanelIds.length}
         panelCount={project.panels.length}
         zoom={zoom}

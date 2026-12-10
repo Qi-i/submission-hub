@@ -39,7 +39,7 @@ function AppContent() {
   return <>
     <NavigationMemory scope={`online:${user.id}`} disabled={isDemo} />
     <Dashboard key={`${isDemo?'demo':'online'}:${user.id}`} />
-    <AccountLinkResult />
+    {!isDemo && <AccountLinkResult />}
     <OnlineFirstRunGuideGate />
   </>
 }

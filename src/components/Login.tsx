@@ -295,7 +295,7 @@ export default function Login() {
           disabled={busy}
         >
           <Eye size={16} />
-          无需注册，立即体验演示 →
+          无需注册，进入游客工作区 →
         </button>
       </div>
     </div>

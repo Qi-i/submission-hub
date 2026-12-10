@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSourceRefresh } from '../lib/use-source-refresh'
 import { Search, Star } from 'lucide-react'
+import { guestPreparationStore } from '../lib/local-preparation-store'
 import { supabase } from '../lib/supabase'
 import { useTheme } from '../lib/theme'
 import type { Paper } from '../lib/types'
@@ -10,10 +11,10 @@ import { lookupJournalRanks } from '../lib/journal-rank-client'
 import JournalFormEnhanced from './JournalFormEnhanced'
 import JournalCatalogCard from './JournalCatalogCard'
 import LuminousXStatusBar from './LuminousXStatusBar'
-import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
 
 interface Props {
   userId: string
+  guest?: boolean
   onChanged?: () => void
 }
 
@@ -38,7 +39,7 @@ function legacyAutomaticJournalPayload(journal: JournalProfile) {
   const { name_zh, official_abbreviation, scope_zh, selection_tags, selection_notes, ...legacy } = journal
   return { ...legacy, notes: journal.notes || '系统根据投稿历史自动建立的简易期刊档案。' }
 }
-export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
+export default function JournalCenterWorkspace({ userId, guest = false, onChanged }: Props) {
   const { uiMode } = useTheme()
   const [journals, setJournals] = useState<JournalProfile[]>([])
   const [loading, setLoading] = useState(true)
@@ -51,9 +52,10 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
     const version = ++readVersion.current
     if (showLoading) setLoading(true)
     try {
+      if (guest) { setJournals(guestPreparationStore.getPreparationSnapshot().journals.map(normalizeJournal)); return }
       const [journalResult, paperResult] = await Promise.all([
-        (supabase.from('journal_profiles') as any).select('*').order('updated_at', { ascending: false }),
-        (supabase.from('papers') as any).select('*').order('updated_at', { ascending: false }),
+        (supabase.from('journal_profiles') as any).select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
+        (supabase.from('papers') as any).select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
       ])
       if (version !== readVersion.current) return
       if (journalResult.error) throw journalResult.error
@@ -67,7 +69,6 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
           const legacyInsert = await (supabase.from('journal_profiles') as any).insert(automatic.map(legacyAutomaticJournalPayload)).select('*')
           current = legacyInsert.error ? [...automatic.map(normalizeJournal), ...current] : [...((legacyInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
         }
-        invalidateOnlineJournalProfileCache()
       }
       if (version === readVersion.current) setJournals(current)
     } catch (error) {
@@ -75,10 +76,10 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
     } finally {
       if (version === readVersion.current) setLoading(false)
     }
-  }, [userId])
+  }, [userId, guest])
 
   useEffect(() => { void load(); return () => { readVersion.current++ } }, [load])
-  useSourceRefresh(() => load(false), !loading && !editor && !!userId)
+  useSourceRefresh(() => load(false), !guest && !loading && !editor && !!userId)
 
   const visible = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -89,9 +90,10 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
   }, [journals, favoritesOnly, search])
 
   const saveJournal = async (data: Partial<JournalProfile> & Pick<JournalProfile, 'name'>) => {
+    if (guest) { guestPreparationStore.upsertJournal(data); await load(); onChanged?.(); return }
     const now = new Date().toISOString()
     if (data.id) {
-      const result = await (supabase.from('journal_profiles') as any).update({ ...cleanPayload(data), updated_at: now }).eq('id', data.id).select('id')
+      const result = await (supabase.from('journal_profiles') as any).update({ ...cleanPayload(data), updated_at: now }).eq('id', data.id).eq('user_id', userId).select('id')
       if (result.error) throw result.error
       if (!result.data?.length) {
         const insert = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: data.id, user_id: userId, created_at: data.created_at || now, updated_at: now })
@@ -101,15 +103,14 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
       const insert = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
       if (insert.error) throw insert.error
     }
-    invalidateOnlineJournalProfileCache()
     await load()
     onChanged?.()
   }
 
   const deleteJournal = async (id: string) => {
-    const result = await (supabase.from('journal_profiles') as any).delete().eq('id', id)
+    if (guest) { guestPreparationStore.deleteJournal(id); await load(); onChanged?.(); return }
+    const result = await (supabase.from('journal_profiles') as any).delete().eq('id', id).eq('user_id', userId)
     if (result.error) throw result.error
-    invalidateOnlineJournalProfileCache()
     await load()
     onChanged?.()
   }
@@ -135,6 +136,6 @@ export default function JournalCenterWorkspace({ userId, onChanged }: Props) {
       {!visible.length && <div className="journal-center-empty">{search || favoritesOnly ? '没有符合当前条件的期刊。' : '暂无期刊档案。'}</div>}
     </div>}
 
-    {editor && <JournalFormEnhanced value={editor} onSave={saveJournal} onDelete={deleteJournal} onClose={() => setEditor(null)} onLookupRanks={lookupJournalRanks} />}
+    {editor && <JournalFormEnhanced value={editor} onSave={saveJournal} onDelete={deleteJournal} onClose={() => setEditor(null)} onLookupRanks={guest ? undefined : lookupJournalRanks} />}
   </section>
 }

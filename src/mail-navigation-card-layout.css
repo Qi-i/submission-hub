@@ -29,12 +29,14 @@ html[data-ui] body .app-header .header-tabs > button[data-main-nav-key] {
 .header-user-menu .header-user-trigger > svg {flex:0 0 auto}
 .header-user-menu .header-user-trigger > .rotated {transform:rotate(180deg)}
 .header-account-dropdown {
-  position: absolute;
+  position: fixed;
   z-index: 250;
   right: 0;
-  top: calc(100% + 9px);
+  top: 10px;
   width: 222px;
   max-width: calc(100vw - 20px);
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
   padding: 7px;
   border-radius: 12px;
   border: 1px solid var(--border-default);
@@ -55,6 +57,7 @@ html[data-ui] body .app-header .header-tabs > button[data-main-nav-key] {
 .header-account-identity small {display:block;color:var(--text-muted);font-size:10px;font-weight:500}
 .header-account-dropdown > button,
 .header-account-dropdown > a {
+  flex-shrink: 0;
   border: 0;
   border-radius: 8px;
   padding: 10px 11px;
