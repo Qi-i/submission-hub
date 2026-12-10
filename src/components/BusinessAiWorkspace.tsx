@@ -16,12 +16,13 @@ export default function BusinessAiWorkspace({userId,initialKind,onClose,onCommit
  const [kind,setKind]=useState(initialKind),[input,setInput]=useState(''),[files,setFiles]=useState<File[]>([])
  const [paid,setPaid]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
  const [rows,setRows]=useState<ReviewedRow[]>([]),[model,setModel]=useState('')
+ const [identified,setIdentified]=useState<Record<string,string[]>>({})
  const [selected,setSelected]=useState<string[]>([]),[saved,setSaved]=useState<string[]>([]),[pending,setPending]=useState<ReviewedRow[]|null>(null)
  const writing=useRef(false)
  const locked=busy||pending!==null
  const schema=intakeSchema(kind)!
  useEffect(()=>{dialog.current?.showModal();return()=>request.current?.abort()},[])
- const clear=()=>{setRows([]);setSelected([]);setSaved([]);setModel('');setNotice('')}
+ const clear=()=>{setRows([]);setIdentified({});setSelected([]);setSaved([]);setModel('');setNotice('')}
  const close=()=>{if(writing.current)return;if(pending&&!window.confirm('写入结果尚未确认。离开后请在业务列表核对，避免重复录入。确定离开？'))return;onClose()}
  const recognize=async()=>{
   if(request.current||writing.current||pending||(!input.trim()&&!files.length))return
@@ -39,7 +40,7 @@ export default function BusinessAiWorkspace({userId,initialKind,onClose,onCommit
    if(!response.ok)throw Error(typeof result.error==='string'?result.error:'识别失败')
    if(result.ok!==true||result.committed!==false||result.kind!==kind||result.task!==intakeTask(kind,images.length>0)||typeof result.model!=='string')throw Error('识别回执不完整')
    const records=parseIntakeRecords(kind,JSON.stringify({records:result.records})).map(values=>({id:crypto.randomUUID(),values}))
-   setRows(records);setSelected(records.map(r=>r.id));setModel(result.model);setNotice('已生成待核对草稿，尚未写入业务记录')
+   setRows(records);setIdentified(Object.fromEntries(records.map(r=>[r.id,Object.keys(r.values).filter(k=>!!r.values[k])])));setSelected(records.map(r=>r.id));setModel(result.model);setNotice('已生成待核对草稿，尚未写入业务记录')
   }catch(e){setNotice(controller.signal.aborted?'请求已停止；远端可能已经调用模型，请勿立即重试':e instanceof Error?e.message:'识别失败')}
   finally{clearTimeout(timer);if(request.current===controller){request.current=null;setBusy(false)}}
  }
@@ -81,9 +82,9 @@ export default function BusinessAiWorkspace({userId,initialKind,onClose,onCommit
     return <article key={record.id} className="business-ai-record">
      <div className="business-ai-record-head"><label><input type="checkbox" checked={selected.includes(record.id)} disabled={disabled} onChange={e=>setSelected(old=>e.target.checked?[...old,record.id]:old.filter(id=>id!==record.id))}/> 核对录入</label>{done&&<small>已保存</small>}</div>
      <details open={i===0}><summary>{row.title||row.name||'待核对记录 '+(i+1)}</summary>
-      <div className="business-ai-fields">{fields.filter(([key])=>row[key]||key==='title'||key==='name').map(field)}
+      <div className="business-ai-fields">{fields.filter(([key])=>identified[record.id]?.includes(key)||key==='title'||key==='name').map(field)}
       {Object.entries(schema.enums).map(([key,choices])=><label key={key} className="business-ai-field">{({status:'状态',reminder_level:'提醒级别',stage:'写作阶段',priority:'优先级',oa_type:'开放获取',risk_level:'风险标签'} as Record<string,string>)[key]||key}<select value={row[key]??'__missing'} disabled={disabled} onChange={e=>edit(record.id,key,e.target.value==='__missing'?'':e.target.value)}><option value="__missing">待核对</option>{Object.entries(choices).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>)}</div>
-      <details><summary>补充未识别字段</summary><div className="business-ai-fields">{fields.filter(([key])=>!row[key]&&key!=='title'&&key!=='name').map(field)}</div></details>
+      <details><summary>补充未识别字段</summary><div className="business-ai-fields">{fields.filter(([key])=>!identified[record.id]?.includes(key)&&key!=='title'&&key!=='name').map(field)}</div></details>
      </details></article>
    })}
    {!!rows.length&&<div className="business-ai-actions"><button className="btn btn-primary" disabled={busy||(!pending&&!selected.some(id=>!saved.includes(id)))} onClick={()=>void commit()}>{pending?'核对并重试同一批次':'确认录入 '+selected.filter(id=>!saved.includes(id)).length+' 条'}</button><button className="btn btn-ghost" disabled={locked||rows.every(r=>saved.includes(r.id))} onClick={()=>void copy()}>复制核对草稿</button></div>}
