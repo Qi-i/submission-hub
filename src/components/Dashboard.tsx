@@ -567,7 +567,7 @@ export default function Dashboard() {
       }} onClose={() => setEditing(null)} />}
 
       {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
-      <Suspense fallback={workspaceLoading}>{businessAiKind&&user&&canAccessAdmin&&<BusinessAiWorkspace key={user.id+businessAiKind} userId={user.id} initialKind={businessAiKind} onClose={()=>setBusinessAiKind(null)}/>}</Suspense>
+      <Suspense fallback={workspaceLoading}>{businessAiKind&&user&&canAccessAdmin&&<BusinessAiWorkspace key={user.id+businessAiKind} userId={user.id} initialKind={businessAiKind} onClose={()=>{setBusinessAiKind(null);requestAnimationFrame(()=>window.dispatchEvent(new Event('submission-hub:source-changed')))}} onCommitted={()=>{void Promise.all([loadPapers(),loadJournalProfiles()])}}/>}</Suspense>
       <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&canAccessAdmin&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )
