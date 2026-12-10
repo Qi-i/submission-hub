@@ -46,4 +46,5 @@ assert.deepEqual(await commitReviewedAcademic('paper',owner,batch),[id]);assert.
 assert.deepEqual(await commitReviewedAcademic('paper',owner,batch),[id]);assert.equal(writes,1)
 actor=other;await assert.rejects(()=>commitReviewedAcademic('paper',owner,batch));assert.equal(writes,1)
 actor=owner;await assert.rejects(()=>commitReviewedAcademic('paper',owner,[{id,values:{...paper,title:'Changed'}}]));assert.equal(writes,1)
+await assert.rejects(()=>commitReviewedAcademic('paper',owner,[{id,values:{...paper,revision_round:'2'}}]));assert.equal(writes,1)
 console.log('Reviewed academic AI: four domain validators, owner, malformed fields and uncertain receipt replay passed')
