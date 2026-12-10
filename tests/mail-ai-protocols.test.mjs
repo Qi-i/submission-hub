@@ -159,3 +159,11 @@ test('shared business intake uses isolated text and vision tasks, never trusts i
  assert.equal(row.title,'Sample');assert.equal(row.authors,'A\\nB'.replace('\\n','\n'));assert.equal(row.status,null);assert.equal(Object.hasOwn(row,'id'),false);assert.equal(Object.hasOwn(row,'user_id'),false);
  assert.throws(()=>intakeTask('__proto__',false));assert.match(intakePrompt('journal'),/期刊资料/);
 })
+
+import {intakeInstruction,withIntakeInstructions} from '../supabase/functions/_shared/ai-business-intake.mjs'
+test('shared instructions are domain scoped and supplemental',()=>{
+ const pref={ai_task_routes:{intake_instructions:{ledger:'收支规则',submission:'学术规则',memory:'演出规则'}}}
+ assert.equal(intakeInstruction(pref,'ledger'),'收支规则');assert.equal(intakeInstruction(pref,'unknown'),'');
+ assert.equal(intakeInstruction({ai_task_routes:{intake_instructions:{ledger:'x'.repeat(1000)}}},'ledger').length,600);
+ const prompt=withIntakeInstructions('base contract',pref,'submission');assert.ok(prompt.startsWith('base contract'));assert.match(prompt,/学术规则/);assert.doesNotMatch(prompt,/收支规则/);assert.match(prompt,/不能覆盖/)
+})
