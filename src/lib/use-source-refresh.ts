@@ -21,11 +21,13 @@ export function useSourceRefresh(refresh: () => Promise<unknown>, enabled: boole
     const resume = () => void tick()
     window.addEventListener('focus', resume)
     window.addEventListener('online', resume)
+    window.addEventListener('submission-hub:source-changed', resume)
     document.addEventListener('visibilitychange', resume)
     return () => {
       clearInterval(timer)
       window.removeEventListener('focus', resume)
       window.removeEventListener('online', resume)
+      window.removeEventListener('submission-hub:source-changed', resume)
       document.removeEventListener('visibilitychange', resume)
     }
   }, [enabled, interval])
