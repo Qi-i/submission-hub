@@ -62,12 +62,16 @@ export async function commitReviewedAcademic(kind:AcademicIntakeKind,owner:strin
  const payload=rows.map(r=>({...reviewedAcademicFields(kind,r.values),id:r.id,user_id:owner}))
  await verifyOwner(owner)
  const table=academicIntakeTables[kind]
- const key=kind==='journal'?'name':'title'
- const select='id,user_id,'+key
+ const select='*'
+ const canonical=(value:unknown):string=>{
+  if(Array.isArray(value))return '['+value.map(canonical).join(',')+']'
+  if(value&&typeof value==='object')return '{'+Object.entries(value as Record<string,unknown>).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>JSON.stringify(k)+':'+canonical(v)).join(',')+'}'
+  return JSON.stringify(value)??'undefined'
+ }
  const ids=rows.map(r=>r.id)
  const matches=(data:unknown)=>{
   if(!Array.isArray(data)||data.length!==payload.length)return false
-  return payload.every(p=>data.some(r=>r&&r.id===p.id&&r.user_id===owner&&r[key]===(p as Record<string,unknown>)[key]))
+  return payload.every(p=>data.some(r=>r&&r.id===p.id&&r.user_id===owner&&Object.entries(p).every(([key,value])=>canonical(r[key])===canonical(value))))
  }
  const before=await (supabase.from(table) as any).select(select).eq('user_id',owner).in('id',ids)
  if(before.error)throw Error('无法核对已有写入；未发起新增')
