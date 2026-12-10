@@ -6,6 +6,7 @@ import './FigureComposerCoherence.css'
 export type FigureInteractionMode = 'select' | 'move' | 'pan'
 
 interface Props {
+  storageScope?: string
   selectedCount: number
   panelCount: number
   zoom: number
@@ -36,9 +37,9 @@ const DEFAULT_ORDER: ClusterKey[] = ['tools', 'edit', 'layout', 'view', 'selecti
 const DEFAULT_COLLAPSED: Record<ClusterKey, boolean> = { tools: false, layout: false, selection: false, align: true, view: false, edit: false }
 const STORAGE_KEY = 'submission-hub.figure-composer.toolbar.v4'
 
-function readToolbarState() {
+function readToolbarState(storageKey: string) {
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as { order?: string[]; collapsed?: Partial<Record<string, boolean>> } | null
+    const stored = JSON.parse(localStorage.getItem(storageKey) || 'null') as { order?: string[]; collapsed?: Partial<Record<string, boolean>> } | null
     const normalizedOrder = (stored?.order || []).map(key => key === 'arrange' ? 'align' : key).filter((key): key is ClusterKey => DEFAULT_ORDER.includes(key as ClusterKey))
     const collapsed = { ...DEFAULT_COLLAPSED }
     Object.entries(stored?.collapsed || {}).forEach(([rawKey, value]) => {
@@ -80,8 +81,9 @@ function Cluster({ clusterKey, label, collapsed, onToggle, onDragStart, onDrop, 
   </section>
 }
 
-export default function FigureToolbar({ selectedCount, panelCount, zoom, layoutPreset, gridRows, gridColumns, interactionMode, canUndo, canRedo, onInteractionMode, onZoom, onFitView, onUndo, onRedo, onSelectAll, onClearSelection, onDeleteSelected, onAlign, onDistribute, onLayoutPreset, onGridSize, onAutoWrap, onScaleSelected }: Props) {
-  const initial = useMemo(readToolbarState, [])
+export default function FigureToolbar({ storageScope = 'offline', selectedCount, panelCount, zoom, layoutPreset, gridRows, gridColumns, interactionMode, canUndo, canRedo, onInteractionMode, onZoom, onFitView, onUndo, onRedo, onSelectAll, onClearSelection, onDeleteSelected, onAlign, onDistribute, onLayoutPreset, onGridSize, onAutoWrap, onScaleSelected }: Props) {
+  const storageKey = storageScope === 'offline' ? STORAGE_KEY : `${STORAGE_KEY}:${storageScope}`
+  const initial = useMemo(() => readToolbarState(storageKey), [storageKey])
   const [order, setOrder] = useState<ClusterKey[]>(initial.order)
   const [collapsed, setCollapsed] = useState<Record<ClusterKey, boolean>>(initial.collapsed)
   const [dragging, setDragging] = useState<ClusterKey | null>(null)
@@ -89,8 +91,8 @@ export default function FigureToolbar({ selectedCount, panelCount, zoom, layoutP
   const distributeDisabled = selectedCount < 3
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ order, collapsed }))
-  }, [order, collapsed])
+    localStorage.setItem(storageKey, JSON.stringify({ order, collapsed }))
+  }, [order, collapsed, storageKey])
 
   const toggle = (key: ClusterKey) => setCollapsed(previous => ({ ...previous, [key]: !previous[key] }))
   const dropOn = (target: ClusterKey) => {

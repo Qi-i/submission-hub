@@ -11,7 +11,6 @@ import { lookupJournalRanks } from '../lib/journal-rank-client'
 import JournalFormEnhanced from './JournalFormEnhanced'
 import JournalCatalogCard from './JournalCatalogCard'
 import LuminousXStatusBar from './LuminousXStatusBar'
-import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
 
 interface Props {
   userId: string
@@ -70,7 +69,6 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
           const legacyInsert = await (supabase.from('journal_profiles') as any).insert(automatic.map(legacyAutomaticJournalPayload)).select('*')
           current = legacyInsert.error ? [...automatic.map(normalizeJournal), ...current] : [...((legacyInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
         }
-        invalidateOnlineJournalProfileCache()
       }
       if (version === readVersion.current) setJournals(current)
     } catch (error) {
@@ -105,7 +103,6 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
       const insert = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
       if (insert.error) throw insert.error
     }
-    invalidateOnlineJournalProfileCache()
     await load()
     onChanged?.()
   }
@@ -114,7 +111,6 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
     if (guest) { guestPreparationStore.deleteJournal(id); await load(); onChanged?.(); return }
     const result = await (supabase.from('journal_profiles') as any).delete().eq('id', id).eq('user_id', userId)
     if (result.error) throw result.error
-    invalidateOnlineJournalProfileCache()
     await load()
     onChanged?.()
   }

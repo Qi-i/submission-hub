@@ -46,6 +46,7 @@ interface Props {
   onDraftFigureCountChange?: (draftId: string, count: number) => Promise<void> | void
   onOpenJournalCenter?: () => void
   allowFigures?: boolean
+  figureStorageScope?: string
   section?: PreparationSection
   onSectionChange?: (section: PreparationSection) => void
 }
@@ -63,7 +64,7 @@ export default function PreparationWorkspace({
   onSaveJournal, onDeleteJournal,
   onSaveTopic, onDeleteTopic,
   onSaveDraft, onDeleteDraft,
-  onPromoteDraft, onLookupJournalRanks, onDraftFigureCountChange, onOpenJournalCenter, allowFigures = true,
+  onPromoteDraft, onLookupJournalRanks, onDraftFigureCountChange, onOpenJournalCenter, allowFigures = true, figureStorageScope = 'offline',
   section: controlledSection, onSectionChange,
 }: Props) {
   const [section, setInternalSection] = useState<SectionKey>(controlledSection || 'overview')
@@ -414,7 +415,7 @@ export default function PreparationWorkspace({
       <section className="prep-panel prep-panel-draft"><PanelHead title="论文草稿" subtitle="正文、图表、作者、清单与目标期刊统一推进" onClick={() => setSection('drafts')} /><div className="prep-overview-draft-list">{orderedDrafts.slice(0, 5).map(draft => <DraftCard key={draft.id} draft={draft} topic={draft.topic_id ? topicMap.get(draft.topic_id) : undefined} journals={draft.target_journal_ids.map(id => journalMap.get(id)).filter(Boolean) as JournalProfile[]} primaryJournal={draft.primary_journal_id ? journalMap.get(draft.primary_journal_id) : undefined} onEdit={() => setEditor({ type: 'draft', value: draft })} onPromote={onPromoteDraft ? () => promote(draft) : undefined} promoting={promotingId === draft.id} compact />)}{!orderedDrafts.length && <Empty text="尚无论文草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></section>
     </div>}
 
-    {allowFigures && section === 'figures' && <div className="prep-figure-bridge prep-figure-secondary-workspace"><Suspense fallback={<div className="prep-loading"><div className="prep-loading-shell"><LoaderCircle className="prep-loading-icon" size={22} /><div className="prep-loading-copy"><strong>正在加载科研组图工作区</strong><span>图像处理仍在当前浏览器完成。</span></div></div></div>}><FigureComposer drafts={normalized.drafts} onDraftFigureCountChange={onDraftFigureCountChange} onBack={() => setSection(lastBusinessSection.current)} /></Suspense></div>}
+    {allowFigures && section === 'figures' && <div className="prep-figure-bridge prep-figure-secondary-workspace"><Suspense fallback={<div className="prep-loading"><div className="prep-loading-shell"><LoaderCircle className="prep-loading-icon" size={22} /><div className="prep-loading-copy"><strong>正在加载科研组图工作区</strong><span>图像处理仍在当前浏览器完成。</span></div></div></div>}><FigureComposer key={figureStorageScope} storageScope={figureStorageScope} drafts={normalized.drafts} onDraftFigureCountChange={onDraftFigureCountChange} onBack={() => setSection(lastBusinessSection.current)} /></Suspense></div>}
 
     {section === 'materials' && <><div className="prep-primary-section-head"><div><h2>投稿材料</h2><p>围绕每篇 Manuscript Draft 集中核对主文、图表、Cover Letter、Highlights、补充材料和文件命名。</p></div><button className="btn btn-primary btn-sm" onClick={() => setEditor({ type: 'draft', value: 'new' })}><Plus size={13} /> 新建草稿</button></div><div className="prep-draft-list">{orderedDrafts.map(draft => <DraftCard key={draft.id} draft={draft} topic={draft.topic_id ? topicMap.get(draft.topic_id) : undefined} journals={draft.target_journal_ids.map(id => journalMap.get(id)).filter(Boolean) as JournalProfile[]} primaryJournal={draft.primary_journal_id ? journalMap.get(draft.primary_journal_id) : undefined} onEdit={() => setEditor({ type: 'draft', value: draft })} onPromote={onPromoteDraft ? () => promote(draft) : undefined} promoting={promotingId === draft.id} />)}{!orderedDrafts.length && <Empty text="尚无可整理投稿材料的草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></>}
 

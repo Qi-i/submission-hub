@@ -96,6 +96,8 @@ export default function Dashboard() {
   const closeLedgerAi=()=>{setLedgerAiOpen(false);if(window.location.hash==='#ledger-ai')history.replaceState(null,'',window.location.pathname+window.location.search)}
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const accountMenuRef = useRef<HTMLDivElement>(null)
+  const [accountMenuPosition, setAccountMenuPosition] = useState({ top: 0, right: 10 })
   const [transferring, setTransferring] = useState(false)
   const paperReadVersion = useRef(0)
   const journalReadVersion = useRef(0)
@@ -111,16 +113,27 @@ export default function Dashboard() {
   useEffect(() => {
     if (!userMenuOpen) return
     const onPointer = (event: PointerEvent) => {
-      if (!userMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false)
+      if (!userMenuRef.current?.contains(event.target as Node) && !accountMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setUserMenuOpen(false)
     }
     document.addEventListener('pointerdown', onPointer)
     document.addEventListener('keydown', onKey)
+    const reposition = () => {
+      const rect = userMenuRef.current?.getBoundingClientRect()
+      if (!rect) return
+      setAccountMenuPosition({top: Math.min(rect.bottom + 9, Math.max(10, window.innerHeight - 280)),
+        right: Math.max(10, window.innerWidth - rect.right)})
+    }
+    reposition()
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', reposition, true)
     return () => {
       document.removeEventListener('pointerdown', onPointer)
       document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', reposition, true)
     }
   }, [userMenuOpen])
 
@@ -364,16 +377,16 @@ export default function Dashboard() {
 
   return (
     <div className={tab === 'mail' ? 'app-layout app-layout-mail' : 'app-layout'}>
-      {isDemo && <div className="demo-banner"><span>🎭 游客模式 — 投稿管理为示例；期刊中心与投稿准备可编辑，数据仅保存于当前浏览器</span><button className="btn btn-sm btn-ghost" onClick={exitDemo}><X size={14} /> 退出演示</button></div>}
+      {isDemo && <div className="demo-banner"><span>游客预览 · 投稿与统计为示例；期刊、投稿准备及科研组图仅保存在本浏览器，不与账号同步</span><button className="btn btn-sm btn-ghost" onClick={exitDemo}><X size={14} /> 返回登录</button></div>}
 
       <header className="app-header app-header-refined">
         <div className="header-left-cluster">
           <div className="header-brand"><div className="header-logo">SH</div><div><div className="header-title">Submission Hub</div><div className="header-subtitle">学术投稿与成果管理</div></div></div>
           <nav className="header-tabs" aria-label="主导航">
             <button data-main-nav-key="dashboard" className={tab === 'dashboard' ? 'active' : ''} onClick={() => changeTab('dashboard')}><FileText size={14} /> 投稿管理</button>
-            {<button data-main-nav-key="journals" className={tab === 'journals' ? 'active' : ''} onClick={() => changeTab('journals')}><BookOpen size={14} /> 期刊中心</button>}
+            <button data-main-nav-key="journals" className={tab === 'journals' ? 'active' : ''} onClick={() => changeTab('journals')}><BookOpen size={14} /> 期刊中心</button>
             {canAccessAdmin && <button data-main-nav-key="mail" className={tab === 'mail' ? 'active' : ''} onClick={() => changeTab('mail')}><Mail size={14} /> 邮件聚合</button>}
-            {<button data-main-nav-key="preparation" className={tab === 'preparation' ? 'active' : ''} onClick={() => changeTab('preparation')}><Lightbulb size={14} /> 投稿准备</button>}
+            <button data-main-nav-key="preparation" className={tab === 'preparation' ? 'active' : ''} onClick={() => changeTab('preparation')}><Lightbulb size={14} /> 投稿准备</button>
             <button data-main-nav-key="stats" className={tab === 'stats' ? 'active' : ''} onClick={() => changeTab('stats')}><BarChart3 size={14} /> 个人统计</button>
             {canAccessAdmin && <button data-main-nav-key="admin" className={tab === 'admin' ? 'active' : ''} onClick={() => changeTab('admin')}><Shield size={14} /> 后台管理</button>}
           </nav>
@@ -396,13 +409,13 @@ export default function Dashboard() {
                 {user.avatar_url ? <img src={user.avatar_url} alt="" /> : <UserCircle size={21}/>}
                 <span>{user.display_name || user.username}</span><ChevronDown size={13} className={userMenuOpen ? 'rotated' : ''}/>
               </button>
-              {userMenuOpen && <div className="header-account-dropdown" role="menu" aria-label="账户操作">
+              {userMenuOpen && createPortal(<div ref={accountMenuRef} className="header-account-dropdown" style={accountMenuPosition} role="menu" aria-label="账户操作">
                 <div className="header-account-identity">{user.display_name || user.username}<small>Submission Hub</small></div>
                 {!isDemo && <button type="button" role="menuitem" onClick={() => { setUserMenuOpen(false); setShowSettings(true) }}>
                   <Settings size={15}/> 个人设置</button>}
                 {canAccessAdmin && <button type="button" role="menuitem" onClick={()=>{setUserMenuOpen(false);setLedgerAiOpen(true)}}><FileText size={15}/> 账单智能识别</button>}
                 {canAccessAdmin && <a role="menuitem" href="?view=ai-settings" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><Settings size={15}/> 共享 AI 模型库 <ExternalLink size={12}/></a>}
-                <a role="menuitem" href="https://qihub.pages.dev/" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><ExternalLink size={15}/> QiHub 工作台</a>
+                {canAccessAdmin && <a role="menuitem" href="https://qihub.pages.dev/" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><ExternalLink size={15}/> QiHub 工作台</a>}
                 <button type="button" role="menuitem" onClick={() => { cycleTheme(); setUserMenuOpen(false) }}>
                   {mode === 'light' ? <Moon size={15}/> : mode === 'dark' ? <Monitor size={15}/> : <Sun size={15}/>} 切换主题</button>
                 <div className="header-account-divider"/>
@@ -414,8 +427,8 @@ export default function Dashboard() {
                   <Lightbulb size={15}/> 功能建议 <ExternalLink size={12}/></a>
                 <div className="header-account-divider"/>
                 <button type="button" role="menuitem" onClick={() => { setUserMenuOpen(false); if (isDemo) exitDemo(); else void signOut() }}>
-                  <LogOut size={15}/> {isDemo ? '退出演示' : '退出登录'}</button>
-              </div>}
+                  <LogOut size={15}/> {isDemo ? '返回登录' : '退出登录'}</button>
+              </div>, document.body)}
             </div>}
           </div>
         </div>

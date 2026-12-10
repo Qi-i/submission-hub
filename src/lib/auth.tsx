@@ -111,76 +111,95 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(null)
+  const [sessionUser, setUser] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
-  const [isDemo, setIsDemo] = useState(false)
+  const [guestMode, setIsDemo] = useState(false)
+  const isDemo = guestMode && !sessionUser
+  const user = sessionUser || (isDemo ? DEMO_PROFILE : null)
   const [experiencePreferences, setExperiencePreferences] = useState<ExperiencePreferences>({})
 
   const enterDemo = () => {
-    setUser(DEMO_PROFILE)
+    if (sessionUser) return
     setExperiencePreferences({})
     setIsDemo(true)
   }
 
   const exitDemo = () => {
-    setUser(null)
     setExperiencePreferences({})
     setIsDemo(false)
   }
 
   useEffect(() => {
     let active = true
+    let revision = 0
 
-    const applySessionUser = async (authUser: AuthUserLike) => {
+    const applySessionUser = async (authUser: AuthUserLike, currentRevision: number) => {
+      if (!active || revision !== currentRevision) return
+      // Switch the visible identity before any asynchronous profile read.
+      // Guest data and a real session are never represented as the same user.
+      setIsDemo(false)
+      setUser(current => current?.id === authUser.id ? current : fallbackProfile(authUser))
+      setExperiencePreferences(readExperiencePreferences(authUser.user_metadata))
       const username = usernameFromUser(authUser)
       await ensureProfile(authUser.id, username, authUser.user_metadata?.avatar_url)
       const profile = await fetchProfile(authUser.id)
-      if (active) {
+      if (active && revision === currentRevision) {
         setExperiencePreferences(readExperiencePreferences(authUser.user_metadata))
         setUser(profile || fallbackProfile(authUser))
       }
     }
 
     const loadSession = async () => {
+      const currentRevision = ++revision
       try {
         const { data: { session }, error } = await supabase.auth.getSession()
         if (error) console.error('Load auth session error:', error)
-        if (!active) return
-        if (session?.user) await applySessionUser(session.user)
+        if (!active || revision !== currentRevision) return
+        if (session?.user) await applySessionUser(session.user, currentRevision)
         else {
           setUser(null)
           setExperiencePreferences({})
         }
       } catch (error) {
         console.error('Load auth session failed:', error)
-        if (active) {
+        if (active && revision === currentRevision) {
           setUser(null)
           setExperiencePreferences({})
         }
       } finally {
-        if (active) setLoading(false)
+        if (active && revision === currentRevision) setLoading(false)
       }
     }
 
     void loadSession()
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const currentRevision = ++revision
+      // Clear the prior identity immediately on sign-out or account change.
+      if (!session?.user) {
+        setUser(null)
+        setExperiencePreferences({})
+      } else {
+        setIsDemo(false)
+        setUser(current => current?.id === session.user.id ? current : fallbackProfile(session.user))
+        setExperiencePreferences(readExperiencePreferences(session.user.user_metadata))
+      }
       window.setTimeout(async () => {
-        if (!active) return
+        if (!active || revision !== currentRevision) return
         try {
-          if (session?.user) await applySessionUser(session.user)
+          if (session?.user) await applySessionUser(session.user, currentRevision)
           else {
             setUser(null)
             setExperiencePreferences({})
           }
         } catch (error) {
           console.error('Apply auth state failed:', error)
-          if (session?.user && active) {
+          if (session?.user && active && revision === currentRevision) {
             setExperiencePreferences(readExperiencePreferences(session.user.user_metadata))
             setUser(fallbackProfile(session.user))
           }
         } finally {
-          if (active) setLoading(false)
+          if (active && revision === currentRevision) setLoading(false)
         }
       }, 0)
     })
@@ -323,14 +342,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const updateAuthorName = async (name: string): Promise<boolean> => {
-    if (!user) return false
+    if (!sessionUser || isDemo) return false
     const cleanedName = name.trim()
-    const { error } = await ((supabase.from('user_profiles') as any).update({ author_name: cleanedName || null })).eq('id', user.id)
+    const { error } = await ((supabase.from('user_profiles') as any).update({ author_name: cleanedName || null })).eq('id', sessionUser.id)
     if (error) {
       console.error('updateAuthorName error:', error)
       return false
     }
-    setUser(current => current ? { ...current, author_name: cleanedName || null } : current)
+    setUser(current => current?.id === sessionUser.id ? { ...current, author_name: cleanedName || null } : current)
     return true
   }
 

@@ -47,9 +47,13 @@ function transactionDone(transaction: IDBTransaction) {
   })
 }
 
-export function openFigureProjectDatabase() {
+export function figureDatabaseName(scope = 'offline') {
+  return scope === 'offline' ? DB_NAME : `${DB_NAME}:${scope}`
+}
+
+export function openFigureProjectDatabase(scope = 'offline') {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
+    const request = indexedDB.open(figureDatabaseName(scope), DB_VERSION)
     request.onupgradeneeded = () => {
       const db = request.result
       if (!db.objectStoreNames.contains(PROJECT_STORE)) {
@@ -67,8 +71,8 @@ export function openFigureProjectDatabase() {
   })
 }
 
-export async function saveFigureProject(project: FigureProject, assets?: Iterable<RuntimeFigureAsset>) {
-  const db = await openFigureProjectDatabase()
+export async function saveFigureProject(project: FigureProject, assets?: Iterable<RuntimeFigureAsset>, scope = 'offline') {
+  const db = await openFigureProjectDatabase(scope)
   try {
     const activeAssets = assets ? [...assets] : null
     let staleAssetIds: IDBValidKey[] = []
@@ -110,8 +114,8 @@ export async function saveFigureProject(project: FigureProject, assets?: Iterabl
   }
 }
 
-export async function listFigureProjects(draftId?: string | null): Promise<FigureProject[]> {
-  const db = await openFigureProjectDatabase()
+export async function listFigureProjects(draftId?: string | null, scope = 'offline'): Promise<FigureProject[]> {
+  const db = await openFigureProjectDatabase(scope)
   try {
     const transaction = db.transaction(PROJECT_STORE, 'readonly')
     const store = transaction.objectStore(PROJECT_STORE)
@@ -126,8 +130,8 @@ export async function listFigureProjects(draftId?: string | null): Promise<Figur
   }
 }
 
-export async function countFigureProjectsForDraft(draftId: string) {
-  const db = await openFigureProjectDatabase()
+export async function countFigureProjectsForDraft(draftId: string, scope = 'offline') {
+  const db = await openFigureProjectDatabase(scope)
   try {
     const transaction = db.transaction(PROJECT_STORE, 'readonly')
     return await requestValue(transaction.objectStore(PROJECT_STORE).index('draftId').count(draftId))
@@ -136,8 +140,8 @@ export async function countFigureProjectsForDraft(draftId: string) {
   }
 }
 
-export async function loadFigureProject(projectId: string): Promise<{ project: FigureProject; assets: Map<string, RuntimeFigureAsset> } | null> {
-  const db = await openFigureProjectDatabase()
+export async function loadFigureProject(projectId: string, scope = 'offline'): Promise<{ project: FigureProject; assets: Map<string, RuntimeFigureAsset> } | null> {
+  const db = await openFigureProjectDatabase(scope)
   try {
     const transaction = db.transaction([PROJECT_STORE, ASSET_STORE], 'readonly')
     const storedProject = await requestValue(transaction.objectStore(PROJECT_STORE).get(projectId)) as LegacyFigureProject | undefined
@@ -157,8 +161,8 @@ export async function loadFigureProject(projectId: string): Promise<{ project: F
   }
 }
 
-export async function deleteFigureProject(projectId: string) {
-  const db = await openFigureProjectDatabase()
+export async function deleteFigureProject(projectId: string, scope = 'offline') {
+  const db = await openFigureProjectDatabase(scope)
   try {
     const read = db.transaction(ASSET_STORE, 'readonly')
     const ids = await requestValue(read.objectStore(ASSET_STORE).index('projectId').getAllKeys(projectId))
@@ -174,8 +178,8 @@ export async function deleteFigureProject(projectId: string) {
   }
 }
 
-export async function deleteFigureAsset(projectId: string, assetId: string) {
-  const db = await openFigureProjectDatabase()
+export async function deleteFigureAsset(projectId: string, assetId: string, scope = 'offline') {
+  const db = await openFigureProjectDatabase(scope)
   try {
     const transaction = db.transaction([PROJECT_STORE, ASSET_STORE], 'readwrite')
     transaction.objectStore(ASSET_STORE).delete(assetId)

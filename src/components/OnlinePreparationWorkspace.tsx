@@ -7,7 +7,6 @@ import type { Paper } from '../lib/types'
 import type { JournalProfile, ManuscriptDraft, PreparationSnapshot, ResearchTopic } from '../lib/preparation'
 import { guestPreparationStore } from '../lib/local-preparation-store'
 import { createDefaultChecklist } from '../lib/preparation'
-import { invalidateOnlineJournalProfileCache } from './OnlinePaperCard'
 import PreparationWorkspaceSuite from './PreparationWorkspaceSuite'
 import type { PreparationSection } from './preparation/PreparationNavigation'
 
@@ -109,7 +108,6 @@ export default function OnlinePreparationWorkspace({ userId, guest = false, sect
           ? persisted
           : automaticJournals.map(normalizeJournal)
         journals = [...visibleAutomatic, ...journals]
-        if (persisted.length) invalidateOnlineJournalProfileCache()
       }
 
       if (version !== loadVersion.current) return
@@ -170,7 +168,6 @@ export default function OnlinePreparationWorkspace({ userId, guest = false, sect
       const { error } = await (supabase.from('journal_profiles') as any).insert({ ...cleanPayload(data), id: crypto.randomUUID(), user_id: userId, created_at: now, updated_at: now })
       if (error) throw error
     }
-    invalidateOnlineJournalProfileCache()
     await load(false)
   }
 
@@ -188,7 +185,6 @@ export default function OnlinePreparationWorkspace({ userId, guest = false, sect
 
     const { error } = await (supabase.from('journal_profiles') as any).delete().eq('id', journalId).eq('user_id', userId)
     if (error) throw error
-    invalidateOnlineJournalProfileCache()
     await load(false)
   }
 
@@ -240,7 +236,14 @@ export default function OnlinePreparationWorkspace({ userId, guest = false, sect
   }
 
   const syncDraftFigureCount = useCallback(async (draftId: string, count: number) => {
-    if (guest) return
+    if (guest) {
+      const draft = guestPreparationStore.getPreparationSnapshot().drafts.find(item => item.id === draftId)
+      if (draft) {
+        guestPreparationStore.upsertDraft({ ...draft, figure_count: Math.max(0, count) })
+        setSnapshot(guestPreparationStore.getPreparationSnapshot())
+      }
+      return
+    }
     const updatedAt = new Date().toISOString()
     const { error: figureCountError } = await (supabase.from('manuscript_drafts') as any).update({ figure_count: Math.max(0, count), updated_at: updatedAt }).eq('id', draftId).eq('user_id', userId)
     if (figureCountError) throw figureCountError
@@ -317,6 +320,6 @@ export default function OnlinePreparationWorkspace({ userId, guest = false, sect
   return <div className="online-preparation-shell">
     {error
       ? <div className="prep-load-error"><h3>投稿准备数据暂时无法加载</h3><p>请检查网络连接后重试。</p><button className="btn btn-primary btn-sm" onClick={() => void load()}>重新加载</button></div>
-      : <PreparationWorkspaceSuite section={section} onSectionChange={onSectionChange} onOpenJournalCenter={onOpenJournalCenter} snapshot={snapshot} loading={loading} onSaveJournal={saveJournal} onDeleteJournal={deleteJournal} onSaveTopic={saveTopic} onDeleteTopic={deleteTopic} onSaveDraft={saveDraft} onDeleteDraft={deleteDraft} onPromoteDraft={guest ? undefined : promoteDraft} onLookupJournalRanks={guest ? undefined : lookupJournalRanks} onDraftFigureCountChange={guest ? undefined : syncDraftFigureCount} allowFigures={!guest} />}
+      : <PreparationWorkspaceSuite section={section} onSectionChange={onSectionChange} onOpenJournalCenter={onOpenJournalCenter} snapshot={snapshot} loading={loading} onSaveJournal={saveJournal} onDeleteJournal={deleteJournal} onSaveTopic={saveTopic} onDeleteTopic={deleteTopic} onSaveDraft={saveDraft} onDeleteDraft={deleteDraft} onPromoteDraft={guest ? undefined : promoteDraft} onLookupJournalRanks={guest ? undefined : lookupJournalRanks} onDraftFigureCountChange={syncDraftFigureCount} figureStorageScope={guest ? 'guest' : `account:${userId}`} />}
   </div>
 }
