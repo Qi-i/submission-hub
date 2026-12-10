@@ -27,12 +27,13 @@ const JournalCenterWorkspace=lazy(()=>import('./JournalCenterWorkspace'))
 const PersonalStats=lazy(()=>import('./PersonalStats'))
 const AdminPanel=lazy(()=>import('./AdminPanel'))
 const AcademicMailCenter=lazy(()=>import('./AcademicMailCenter'))
+const SharedAiSettingsWorkspace=lazy(()=>import('./SharedAiSettingsWorkspace'))
 const LedgerAiWorkspace=lazy(()=>import('./LedgerAiWorkspace'))
 const BusinessAiWorkspace=lazy(()=>import('./BusinessAiWorkspace'))
 const workspaceLoading=<div className="loading-screen" role="status"><div className="spinner"/><span>正在加载工作区…</span></div>
 
 type ViewFilter = 'all' | 'me' | 'author'
-type Tab = 'preparation' | 'journals' | 'dashboard' | 'mail' | 'stats' | 'admin'
+type Tab = 'preparation' | 'journals' | 'dashboard' | 'mail' | 'stats' | 'admin' | 'ai'
 type StatusFilter = 'all' | string
 
 const TAB_LABELS: Record<Tab, string> = {
@@ -40,6 +41,7 @@ const TAB_LABELS: Record<Tab, string> = {
   journals: '期刊中心',
   dashboard: '投稿管理控制台',
   mail: '邮件聚合',
+  ai: '共享 AI 服务',
   stats: '个人统计分析舱',
   admin: '后台管理中心',
 }
@@ -49,6 +51,7 @@ const TAB_SUBTITLES: Record<Tab, string> = {
   journals: '集中管理期刊档案、投稿入口、评价指标、费用与横向比较。',
   dashboard: '集中管理与跟踪学术投稿的状态、作者、期刊和版本链。',
   mail: '统一收发、检索与归档学术邮件。',
+  ai: '统一管理各端共用的模型、API 授权、任务线路与提示词。',
   stats: '从投稿状态、周期、期刊与作者维度审视个人成果进展。',
   admin: '管理系统账户、权限和后台配置。',
 }
@@ -89,7 +92,7 @@ export default function Dashboard() {
   const [showFilterDrop, setShowFilterDrop] = useState(false)
   const [showTools, setShowTools] = useState(false)
   const [editing, setEditing] = useState<Paper | 'new' | null>(null)
-  const [tab, setTab] = useState<Tab>(()=>new URLSearchParams(window.location.search).get('view')==='ai-settings'&&!isDemo?'mail':'dashboard')
+  const [tab, setTab] = useState<Tab>(()=>new URLSearchParams(window.location.search).get('view')==='ai-settings'&&!isDemo?'ai':'dashboard')
   const [layoutMode, setLayoutMode] = useState<LuminousXLayoutMode>('workflow')
   const [preparationSection, setPreparationSection] = useState<PreparationSection>('overview')
   const [showSettings, setShowSettings] = useState(false)
@@ -111,7 +114,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (tab === 'admin' && !canAccessAdmin) setTab('dashboard')
-    if (tab === 'mail' && !canAccessAdmin) setTab('dashboard')
+    if ((tab === 'mail' || tab === 'ai') && !canAccessAdmin) setTab('dashboard')
   }, [tab, canAccessAdmin])
 
   useEffect(() => {
@@ -147,10 +150,10 @@ export default function Dashboard() {
   }
 
   const changeTab = (next: Tab) => {
-    if ((next === 'mail' || next === 'admin') && !canAccessAdmin) return
+    if ((next === 'mail' || next === 'admin' || next === 'ai') && !canAccessAdmin) return
     closeTools()
     setUserMenuOpen(false)
-    if(next!=='mail'){
+    if(next!=='ai'){
       const url=new URL(window.location.href)
       if(url.searchParams.get('view')==='ai-settings'){
         url.searchParams.delete('view')
@@ -380,7 +383,7 @@ export default function Dashboard() {
   if (loading) return <div className="loading-screen"><div className="spinner" /><span style={{ fontSize: 13 }}>加载数据中...</span></div>
 
   return (
-    <div className={tab === 'mail' ? 'app-layout app-layout-mail' : 'app-layout'}>
+    <div className={(tab === 'mail' || tab === 'ai') ? 'app-layout app-layout-mail' : 'app-layout'}>
       {isDemo && <div className="demo-banner"><span>游客预览 · 投稿与统计为示例；期刊、投稿准备及科研组图仅保存在本浏览器，不与账号同步</span><button className="btn btn-sm btn-ghost" onClick={exitDemo}><X size={14} /> 返回登录</button></div>}
 
       <header className="app-header app-header-refined">
@@ -439,7 +442,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {uiMode === 'luminous-x' && tab !== 'journals' && tab !== 'mail' && <LuminousXStatusBar
+      {uiMode === 'luminous-x' && tab !== 'journals' && tab !== 'mail' && tab !== 'ai' && <LuminousXStatusBar
         modeLabel={TAB_LABELS[tab]}
         subtitle={TAB_SUBTITLES[tab]}
         recordCount={papers.length}
@@ -454,6 +457,7 @@ export default function Dashboard() {
       {tab === 'journals' && user && <JournalCenterWorkspace userId={user.id} guest={isDemo} onChanged={() => { void loadJournalProfiles() }} />}
 
       {tab === 'mail' && user && canAccessAdmin && <AcademicMailCenter userId={user.id} />}
+      {tab === 'ai' && user && canAccessAdmin && <SharedAiSettingsWorkspace key={user.id} userId={user.id} />}
       </Suspense>
 
       {paperLoadError && !isDemo && tab === 'dashboard' && createPortal(
