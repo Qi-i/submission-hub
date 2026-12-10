@@ -21,6 +21,7 @@ import type { PreparationSection } from './preparation/PreparationNavigation'
 import AccountSettingsModal from './AccountSettingsModal'
 import LuminousXStatusBar, { type LuminousXLayoutMode } from './LuminousXStatusBar'
 import { Search, Plus, Download, Upload, LogOut, ChevronDown, FileText, Filter, Sun, Moon, Monitor, BarChart3, Shield, X, Settings, Lightbulb, BookOpen, Mail, MessageSquareText, UserCircle, ExternalLink } from 'lucide-react'
+import {readMemoryDraftRequest} from '../lib/memoryDraftHandoff'
 const OnlinePreparationWorkspace=lazy(()=>import('./OnlinePreparationWorkspace'))
 const JournalCenterWorkspace=lazy(()=>import('./JournalCenterWorkspace'))
 const PersonalStats=lazy(()=>import('./PersonalStats'))
@@ -92,7 +93,8 @@ export default function Dashboard() {
   const [layoutMode, setLayoutMode] = useState<LuminousXLayoutMode>('workflow')
   const [preparationSection, setPreparationSection] = useState<PreparationSection>('overview')
   const [showSettings, setShowSettings] = useState(false)
-  const [businessAiKind,setBusinessAiKind]=useState<'paper'|'journal'|'manuscript'|null>(null)
+  const [memoryHandoff]=useState(()=>readMemoryDraftRequest(window.location.search))
+  const [businessAiKind,setBusinessAiKind]=useState<'paper'|'journal'|'manuscript'|'concert'|null>(()=>window.location.hash==='#memory-ai'&&memoryHandoff?'concert':null)
   const [ledgerAiOpen,setLedgerAiOpen]=useState(()=>window.location.hash==='#ledger-ai')
   useEffect(()=>{const open=()=>{if(window.location.hash==='#ledger-ai')setLedgerAiOpen(true)};window.addEventListener('hashchange',open);return()=>window.removeEventListener('hashchange',open)},[])
   const closeLedgerAi=()=>{setLedgerAiOpen(false);if(window.location.hash==='#ledger-ai')history.replaceState(null,'',window.location.pathname+window.location.search)}
@@ -567,7 +569,7 @@ export default function Dashboard() {
       }} onClose={() => setEditing(null)} />}
 
       {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
-      <Suspense fallback={workspaceLoading}>{businessAiKind&&user&&canAccessAdmin&&<BusinessAiWorkspace key={user.id+businessAiKind} userId={user.id} initialKind={businessAiKind} onClose={()=>{setBusinessAiKind(null);requestAnimationFrame(()=>window.dispatchEvent(new Event('submission-hub:source-changed')))}} onCommitted={()=>{void Promise.all([loadPapers(),loadJournalProfiles()])}}/>}</Suspense>
+      <Suspense fallback={workspaceLoading}>{businessAiKind&&user&&canAccessAdmin&&<BusinessAiWorkspace key={user.id+businessAiKind} userId={user.id} initialKind={businessAiKind} memoryHandoff={memoryHandoff} onClose={()=>{setBusinessAiKind(null);requestAnimationFrame(()=>window.dispatchEvent(new Event('submission-hub:source-changed')))}} onCommitted={()=>{void Promise.all([loadPapers(),loadJournalProfiles()])}}/>}</Suspense>
       <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&canAccessAdmin&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )
