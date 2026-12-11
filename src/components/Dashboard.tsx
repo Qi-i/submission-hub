@@ -97,7 +97,7 @@ export default function Dashboard() {
   const [preparationSection, setPreparationSection] = useState<PreparationSection>('overview')
   const [showSettings, setShowSettings] = useState(false)
   const [memoryHandoff]=useState(()=>readMemoryDraftRequest(window.location.search))
-  const [businessAiKind,setBusinessAiKind]=useState<'paper'|'journal'|'manuscript'|'concert'|null>(()=>window.location.hash==='#memory-ai'&&memoryHandoff?'concert':null)
+  const [businessAiKind,setBusinessAiKind]=useState<'paper'|'journal'|'manuscript'|'topic'|'concert'|null>(()=>{if(window.location.hash==='#memory-ai'&&memoryHandoff)return 'concert';const kind=new URLSearchParams(window.location.search).get('intake');return kind==='paper'||kind==='journal'||kind==='manuscript'||kind==='topic'?kind:null})
   const [ledgerAiOpen,setLedgerAiOpen]=useState(()=>window.location.hash==='#ledger-ai')
   useEffect(()=>{const open=()=>{if(window.location.hash==='#ledger-ai')setLedgerAiOpen(true)};window.addEventListener('hashchange',open);return()=>window.removeEventListener('hashchange',open)},[])
   const closeLedgerAi=()=>{setLedgerAiOpen(false);if(window.location.hash==='#ledger-ai')history.replaceState(null,'',window.location.pathname+window.location.search)}
@@ -573,7 +573,7 @@ export default function Dashboard() {
       }} onClose={() => setEditing(null)} />}
 
       {showSettings && <AccountSettingsModal onClose={() => setShowSettings(false)} />}
-      <Suspense fallback={workspaceLoading}>{businessAiKind&&user&&canAccessAdmin&&<BusinessAiWorkspace key={user.id+businessAiKind} userId={user.id} initialKind={businessAiKind} memoryHandoff={memoryHandoff} onClose={()=>{setBusinessAiKind(null);requestAnimationFrame(()=>window.dispatchEvent(new Event('submission-hub:source-changed')))}} onCommitted={()=>{void Promise.all([loadPapers(),loadJournalProfiles()])}}/>}</Suspense>
+      <Suspense fallback={workspaceLoading}>{businessAiKind&&user&&canAccessAdmin&&<BusinessAiWorkspace key={user.id+businessAiKind} userId={user.id} initialKind={businessAiKind} memoryHandoff={memoryHandoff} onClose={()=>{setBusinessAiKind(null);const url=new URL(window.location.href);url.searchParams.delete('intake');if(url.hash==='#memory-ai')url.hash='';history.replaceState(history.state,'',url.pathname+url.search+url.hash);requestAnimationFrame(()=>window.dispatchEvent(new Event('submission-hub:source-changed')))}} onCommitted={()=>{void Promise.all([loadPapers(),loadJournalProfiles()])}}/>}</Suspense>
       <Suspense fallback={workspaceLoading}>{ledgerAiOpen&&user&&canAccessAdmin&&<LedgerAiWorkspace key={user.id} userId={user.id} onClose={closeLedgerAi}/>}</Suspense>
     </div>
   )
