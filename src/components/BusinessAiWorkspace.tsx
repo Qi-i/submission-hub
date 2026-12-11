@@ -15,6 +15,8 @@ const read=(file:File)=>new Promise<string>((resolve,reject)=>{
 export default function BusinessAiWorkspace({userId,initialKind,onClose,onCommitted,memoryHandoff}:{userId:string;initialKind:Kind;onClose:()=>void;onCommitted:()=>void;memoryHandoff?:MemoryDraftRequest|null}){
  const dialog=useRef<HTMLDialogElement>(null),request=useRef<AbortController|null>(null)
  const [kind,setKind]=useState(initialKind),[input,setInput]=useState(''),[files,setFiles]=useState<File[]>([])
+ const [previews,setPreviews]=useState<string[]>([])
+ useEffect(()=>{const urls=files.map(f=>URL.createObjectURL(f));setPreviews(urls);return()=>urls.forEach(url=>URL.revokeObjectURL(url))},[files])
  const [paid,setPaid]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
  const [rows,setRows]=useState<ReviewedRow[]>([]),[model,setModel]=useState('')
  const [identified,setIdentified]=useState<Record<string,string[]>>({})
@@ -76,11 +78,11 @@ export default function BusinessAiWorkspace({userId,initialKind,onClose,onCommit
  return <dialog ref={dialog} className="ledger-ai-dialog" onCancel={e=>{e.preventDefault();close()}}>
   <header><strong>AI 智能录入</strong><button className="btn btn-ghost" onClick={close} disabled={busy&&!request.current}>关闭</button></header>
   <main><section><h3>原始资料</h3>
-   <label>录入类型 <select disabled={locked||kind==='concert'} value={kind} onChange={e=>{setKind(e.target.value as Kind);clear()}}>{(kind==='concert'?['concert'] as Kind[]:kinds).map(k=><option value={k} key={k}>{intakeSchema(k)?.label}</option>)}</select></label>
+   <label>录入类型 <select disabled={locked||kind==='concert'} value={kind} onChange={e=>{setKind(e.target.value as Kind);setPaid(false);clear()}}>{(kind==='concert'?['concert'] as Kind[]:kinds).map(k=><option value={k} key={k}>{intakeSchema(k)?.label}</option>)}</select></label>
    <p><a href="?view=ai-settings" target="_blank" rel="noopener noreferrer">共享 AI 模型与任务线路</a></p>
-   <textarea aria-label="原始资料" rows={7} maxLength={50000} disabled={locked} value={input} placeholder="粘贴文字、邮件、订单或相关信息" onChange={e=>{setInput(e.target.value);clear()}}/>
-   <label className="ledger-ai-file">截图（最多6张）<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={locked} onChange={e=>{const next=Array.from(e.target.files||[]);if(next.length>6||next.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||!f.size||f.size>3*1024*1024)||next.reduce((n,f)=>n+f.size,0)>6*1024*1024){setNotice('图片最多6张，单张3 MiB，合计6 MiB');e.target.value='';return}setFiles(next);clear()}}/></label>
-   <p>{files.length?files.map(f=>f.name).join('、'):'未选择图片'}</p>
+   <textarea aria-label="原始资料" rows={7} maxLength={50000} disabled={locked} value={input} placeholder="粘贴文字、邮件、订单或相关信息" onChange={e=>{setInput(e.target.value);setPaid(false);clear()}}/>
+   <label className="ledger-ai-file">截图（最多6张）<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={locked} onChange={e=>{const next=Array.from(e.target.files||[]);if(next.length>6||next.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||!f.size||f.size>3*1024*1024)||next.reduce((n,f)=>n+f.size,0)>6*1024*1024){setNotice('图片最多6张，单张3 MiB，合计6 MiB');e.target.value='';return}setFiles(next);setPaid(false);clear()}}/></label>
+   {files.length?<div className="ledger-ai-images">{files.map((f,i)=><div key={i+':'+f.name}><img src={previews[i]} alt={f.name} title={f.name}/><button type="button" className="btn btn-ghost btn-sm" disabled={locked} aria-label={'移除 '+f.name} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));setPaid(false);clear()}}>移除</button></div>)}<button type="button" className="btn btn-ghost btn-sm" disabled={locked} onClick={()=>{setFiles([]);setPaid(false);clear()}}>清空图片</button></div>:<p>未选择图片</p>}
    <label><input type="checkbox" checked={paid} disabled={locked} onChange={e=>setPaid(e.target.checked)}/> 允许本次使用已授权的付费模型</label>
    <p><button className="btn btn-primary" disabled={locked||(!input.trim()&&!files.length)} onClick={()=>void recognize()}>{busy?'识别中…':'识别并生成预览'}</button>{busy&&request.current&&<button className="btn btn-ghost" onClick={()=>request.current?.abort()}>停止</button>}</p>
    <p role="status">{notice}</p>
@@ -89,7 +91,7 @@ export default function BusinessAiWorkspace({userId,initialKind,onClose,onCommit
    {rows.map((record,i)=>{
     const row=record.values,done=saved.includes(record.id),disabled=locked||done
     const fields=Object.entries(schema.fields)
-    const field=([key,label]:[string,string])=><label key={key} className="business-ai-field">{label}<textarea rows={2} value={row[key]??''} disabled={disabled} onChange={e=>edit(record.id,key,e.target.value)}/></label>
+    const field=([key,label]:[string,string])=>{const date=key==='date'||key==='deadline'||key.endsWith('_date'),time=key==='time';const long=['abstract','outline','notes','note','timeline','followup_log','scope','scope_zh','authors','artists','keywords','methods','data_sources','links','external_links','third_party_links','quartile_zh','subject_tags','selection_tags','indexing','companions','setlist','tags'].includes(key);return <label key={key} className={'business-ai-field'+(long?' business-ai-field-wide':'')}>{label}{long?<textarea rows={3} value={row[key]??''} disabled={disabled} onChange={e=>edit(record.id,key,e.target.value)}/>:<input type={date?'date':time?'time':'text'} value={row[key]??''} disabled={disabled} onChange={e=>edit(record.id,key,e.target.value)}/>}</label>}
     return <article key={record.id} className="business-ai-record">
      <div className="business-ai-record-head"><label><input type="checkbox" checked={selected.includes(record.id)} disabled={disabled} onChange={e=>setSelected(old=>e.target.checked?[...old,record.id]:old.filter(id=>id!==record.id))}/> 核对录入</label>{done&&<small>{kind==='concert'?'已回传':'已保存'}</small>}</div>
      <details open={i===0}><summary>{row.title||row.name||'待核对记录 '+(i+1)}</summary>
