@@ -27,6 +27,18 @@ function load(name){
  return module.exports
 }
 const {reviewedAcademicFields,commitReviewedAcademic}=load('integrations/reviewedAcademicAi')
+const {appendBusinessAiImages}=load('lib/businessAiImages')
+const mib=1024*1024,first={type:'image/png',size:3*mib},second={type:'image/jpeg',size:3*mib},small={type:'image/webp',size:1}
+const original=[first]
+assert.deepEqual(appendBusinessAiImages(original,[second]),[first,second])
+assert.deepEqual(appendBusinessAiImages(original,[]),original)
+assert.throws(()=>appendBusinessAiImages([first,second],[small]))
+assert.throws(()=>appendBusinessAiImages(original,[{type:'image/png',size:3*mib+1}]))
+assert.throws(()=>appendBusinessAiImages(original,[{type:'image/gif',size:1}]))
+assert.throws(()=>appendBusinessAiImages(original,[{type:'image/png',size:0}]))
+assert.equal(appendBusinessAiImages([],Array(6).fill(small)).length,6)
+assert.throws(()=>appendBusinessAiImages(Array(6).fill(small),[small]))
+assert.deepEqual(original,[first])
 const paper={title:'Sample',status:'submitted',reminder_level:'none',authors:'A\nB',revision_round:'1',apc_amount:'12.50',submitted_date:'2026-12-10',id:'forged',user_id:other}
 const p=reviewedAcademicFields('paper',paper)
 assert.deepEqual(p.authors,['A','B']);assert.equal(p.revision_round,1);assert.equal(p.apc_amount,12.5);assert.equal(p.prev_id,null);assert.equal(p.id,undefined);assert.equal(p.user_id,undefined)

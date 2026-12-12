@@ -3,6 +3,7 @@ import {supabase} from '../lib/supabase'
 import {intakeSchema,intakeTask,parseIntakeRecords} from '../../supabase/functions/_shared/ai-business-intake.mjs'
 import {commitReviewedAcademic,reviewedAcademicFields,type AcademicIntakeKind,type ReviewedRow} from '../integrations/reviewedAcademicAi'
 import {sendMemoryDraft,type MemoryDraftRequest} from '../lib/memoryDraftHandoff'
+import {appendBusinessAiImages} from '../lib/businessAiImages'
 import './LedgerAiWorkspace.css'
 type Kind=AcademicIntakeKind|'concert'
 const kinds:Kind[]=['paper','manuscript','topic','journal']
@@ -81,7 +82,7 @@ export default function BusinessAiWorkspace({userId,initialKind,onClose,onCommit
    <label>录入类型 <select disabled={locked||kind==='concert'} value={kind} onChange={e=>{setKind(e.target.value as Kind);setPaid(false);clear()}}>{(kind==='concert'?['concert'] as Kind[]:kinds).map(k=><option value={k} key={k}>{intakeSchema(k)?.label}</option>)}</select></label>
    <p><a href="?view=ai-settings" target="_blank" rel="noopener noreferrer">共享 AI 模型与任务线路</a></p>
    <textarea aria-label="原始资料" rows={7} maxLength={50000} disabled={locked} value={input} placeholder="粘贴文字、邮件、订单或相关信息" onChange={e=>{setInput(e.target.value);setPaid(false);clear()}}/>
-   <label className="ledger-ai-file">截图（最多6张）<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={locked} onChange={e=>{const next=Array.from(e.target.files||[]);if(next.length>6||next.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||!f.size||f.size>3*1024*1024)||next.reduce((n,f)=>n+f.size,0)>6*1024*1024){setNotice('图片最多6张，单张3 MiB，合计6 MiB');e.target.value='';return}setFiles(next);setPaid(false);clear()}}/></label>
+   <label className="ledger-ai-file">添加截图（{files.length}/6）<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={locked} onChange={e=>{const picked=Array.from(e.currentTarget.files||[]);e.currentTarget.value='';if(!picked.length)return;try{setFiles(appendBusinessAiImages(files,picked));setPaid(false);clear()}catch(error){setNotice(error instanceof Error?error.message:'图片读取失败')}}}/></label>
    {files.length?<div className="ledger-ai-images">{files.map((f,i)=><div key={i+':'+f.name}><img src={previews[i]} alt={f.name} title={f.name}/><button type="button" className="btn btn-ghost btn-sm" disabled={locked} aria-label={'移除 '+f.name} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));setPaid(false);clear()}}>移除</button></div>)}<button type="button" className="btn btn-ghost btn-sm" disabled={locked} onClick={()=>{setFiles([]);setPaid(false);clear()}}>清空图片</button></div>:<p>未选择图片</p>}
    <label><input type="checkbox" checked={paid} disabled={locked} onChange={e=>setPaid(e.target.checked)}/> 允许本次使用已授权的付费模型</label>
    <p><button className="btn btn-primary" disabled={locked||(!input.trim()&&!files.length)} onClick={()=>void recognize()}>{busy?'识别中…':'识别并生成预览'}</button>{busy&&request.current&&<button className="btn btn-ghost" onClick={()=>request.current?.abort()}>停止</button>}</p>
