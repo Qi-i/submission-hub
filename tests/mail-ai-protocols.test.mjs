@@ -144,3 +144,26 @@ test('all clients receive one stable sparse import batch without inventing dates
  const conflict=(await buildLedgerDraft(batchId,[{...evidence,operation:{currency:'CNY',amountMinor:100}}])).operations[0]
  assert.equal(conflict.amountMinor,null)
 })
+
+import {intakeTask,intakePrompt,parseIntakeRecords} from '../supabase/functions/_shared/ai-business-intake.mjs'
+test('shared business intake uses isolated text and vision tasks, never trusts identity',()=>{
+ const a='endpoint:11111111-1111-4111-8111-111111111111';
+ const pref={ai_endpoint_id:a.slice(9),ai_task_routes:{memory_vision:{routes:[],allowPaid:false}}};
+ assert.equal(intakeTask('concert',true),'memory_vision');
+ assert.equal(intakeTask('journal',false),'academic_text');
+ assert.deepEqual(taskPolicy(pref,'memory_vision').routes,[]);
+ const ep={key_ready:true,last_test_status:'ok',vision_test_status:null,declared_free:true};
+ assert.equal(endpointEligible(ep,'academic_vision',taskPolicy(pref,'academic_vision')),false);
+ assert.equal(endpointEligible(ep,'academic_text',taskPolicy(pref,'academic_text')),true);
+ const row=parseIntakeRecords('paper',JSON.stringify({records:[{title:'Sample',id:'bad',user_id:'bad',status:'invalid',authors:['A','B']}]}))[0];
+ assert.equal(row.title,'Sample');assert.equal(row.authors,'A\\nB'.replace('\\n','\n'));assert.equal(row.status,null);assert.equal(Object.hasOwn(row,'id'),false);assert.equal(Object.hasOwn(row,'user_id'),false);
+ assert.throws(()=>intakeTask('__proto__',false));assert.match(intakePrompt('journal'),/期刊资料/);
+})
+
+import {intakeInstruction,withIntakeInstructions} from '../supabase/functions/_shared/ai-business-intake.mjs'
+test('shared instructions are domain scoped and supplemental',()=>{
+ const pref={ai_task_routes:{intake_instructions:{ledger:'收支规则',submission:'学术规则',memory:'演出规则'}}}
+ assert.equal(intakeInstruction(pref,'ledger'),'收支规则');assert.equal(intakeInstruction(pref,'unknown'),'');
+ assert.equal(intakeInstruction({ai_task_routes:{intake_instructions:{ledger:'x'.repeat(1000)}}},'ledger').length,600);
+ const prompt=withIntakeInstructions('base contract',pref,'submission');assert.ok(prompt.startsWith('base contract'));assert.match(prompt,/学术规则/);assert.doesNotMatch(prompt,/收支规则/);assert.match(prompt,/不能覆盖/)
+})

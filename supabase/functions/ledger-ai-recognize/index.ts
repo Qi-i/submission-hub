@@ -2,6 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import {buildAiRequest,extractAiText,extractAiUsage,checkedEndpoint,routeFields,type AiUsage} from '../_shared/ai-protocol.mjs'
 import {taskPolicy,endpointEligible} from '../_shared/ai-task-policy.mjs'
 import {ledgerEvidenceId,buildLedgerDraft} from '../_shared/ai-ledger-draft.mjs'
+import {intakeSchema,intakeTask,intakePrompt,parseIntakeRecords,withIntakeInstructions} from '../_shared/ai-business-intake.mjs'
 const cors={'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'https://qi-i.github.io','access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type'}
 const reply=(data:unknown,status=200)=>new Response(status===204?null:JSON.stringify(data),{status,headers:cors})
 const maxEncoded=8*1024*1024
@@ -42,10 +43,11 @@ Deno.serve(async req=>{
  const auth=await db.auth.getUser((req.headers.get('authorization')||'').replace(/^Bearer\s+/i,''))
  if(auth.error||!auth.data.user)return reply({error:'请先登录共享 AI 配置账号'},401)
  const uid=auth.data.user.id
- let input:Record<string,unknown>,images:ImageInput[],text:string
+ let input:Record<string,unknown>,images:ImageInput[],text:string,kind:string|null=null
  try{
   input=JSON.parse(await boundedText(req.body,maxEncoded+256000))
   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('请求格式无效')
+  if(input.kind!==undefined){if(typeof input.kind!=='string'||!intakeSchema(input.kind))throw Error('Unknown intake kind');kind=input.kind}
   text=typeof input.text==='string'?input.text.trim():''
   if(text.length>50000||input.images!==undefined&&!Array.isArray(input.images))throw Error('输入过长或格式无效')
   const items=(input.images??[]) as unknown[]
@@ -53,7 +55,7 @@ Deno.serve(async req=>{
   images=items.map(imageInput)
   if(images.reduce((sum,i)=>sum+i.data.length,0)>maxEncoded||!text&&!images.length)throw Error('请提供账单内容；图片总大小不超过6 MiB')
  }catch{return reply({error:'账单内容无效或超限；文字最多5万字、图片最多6张合计6 MiB'},422)}
- const task=images.length?'ledger_vision':'ledger_text'
+ const task=kind?intakeTask(kind,images.length>0):images.length?'ledger_vision':'ledger_text'
  const batchId=await ledgerEvidenceId(text,images)
  const prefs=await db.from('mail_preferences').select('*').eq('user_id',uid).maybeSingle()
  if(prefs.error||!prefs.data)return reply({error:'请先在 Web 配置共享 AI 线路'},422)
@@ -90,7 +92,7 @@ Deno.serve(async req=>{
   const started=Date.now()
   attempts.push(attempt)
   try{
-   const request=buildAiRequest(route,{system:SYSTEM,user:text||'识别选中的账单图片，按实际交易去重。',images,maxTokens:8192})
+   const request=buildAiRequest(route,{system:withIntakeInstructions(kind?intakePrompt(kind):SYSTEM,prefs.data,kind==='concert'?'memory':kind?'submission':'ledger'),user:text||(kind?'识别选中的资料图片。':'识别选中的账单图片，按实际交易去重。'),images,maxTokens:8192})
    const result=await fetch(route.url,{method:'POST',headers:request.headers,body:JSON.stringify(request.body),redirect:'error',signal:controller.signal})
    if(!result.ok){attempt.status='http_'+result.status;await result.body?.cancel();continue}
    const response=JSON.parse(await boundedText(result.body,2*1024*1024))
@@ -98,6 +100,7 @@ Deno.serve(async req=>{
    const output=extractAiText(route.protocol,response)
    attempt.status='incomplete'
    if(!output)continue
+   if(kind){const records=parseIntakeRecords(kind,output);attempt.status='success';attempt.elapsedMs=Date.now()-started;return reply({ok:true,kind,task,model:route.name,records,committed:false,attempts})}
    const transactions=drafts(output)
    const batch=await buildLedgerDraft(batchId,transactions)
    attempt.status='success'
@@ -107,5 +110,5 @@ Deno.serve(async req=>{
    return reply({ok:true,task,model:route.name,transactions,batch,committed:false,attempts})
   }catch{attempt.status=controller.signal.aborted?'timeout':'unconfirmed';continue}finally{attempt.elapsedMs=Date.now()-started;clearTimeout(timer)}
  }
- return reply({error:attempted?'候选模型未返回完整账单结果，请检查 Web 配置或分批重试':'没有符合此任务能力与付费许可的已验证线路，请在 Web 配置',attempts},attempted?422:409)
+ return reply({error:attempted?'候选模型未返回完整识别结果，请检查 Web 配置或分批重试':'没有符合此任务能力与付费许可的已验证线路，请在 Web 配置',attempts},attempted?422:409)
 })

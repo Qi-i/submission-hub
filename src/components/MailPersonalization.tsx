@@ -4,6 +4,7 @@ import {supabase} from '../lib/supabase'
 import type {MailToastKind} from './MailToast'
 import {normalizeEndpoint,authOf,type AiProtocol,type AiAuth,type ChatTokenField} from '../../supabase/functions/_shared/ai-protocol.mjs'
 import {AI_TASKS,taskPolicy,type AiTask,type AiTaskPolicy} from '../../supabase/functions/_shared/ai-task-policy.mjs'
+import {INTAKE_INSTRUCTION_DOMAINS,INTAKE_INSTRUCTION_MAX,intakeInstruction,type IntakeInstructionDomain} from '../../supabase/functions/_shared/ai-business-intake.mjs'
 import {modelBase} from '../../supabase/functions/_shared/ai-model-catalog.mjs'
 export type MailViewKind='all'|'important'|'review_invite'|'pending'|'submission_update'|'spam'
 export type MailView={id:string;title:string;kind:MailViewKind}
@@ -11,10 +12,10 @@ export type MailSettings={
  user_id:string;workspace:{compact?:boolean;show_statistics?:boolean;views?:MailView[]};
  ai_enabled:boolean;ai_model:string;ai_daily_limit:number;ai_analyze_existing:boolean;ai_started_at?:string|null;
  ai_key_ready:boolean;last_ai_error:string|null;ai_endpoint_id?:string|null;ai_system_prompt?:string;ai_allow_paid?:boolean;ai_glm_platform?:'zai'|'bigmodel';
- ai_failover_enabled?:boolean;ai_route_order?:string[];ai_slow_mode?:boolean;ai_max_wait_seconds?:number;ai_glm_probe_ms?:number|null;ai_glm_probe_times?:Record<string,number>;ai_task_routes?:Partial<Record<AiTask,AiTaskPolicy|null>>;ai_shared_disabled?:boolean
+ ai_failover_enabled?:boolean;ai_route_order?:string[];ai_slow_mode?:boolean;ai_max_wait_seconds?:number;ai_glm_probe_ms?:number|null;ai_glm_probe_times?:Record<string,number>;ai_task_routes?:Partial<Record<AiTask,AiTaskPolicy|null>>&{intake_instructions?:Partial<Record<IntakeInstructionDomain,string>>};ai_shared_disabled?:boolean
 }
 type Endpoint={id:string;label:string;api_url:string;model:string;declared_free:boolean;allow_paid:boolean;key_ready:boolean;last_test_at:string|null;last_test_status:string|null;last_test_latency_ms?:number|null;api_protocol?:AiProtocol;auth_scheme?:AiAuth;chat_token_field?:ChatTokenField;config_revision?:string;vision_test_status?:string|null;credential_source_id?:string|null}
-const taskLabels:Record<AiTask,string>={mail_translation:'邮件翻译',mail_analysis:'邮件自动分析',ledger_text:'账单文字智能导入',ledger_vision:'账单截图识别'}
+const taskLabels:Record<AiTask,string>={mail_translation:'邮件翻译',mail_analysis:'邮件自动分析',ledger_text:'账单文字智能导入',ledger_vision:'账单截图识别',memory_text:'演出文字录入',memory_vision:'演出截图识别',academic_text:'学术资料文字录入',academic_vision:'学术资料截图识别'}
 const protocolLabels:Record<AiProtocol,string>={chat:'OpenAI Chat Completions',messages:'Anthropic Messages',responses:'OpenAI Responses',gemini:'Gemini GenerateContent'}
 const presets=[{label:'OpenAI',url:'https://api.openai.com/v1',protocol:'responses'},{label:'Anthropic',url:'https://api.anthropic.com/v1',protocol:'messages'},{label:'Gemini',url:'https://generativelanguage.googleapis.com/v1beta',protocol:'gemini'},{label:'OpenAI 兼容 / 中转',url:'',protocol:'chat'}] as const
 export const DEFAULT_MAIL_VIEWS:MailView[]=[
@@ -30,8 +31,8 @@ export const MAIL_VIEW_KINDS:Record<MailViewKind,string>={
 const DEFAULT_PROMPT='请概述邮件主题、关键事实与待处理事项，并判断重要性、可能的处理期限及与投稿论文的关联。没有依据的信息不要推测。'
 type Props={userId:string;settings:MailSettings|null;busy:boolean;
  onUpdate:(changes:Partial<MailSettings>)=>Promise<void>;
- onSaveKey:(key:string)=>Promise<void>;onToast:(kind:MailToastKind,message:string)=>void;onRefresh:()=>Promise<void>}
-export default function MailPersonalization({userId,settings,busy,onUpdate,onSaveKey,onToast,onRefresh}:Props){
+ onSaveKey:(key:string)=>Promise<void>;onToast:(kind:MailToastKind,message:string)=>void;onRefresh:()=>Promise<void>;aiOnly?:boolean}
+export default function MailPersonalization({userId,settings,busy,onUpdate,onSaveKey,onToast,onRefresh,aiOnly=false}:Props){
  const [newTitle,setNewTitle]=useState('')
  const [newKind,setNewKind]=useState<MailViewKind>('review_invite')
  const [apiKey,setApiKey]=useState('')
@@ -73,6 +74,7 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
   else setEndpoints((r.data||[]) as Endpoint[])
  },[userId])
  useEffect(()=>{void reload()},[reload])
+ useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible')void reload()};window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}},[reload])
  const call=async(action:string,details:Record<string,unknown>={})=>{
   const {data,error}=await supabase.auth.getSession()
   if(error||!data.session?.access_token||data.session.user.id!==userId)throw Error('请先重新登录当前账号')
@@ -211,11 +213,13 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
   const chosen=endpoints.find(e=>e.id===settings?.ai_endpoint_id)
  const ready=chosen?chosen.key_ready:!!settings?.ai_key_ready
  const paidWarning=!!chosen&&!chosen.declared_free
+ const instructionLabels:Record<IntakeInstructionDomain,string>={ledger:'记账识别',memory:'演出档案',submission:'学术资料'}
+ const updateInstruction=(domain:IntakeInstructionDomain,value:string)=>void onUpdate({ai_task_routes:{...settings?.ai_task_routes,intake_instructions:{...settings?.ai_task_routes?.intake_instructions,[domain]:value.trim().slice(0,INTAKE_INSTRUCTION_MAX)}}})
  const updateTask=(task:AiTask,policy:AiTaskPolicy|null)=>void onUpdate({ai_task_routes:{...settings?.ai_task_routes,[task]:policy},...(task==='mail_analysis'?{ai_enabled:false}:{})})
  return <section className="am-personalization">
-  <header><h3>邮件工作台设置</h3></header>
+  <header><h3>{aiOnly?'共享 AI 服务':'邮件工作台设置'}</h3>{aiOnly&&<p>同一账号的 API 授权、模型库、任务线路与业务提示词可在 Web、Android 和各业务工作台共同使用。</p>}</header>
 
-  <div className="am-personal-section">
+  {!aiOnly&&<>  <div className="am-personal-section">
    <h4><Settings2 size={16}/> 快捷分类</h4>
    <div className="am-view-editor">{views.map((v,i)=><div className="am-view-row" key={v.id}>
     <input key={v.id+v.title} aria-label={v.title+'名称'} defaultValue={v.title} onBlur={e=>{const name=e.target.value.trim().slice(0,16);if(name&&name!==v.title)void updateViews(views.map(x=>x.id===v.id?{...x,title:name}:x))}}/>
@@ -231,6 +235,7 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
    <label className="am-option"><input type="checkbox" checked={settings?.workspace?.show_statistics!==false} disabled={busy} onChange={e=>void updateWorkspace({show_statistics:e.target.checked})}/> 显示快捷分类</label>
    <label className="am-option"><input type="checkbox" checked={!!settings?.workspace?.compact} disabled={busy} onChange={e=>void updateWorkspace({compact:e.target.checked})}/> 紧凑型邮件列表</label>
   </div>
+</>}
   <div className="am-personal-section">
    <h4><Sparkles size={16}/> 共享 AI 模型库</h4>
    <label className="am-choice-label">公共默认线路
@@ -308,15 +313,24 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
      <div className="am-section-heading"><strong>{taskLabels[task]}</strong><label><select aria-label={taskLabels[task]+'配置方式'} disabled={busy||saving} value={policy.inherit?'inherit':'custom'} onChange={e=>updateTask(task,e.target.value==='inherit'?null:{routes:[...ids],allowPaid:false})}><option value="inherit">继承公共方案</option><option value="custom">独立配置</option></select></label></div>
      <div className="am-route-list">{ids.map((id,i)=>{
       const r=availableRoutes.find(x=>x.id===id),ep=endpoints.find(x=>'endpoint:'+x.id===id)
-      return <div className="am-route-row" key={id}><span>{i+1}</span><div className="am-route-detail"><strong>{r?.label||'已移除的模型'}</strong><small>{!r?.keyReady?'未授权':task==='ledger_vision'&&ep?.vision_test_status!=='ok'?'视觉尚未通过':!r.tested?'尚未测试':r.free?'免费标记':'可能收费'}</small></div>
+      return <div className="am-route-row" key={id}><span>{i+1}</span><div className="am-route-detail"><strong>{r?.label||'已移除的模型'}</strong><small>{!r?.keyReady?'未授权':task.endsWith('_vision')&&ep?.vision_test_status!=='ok'?'视觉尚未通过':!r.tested?'尚未测试':r.free?'免费标记':'可能收费'}</small></div>
        {!policy.inherit&&<div className="am-route-position"><button type="button" aria-label="上移线路" disabled={busy||i===0} onClick={()=>move(i,-1)}><ArrowUp size={14}/></button><button type="button" aria-label="下移线路" disabled={busy||i===ids.length-1} onClick={()=>move(i,1)}><ArrowDown size={14}/></button><button type="button" aria-label="移除线路" disabled={busy} onClick={()=>updateTask(task,{routes:ids.filter(x=>x!==id),allowPaid:false})}><X size={14}/></button></div>}
       </div>
      })}</div>
      {!ids.length&&<small>未配置线路：该任务不会请求模型。</small>}
-     {!policy.inherit&&<><label className="am-choice-label">添加候选模型<select value="" disabled={busy||ids.length>=6} onChange={e=>{if(e.target.value)updateTask(task,{routes:[...ids,e.target.value],allowPaid:false})}}><option value="">选择模型</option>{availableRoutes.filter(r=>!ids.includes(r.id)&&r.keyReady&&(task!=='mail_translation'||r.free)&&(task!=='ledger_vision'||endpoints.some(ep=>'endpoint:'+ep.id===r.id&&ep.vision_test_status==='ok'))).map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
+     {!policy.inherit&&<><label className="am-choice-label">添加候选模型<select value="" disabled={busy||ids.length>=6} onChange={e=>{if(e.target.value)updateTask(task,{routes:[...ids,e.target.value],allowPaid:false})}}><option value="">选择模型</option>{availableRoutes.filter(r=>!ids.includes(r.id)&&r.keyReady&&(task!=='mail_translation'||r.free)&&(!task.endsWith('_vision')||endpoints.some(ep=>'endpoint:'+ep.id===r.id&&ep.vision_test_status==='ok'))).map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
       {task!=='mail_translation'&&ids.length===1&&<label className="am-option"><input type="checkbox" checked={custom?.allowPaid===true} disabled={busy} onChange={e=>updateTask(task,{routes:ids,allowPaid:e.target.checked})}/> 明确允许此任务使用已授权的付费模型</label>}</>}
     </div>
    })}
+  </div>
+  <div className="am-personal-section">
+   <h4><Settings2 size={16}/> 跨端共享录入提示词</h4>
+   <p>补充各业务的识别规则；Web 与安卓使用同一份云端配置。不能覆盖字段校验、付费许可或草稿核对规则。请勿填写密钥或密码。</p>
+   {INTAKE_INSTRUCTION_DOMAINS.map(domain=><form className="am-model-preset" key={domain+':'+intakeInstruction(settings,domain)} onSubmit={e=>{e.preventDefault();if(!busy)updateInstruction(domain,String(new FormData(e.currentTarget).get('instruction')||''))}}>
+     <label className="am-choice-label">{instructionLabels[domain]}<textarea name="instruction" rows={3} maxLength={INTAKE_INSTRUCTION_MAX} defaultValue={intakeInstruction(settings,domain)} disabled={busy} placeholder="可选：补充识别规则"/></label>
+     <button type="submit" className="am-main-button" disabled={busy||saving}>保存共享提示词</button>
+   </form>)}
+   <button type="button" className="am-main-button" disabled={busy||saving} onClick={()=>void Promise.all([reload(),onRefresh()])}>重新读取云端设置</button>
   </div>
   <details className="am-personal-section am-advanced-models">
    <summary>模型优先级与备用线路</summary>

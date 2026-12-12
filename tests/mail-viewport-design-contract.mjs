@@ -5,7 +5,7 @@ const dashboard=read('src/components/Dashboard.tsx')
 const mail=read('src/components/AcademicMailCenter.tsx')
 const css=read('src/components/AcademicMailCenter.css')
 const tests=[
- ['mail-only viewport app shell without breaking paper dashboard',dashboard.includes("tab === 'mail' ? 'app-layout app-layout-mail' : 'app-layout'")],
+ ['mail and shared AI settings use the viewport shell without affecting the paper dashboard',dashboard.includes("(tab === 'mail' || tab === 'ai') ? 'app-layout app-layout-mail' : 'app-layout'")&&dashboard.includes("tab === 'ai' && user && canAccessAdmin && <SharedAiSettingsWorkspace")],
  ['viewport shell takes browser visible height',css.includes('height: 100dvh;')&&css.includes('.app-layout.app-layout-mail')],
  ['primary app header never overlaps mail workspace',css.includes('> .app-header {')&&css.includes('position: relative;')],
  ['mail shell is independent scroll container',css.includes('> .academic-mail-center {')&&css.includes('flex: 1 1 0;')],

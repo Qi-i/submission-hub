@@ -1,7 +1,7 @@
 // Independent task policies use route IDs, never copy credentials. Missing or
 // null policy inherits the existing shared route. An explicit empty array
 // deliberately disables that task; it must not silently fall back.
-export const AI_TASKS=['mail_translation','mail_analysis','ledger_text','ledger_vision']
+export const AI_TASKS=['mail_translation','mail_analysis','ledger_text','ledger_vision','memory_text','memory_vision','academic_text','academic_vision']
 export function taskPolicy(pref,task){
  if(!AI_TASKS.includes(task))throw Error('Unknown AI task')
  const raw=pref.ai_task_routes?.[task]
@@ -18,7 +18,7 @@ export function taskPolicy(pref,task){
 }
 export function endpointEligible(endpoint,task,policy,{consent=false}={}){
  if(!endpoint?.key_ready||endpoint.last_test_status!=='ok')return false
- if(task==='ledger_vision'&&endpoint.vision_test_status!=='ok')return false
+ if(task.endsWith('_vision')&&endpoint.vision_test_status!=='ok')return false
  if(endpoint.declared_free===true)return true
  if(task==='mail_translation'||!policy.allowPaid||endpoint.allow_paid!==true)return false
  // Never automatically fall back onto a paid route. Explicit task policies
