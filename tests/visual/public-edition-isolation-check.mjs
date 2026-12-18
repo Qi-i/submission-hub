@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 
-const origin = 'http://127.0.0.1:4191'
+const port = process.env.PUBLIC_EDITION_AUDIT_PORT || '4191'
+const width = Number(process.env.PUBLIC_EDITION_AUDIT_WIDTH || '1440')
+const origin = 'http://127.0.0.1:' + port
 const api = 'https://example.supabase.co'
 const accounts = ['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222']
 const labels = ['PUBLIC_A_ONLY','PUBLIC_B_ONLY']
@@ -22,7 +24,7 @@ const headers = {'access-control-allow-origin':origin,'access-control-allow-meth
   'access-control-allow-headers':'*','content-type':'application/json'}
 const output = process.env.PUBLIC_EDITION_AUDIT_DIR || mkdtempSync(join(tmpdir(),'submission-public-audit-'))
 mkdirSync(output,{recursive:true})
-const server = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4191','--strictPort'],{
+const server = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{
   env:{...process.env,VITE_SUPABASE_URL:api,VITE_SUPABASE_ANON_KEY:'synthetic-test-key',VITE_ADMIN_ID:'synthetic-admin'},
   stdio:'ignore',
 })
@@ -35,7 +37,7 @@ try {
   }
   assert(ready,'Vite server did not start')
   browser=await chromium.launch({headless:true,...(process.env.VISUAL_BROWSER_EXECUTABLE?{executablePath:process.env.VISUAL_BROWSER_EXECUTABLE}:{})})
-  const context=await browser.newContext({viewport:{width:1440,height:900}})
+  const context=await browser.newContext({viewport:{width,height:900}})
   const page=await context.newPage()
   const requests=[], errors=[]
   page.on('pageerror',error=>errors.push(error.message))
@@ -133,10 +135,10 @@ try {
     await page.locator('#auth-email').fill(users[i].email)
     await page.locator('#auth-password').fill('synthetic-password')
     await page.locator('form button[type=submit]').click()
-    await page.getByText(labels[i],{exact:true}).first().waitFor()
+    await page.locator('.paper-card-v3 .card-title').filter({hasText:labels[i]}).first().waitFor()
     assert.equal(await page.locator('.demo-banner').count(),0)
     await clickNav('dashboard')
-    await page.getByText(labels[i],{exact:true}).first().waitFor()
+    await page.locator('.paper-card-v3 .card-title').filter({hasText:labels[i]}).first().waitFor()
     assert.equal(await page.getByText(labels[1-i],{exact:true}).count(),0)
     await privateAbsent()
     await clickNav('journals')
@@ -165,7 +167,7 @@ try {
   assert(overflow<=2,`mobile page overflows by ${overflow}px`)
   assert.equal(errors.length,0,errors.join(' | '))
   assert(requests.every(request=>request.account>=0),'unauthenticated cloud access detected')
-  console.log('Public registration, guest workspace, two same-browser accounts, scoped figures and responsive screenshots: PASS')
+  console.log(`${width}px: public registration, guest workspace, two same-browser accounts and scoped figures: PASS`)
   console.log('Synthetic screenshots:',output)
 }finally{
   await browser?.close()

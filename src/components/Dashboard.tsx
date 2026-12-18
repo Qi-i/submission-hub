@@ -143,11 +143,16 @@ export default function Dashboard() {
     document.addEventListener('keydown', onKey)
     const reposition = () => {
       const rect = userMenuRef.current?.getBoundingClientRect()
-      if (!rect) return
-      setAccountMenuPosition({top: Math.min(rect.bottom + 9, Math.max(10, window.innerHeight - 280)),
-        right: Math.max(10, window.innerWidth - rect.right)})
+      const menu = accountMenuRef.current
+      if (!rect || !menu) return
+      const width=menu.getBoundingClientRect().width
+      const height=Math.min(menu.scrollHeight+2,window.innerHeight-20)
+      const top=Math.max(10,Math.min(rect.bottom+9,window.innerHeight-height-10))
+      const right=Math.max(10,Math.min(window.innerWidth-rect.right,window.innerWidth-width-10))
+      setAccountMenuPosition(previous=>previous.top===top&&previous.right===right?previous:{top,right})
     }
     reposition()
+    accountMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus({preventScroll:true})
     window.addEventListener('resize', reposition)
     window.addEventListener('scroll', reposition, true)
     return () => {

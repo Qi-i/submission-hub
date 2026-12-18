@@ -102,6 +102,7 @@ try{
     await page.locator('form button[type=submit]').click()
     const todos=page.getByRole('region',{name:'需处理事项'})
     await todos.waitFor()
+    await page.locator('[data-main-nav-key="dashboard"]').waitFor()
     assert.ok(await page.getByRole('button',{name:'账户菜单',exact:true}).isVisible())
     assert.ok(await page.getByRole('button',{name:'新建投稿',exact:true}).isVisible())
     const filters=page.getByRole('button',{name:/检索筛选/})
@@ -154,6 +155,13 @@ try{
     await page.locator('.compact-form-footer').waitFor({state:'hidden'})
     assert.equal(tables.papers[0].files,null)
     const menu=async name=>{await page.locator('.header-user-trigger').click();await page.getByRole('menuitem',{name,exact:true}).click()}
+    const accountTrigger=page.getByRole('button',{name:'账户菜单',exact:true})
+    await accountTrigger.press('Enter')
+    assert.equal(await page.getByRole('menuitem',{name:'个人设置',exact:true}).evaluate(n=>n===document.activeElement),true)
+    const logout=await page.getByRole('menuitem',{name:'退出登录',exact:true}).boundingBox()
+    assert.ok(logout&&logout.y>=0&&logout.y+logout.height<=900,'Logout must remain reachable from a bottom-anchored menu')
+    await page.keyboard.press('Escape')
+    assert.equal(await accountTrigger.evaluate(n=>n===document.activeElement),true)
     providerError=true
     await menu('个人设置')
     const settings=page.getByRole('dialog',{name:'个人设置'})

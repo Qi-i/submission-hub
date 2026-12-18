@@ -19,6 +19,7 @@
 .academic-restore-dialog dl div {background:var(--bg-secondary,#efeff3);border-radius:7px;padding:7px 9px}
 .academic-restore-dialog dd {margin:3px 0 0;font-weight:700;font-variant-numeric:tabular-nums}
 .academic-restore-dialog footer {display:flex;justify-content:flex-end;gap:7px;margin-top:15px}
+body .header-account-dropdown {max-height:calc(100dvh - 20px)}
 .smart-filter-dropdown button.dropdown-item {border:0;background:transparent;text-align:start;width:100%}
 .smart-filter-dropdown button.dropdown-item:is(:hover,:focus-visible,.active) {background:var(--accent-bg);color:var(--accent)}
 @media (min-width:1100px) {
@@ -52,4 +53,18 @@
   }
   html[data-ui='luminous-x'] .app-header .header-actions .header-user-trigger > :is(span,svg:last-child) {display:none!important}
   html[data-ui='luminous-x'] .app-header .header-actions .header-utility-stack > .header-user-menu {margin-left:auto}
+}
+@media (max-width:720px) {
+  html[data-ui='luminous-x'] body .app-header .header-left-cluster {
+    display:flex!important;flex-direction:column!important;align-items:stretch!important;
+    grid-column:1/-1;min-width:0;width:100%!important;gap:7px!important;
+  }
+  html[data-ui='luminous-x'] body .app-header nav.header-tabs {
+    display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;
+    overflow-x:auto!important;scrollbar-width:thin;gap:3px!important;padding:2px!important;margin:0!important;
+  }
+  html[data-ui='luminous-x'] body .app-header nav.header-tabs > button[data-main-nav-key] {
+    flex:1 0 auto;min-width:0!important;min-height:34px!important;padding-inline:6px!important;
+    justify-content:center!important;font-size:12px!important;
+  }
 }
