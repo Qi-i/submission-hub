@@ -1,0 +1,55 @@
+.academic-backup-notice {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin:8px auto;width:min(calc(100% - 24px),var(--app-page-width,1400px));box-sizing:border-box;
+  padding:6px 12px;border:1px solid var(--border);border-radius:var(--app-panel-radius,12px);
+  background:var(--bg-elevated);color:var(--text-primary);font-size:13px;
+}
+.academic-backup-notice[role="alert"],.academic-restore-dialog [role="alert"] {color:var(--danger,#b94048)}
+.academic-restore-dialog {
+  position:fixed;inset:0;margin:auto;height:fit-content;max-height:calc(100dvh - 28px);overflow:auto;
+  box-sizing:border-box;width:min(440px,calc(100% - 28px));border:1px solid var(--border);
+  border-radius:var(--app-panel-radius,12px);background:var(--bg-elevated,#fff);
+  color:var(--text-primary,#24242b);padding:18px;font:inherit;font-size:14px;
+}
+.academic-restore-dialog::backdrop {background:#13203072}
+.academic-restore-dialog h2 {margin:0;font-size:19px}
+.academic-restore-dialog p {margin:8px 0;overflow-wrap:anywhere;line-height:1.5}
+.academic-restore-dialog header p,.academic-restore-dialog dt {color:var(--text-secondary,#596273)}
+.academic-restore-dialog dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.academic-restore-dialog dl div {background:var(--bg-secondary,#efeff3);border-radius:7px;padding:7px 9px}
+.academic-restore-dialog dd {margin:3px 0 0;font-weight:700;font-variant-numeric:tabular-nums}
+.academic-restore-dialog footer {display:flex;justify-content:flex-end;gap:7px;margin-top:15px}
+.smart-filter-dropdown button.dropdown-item {border:0;background:transparent;text-align:start;width:100%}
+.smart-filter-dropdown button.dropdown-item:is(:hover,:focus-visible,.active) {background:var(--accent-bg);color:var(--accent)}
+@media (min-width:1100px) {
+  html[data-ui] .action-center-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:980px) {
+  /* The legacy wide-sidebar contract hid all useful actions on tablets and
+     phones. Reuse the desktop's actual controls; one button per action. */
+  html[data-ui='luminous-x'] .app-header .header-actions {
+    grid-column:1/-1;justify-content:flex-start!important;overflow:visible!important;
+  }
+  html[data-ui='luminous-x'] .app-header .header-actions .header-utility-stack {
+    display:flex!important;flex-wrap:nowrap!important;gap:6px!important;align-items:center!important;
+    width:100%!important;min-width:0!important;flex-direction:row!important;
+  }
+  html[data-ui='luminous-x'] .app-header .header-actions :is(.header-toolbox,.header-utility-grid,.header-user-menu) {
+    width:auto!important;min-width:0!important;display:inline-flex!important;flex:0 0 auto!important;
+  }
+  html[data-ui='luminous-x'] body .app-header .header-actions .header-toolbox :is(.toolbar-toggle,.smart-filter-dropdown>.btn,.toolbar-clear) {display:inline-flex!important}
+  html[data-ui='luminous-x'] .app-header .header-actions :is(.toolbar-toggle,.lx-new-paper,.theme-toggle-btn) {
+    display:inline-flex!important;justify-content:center!important;width:auto!important;min-width:0!important;
+    height:36px!important;padding-inline:8px!important;white-space:nowrap!important;
+  }
+  html[data-ui='luminous-x'] .app-header .header-actions .lx-new-paper {order:0!important}
+  html[data-ui='luminous-x'] .app-header .header-actions .theme-toggle-btn .header-utility-label {display:none}
+  html[data-ui='luminous-x'] .app-header .header-actions .toolbar-toggle .toolbar-count-mini {display:none}
+  html[data-ui='luminous-x'] .app-header .header-actions .header-user-menu .header-user-trigger {
+    display:inline-flex!important;position:static!important;width:38px!important;min-width:38px!important;
+    height:36px!important;min-height:36px!important;justify-content:center!important;padding:4px!important;
+    border:1px solid var(--border-default)!important;border-radius:9px!important;background:var(--bg-elevated)!important;
+  }
+  html[data-ui='luminous-x'] .app-header .header-actions .header-user-trigger > :is(span,svg:last-child) {display:none!important}
+  html[data-ui='luminous-x'] .app-header .header-actions .header-utility-stack > .header-user-menu {margin-left:auto}
+}

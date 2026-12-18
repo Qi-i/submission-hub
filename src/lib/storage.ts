@@ -234,8 +234,8 @@ async function fetchR2Proxy(reference: string, token: string) {
   })
 }
 
-export async function fetchStoredFile(value: string, fileName = 'attachment'): Promise<StoredFilePayload> {
-  const access = await getStoredFileAccess(value, fileName, 'inline')
+export async function fetchStoredFileBlob(value: string, fileName = 'attachment', priorAccess?: StoredFileAccess): Promise<Omit<StoredFilePayload,'arrayBuffer'>> {
+  const access = priorAccess?.reference === value ? priorAccess : await getStoredFileAccess(value, fileName, 'inline')
   let response: Response
   try {
     response = await fetch(access.url, { cache: 'no-store' })
@@ -252,7 +252,6 @@ export async function fetchStoredFile(value: string, fileName = 'attachment'): P
   }
 
   const blob = await response.blob()
-  const arrayBuffer = await blob.arrayBuffer()
   return {
     access: {
       ...access,
@@ -260,8 +259,12 @@ export async function fetchStoredFile(value: string, fileName = 'attachment'): P
       size: access.size ?? blob.size,
     },
     blob,
-    arrayBuffer,
   }
+}
+
+export async function fetchStoredFile(value: string, fileName = 'attachment'): Promise<StoredFilePayload> {
+  const data = await fetchStoredFileBlob(value,fileName)
+  return { ...data, arrayBuffer: await data.blob.arrayBuffer() }
 }
 
 export async function openStoredFile(value: string, fileName = 'attachment'): Promise<void> {
@@ -278,7 +281,7 @@ export async function openStoredFile(value: string, fileName = 'attachment'): Pr
 }
 
 export async function downloadStoredFile(value: string, fileName = 'attachment'): Promise<void> {
-  const payload = await fetchStoredFile(value, fileName)
+  const payload = await fetchStoredFileBlob(value, fileName)
   const url = URL.createObjectURL(payload.blob)
   const anchor = document.createElement('a')
   anchor.href = url

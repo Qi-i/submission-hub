@@ -87,7 +87,7 @@ for (const required of [
   'onDownloadFile={handleDownloadFile}',
   'cleanupStoredFiles(obsolete',
   'Clean unsaved paper attachments',
-  ".select('id').eq('id', id).maybeSingle()",
+  'Clean only unsaved attachments on paper deletion',
 ]) {
   if (!paperForm.includes(required)) failures.push(`paper form lifecycle is missing ${required}`)
 }
@@ -98,7 +98,7 @@ for (const required of [
   'onPreviewFile?:',
   'onDownloadFile?:',
   'compact-file-actions',
-  '移除；保存后同步删除云端文件',
+  '从本稿移除；已归档原件保留',
   'compact-paper-workflow-grid',
 ]) {
   if (!archive.includes(required)) failures.push(`paper editor attachment/APC UI is missing ${required}`)

@@ -3,7 +3,7 @@ import { Download, ExternalLink, FileText, LoaderCircle, ShieldCheck, X } from '
 import type { PaperFile } from '../lib/types'
 import {
   downloadStoredFile,
-  fetchStoredFile,
+  fetchStoredFileBlob,
   getStoredFileAccess,
   openStoredFile,
   type StoredFileAccess,
@@ -18,6 +18,7 @@ type PreviewState = {
   text?: string
   sheets?: Array<{ name: string; html: string }>
   buffer?: ArrayBuffer
+  objectUrl?: string
 }
 
 const MAMMOTH_MODULE = 'https://esm.sh/mammoth@1.10.0?bundle'
@@ -132,20 +133,26 @@ async function buildPreview(file: PaperFile): Promise<PreviewState> {
   const requestedName = file.n || 'attachment'
   const access = await getStoredFileAccess(file.p, requestedName, 'inline')
   const kind = previewKind(requestedName, access.contentType)
-  if (kind === 'pdf' || kind === 'image' || kind === 'unsupported') return { kind, access }
+  if (kind === 'unsupported') return { kind, access }
 
-  const payload = await fetchStoredFile(file.p, requestedName)
+  const payload = await fetchStoredFileBlob(file.p, requestedName, access)
   const resolvedKind = previewKind(requestedName, payload.access.contentType)
+  if (resolvedKind === 'pdf' || resolvedKind === 'image') {
+    if (resolvedKind === 'pdf' && await payload.blob.slice(0,5).text() !== '%PDF-') throw new Error('原文件没有有效的 PDF 文件头。可下载原件核查。')
+    const blob = resolvedKind === 'pdf' ? new Blob([payload.blob],{type:'application/pdf'}) : payload.blob
+    return {kind:resolvedKind,access:payload.access,objectUrl:URL.createObjectURL(blob)}
+  }
+  const bytes=await payload.blob.arrayBuffer()
 
   if (resolvedKind === 'text') {
-    return { kind: 'text', access: payload.access, text: decodeText(payload.arrayBuffer, requestedName) }
+    return { kind: 'text', access: payload.access, text: decodeText(bytes, requestedName) }
   }
 
   if (resolvedKind === 'docx') {
     const module = await remoteImport(MAMMOTH_MODULE)
     const mammoth = module.default || module
     if (typeof mammoth.convertToHtml !== 'function') throw new Error('DOCX 预览模块加载失败。')
-    const result = await mammoth.convertToHtml({ arrayBuffer: payload.arrayBuffer.slice(0) }, {
+    const result = await mammoth.convertToHtml({ arrayBuffer: bytes }, {
       includeDefaultStyleMap: true,
       styleMap: [
         "p[style-name='Title'] => h1:fresh",
@@ -158,7 +165,7 @@ async function buildPreview(file: PaperFile): Promise<PreviewState> {
   if (resolvedKind === 'sheet') {
     const XLSX = await remoteImport(SHEETJS_MODULE)
     if (typeof XLSX.read !== 'function' || !XLSX.utils?.sheet_to_html) throw new Error('表格预览模块加载失败。')
-    const workbook = XLSX.read(payload.arrayBuffer.slice(0), { type: 'array', cellDates: true })
+    const workbook = XLSX.read(bytes, { type: 'array', cellDates: true })
     const sheets = (workbook.SheetNames || []).map((name: string) => ({
       name,
       html: sanitizeHtml(XLSX.utils.sheet_to_html(workbook.Sheets[name], { id: `sheet-${name}` })),
@@ -167,7 +174,7 @@ async function buildPreview(file: PaperFile): Promise<PreviewState> {
   }
 
   if (resolvedKind === 'slides') {
-    return { kind: 'slides', access: payload.access, buffer: payload.arrayBuffer }
+    return { kind: 'slides', access: payload.access, buffer: bytes }
   }
 
   return { kind: 'unsupported', access: payload.access }
@@ -176,20 +183,28 @@ async function buildPreview(file: PaperFile): Promise<PreviewState> {
 export default function FilePreviewModal({ file, onClose }: { file: PaperFile | null; onClose: () => void }) {
   const [preview, setPreview] = useState<PreviewState | null>(null)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [retry, setRetry] = useState(0)
   const [downloading, setDownloading] = useState(false)
   const [activeSheet, setActiveSheet] = useState(0)
 
   useEffect(() => {
     if (!file) return
     let active = true
+    let objectUrl: string | undefined
     setPreview(null)
     setError('')
+    setActionError('')
     setActiveSheet(0)
     void buildPreview(file)
-      .then(result => { if (active) setPreview(result) })
+      .then(result => {
+        objectUrl=result.objectUrl
+        if (active) setPreview(result)
+        else if(objectUrl) URL.revokeObjectURL(objectUrl)
+      })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : '附件预览失败。') })
-    return () => { active = false }
-  }, [file?.p, file?.n])
+    return () => { active = false; if(objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [file?.p, file?.n, retry])
 
   useEffect(() => {
     if (!file) return
@@ -206,21 +221,22 @@ export default function FilePreviewModal({ file, onClose }: { file: PaperFile | 
   const download = async () => {
     if (downloading) return
     setDownloading(true)
-    setError('')
+    setActionError('')
     try {
       await downloadStoredFile(file.p, file.n || 'attachment')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '附件下载失败。')
+      setActionError(reason instanceof Error ? reason.message : '附件下载失败。')
     } finally {
       setDownloading(false)
     }
   }
 
   const openOriginal = async () => {
+    setActionError('')
     try {
       await openStoredFile(file.p, file.n || 'attachment')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '无法打开原文件。')
+      setActionError(reason instanceof Error ? reason.message : '无法打开原文件。')
     }
   }
 
@@ -229,10 +245,10 @@ export default function FilePreviewModal({ file, onClose }: { file: PaperFile | 
       <header className="file-preview-header">
         <div className="file-preview-title-block">
           <div className="file-preview-icon"><FileText size={18} /></div>
-          <div><h3>{file.n || '未命名附件'}</h3><p>{file.t || '其它'} · {preview ? formatBytes(preview.access.size) : '正在读取信息'}</p></div>
+          <div><h3>{file.n || '未命名附件'}</h3><p>{file.t || '其它'} · {preview ? formatBytes(preview.access.size) : error ? '预览未载入' : '正在读取信息'}</p></div>
         </div>
         <div className="file-preview-actions">
-          <span className="file-preview-private"><ShieldCheck size={13} /> {preview?.access.provider === 'supabase' ? '私有 Supabase' : '私有 R2'} · 临时授权</span>
+          {preview&&<span className="file-preview-private"><ShieldCheck size={13} /> 私有附件</span>}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void openOriginal()} disabled={!preview}><ExternalLink size={14} /> 原文件</button>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => void download()} disabled={downloading}><Download size={14} /> {downloading ? '下载中' : '下载'}</button>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="关闭附件预览"><X size={18} /></button>
@@ -241,10 +257,11 @@ export default function FilePreviewModal({ file, onClose }: { file: PaperFile | 
 
       <div className="file-preview-body">
         {!preview && !error && <div className="file-preview-loading"><LoaderCircle size={22} className="spinner" /><span>正在获取临时访问权限并解析文件…</span></div>}
-        {error && <div className="file-preview-error">{error}</div>}
+        {error && <div className="file-preview-error" role="alert">{error} <button type="button" className="btn btn-ghost btn-sm" onClick={()=>setRetry(n=>n+1)}>重试预览</button></div>}
+        {actionError&&<div className="file-preview-error" role="alert">{actionError}</div>}
 
-        {preview?.kind === 'pdf' && <iframe className="file-preview-frame" src={preview.access.url} title={file.n || 'PDF 预览'} />}
-        {preview?.kind === 'image' && <div className="file-preview-image-shell"><img src={preview.access.url} alt={file.n || '图片附件'} /></div>}
+        {preview?.kind === 'pdf' && <iframe className="file-preview-frame" src={preview.objectUrl} title={file.n || 'PDF 预览'} />}
+        {preview?.kind === 'image' && <div className="file-preview-image-shell"><img src={preview.objectUrl} alt={file.n || '图片附件'} /></div>}
         {preview?.kind === 'docx' && <article className="file-preview-document" dangerouslySetInnerHTML={{ __html: preview.html || '' }} />}
         {preview?.kind === 'text' && <pre className="file-preview-text">{preview.text || ''}</pre>}
         {preview?.kind === 'sheet' && <div className="file-preview-sheet-shell">
@@ -256,7 +273,7 @@ export default function FilePreviewModal({ file, onClose }: { file: PaperFile | 
       </div>
 
       <footer className="file-preview-footer">
-        <span>预览链接约 {Math.round((preview?.access.expiresIn || 600) / 60)} 分钟后失效</span>
+        {preview?.objectUrl ? <span>此副本仅在当前预览中可用</span> : preview && <span>原文件链接约 {Math.round(preview.access.expiresIn / 60)} 分钟后失效</span>}
         <span>Office 文件在当前浏览器本地解析，不上传至第三方预览服务</span>
       </footer>
     </div>

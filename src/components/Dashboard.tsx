@@ -12,6 +12,9 @@ import { findJournalProfile } from '../lib/journal-paper-sync'
 import { inferMainSubmissionStatus, inferRevisionRound } from '../lib/submission-intelligence'
 import { changedPaperFields, nextPaperUpdatedAt, rebasePaperFields } from '../lib/paper-field-merge'
 import { createOnlineBackup, importOnlineBackup } from '../lib/online-backup'
+import { parseBackupBundle } from '../lib/backup'
+import { readAcademicRows } from '../lib/academic-account-data'
+import '../styles/academic-recovery.css'
 import { DEMO_PAPERS } from '../lib/demo-data'
 import PaperCard from './PaperCard'
 import PaperForm from './PaperForm'
@@ -99,11 +102,16 @@ export default function Dashboard() {
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const [accountMenuPosition, setAccountMenuPosition] = useState({ top: 0, right: 10 })
   const [transferring, setTransferring] = useState(false)
+  const [backupPreview, setBackupPreview] = useState<{name: string; json: string; counts: number[]} | null>(null)
+  const [backupNotice, setBackupNotice] = useState<{error?: boolean; text: string} | null>(null)
+  const restoreDialogRef = useRef<HTMLDialogElement>(null)
+  const didReadPapers = useRef(false)
   const paperReadVersion = useRef(0)
   const journalReadVersion = useRef(0)
 
   const canAccessAdmin = user?.is_admin === true && !isDemo
   const effectiveLayoutMode = uiMode === 'luminous-x' ? layoutMode : 'workflow'
+  useEffect(() => { if (backupPreview && !restoreDialogRef.current?.open) restoreDialogRef.current?.showModal() }, [backupPreview])
 
   useEffect(() => {
     if (tab === 'admin' && !canAccessAdmin) setTab('dashboard')
@@ -116,7 +124,20 @@ export default function Dashboard() {
       if (!userMenuRef.current?.contains(event.target as Node) && !accountMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setUserMenuOpen(false)
+      if (event.key === 'Escape') {
+        setUserMenuOpen(false)
+        userMenuRef.current?.querySelector('button')?.focus()
+        return
+      }
+      if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return
+      if (!accountMenuRef.current?.contains(document.activeElement) && !userMenuRef.current?.contains(document.activeElement)) return
+      const choices = [...(accountMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') || [])]
+      if (!choices.length) return
+      event.preventDefault()
+      const index=choices.indexOf(document.activeElement as HTMLElement)
+      const next=event.key==='Home'||index<0&&event.key==='ArrowDown'?0:event.key==='End'||index<0?choices.length-1:
+        (index+(event.key==='ArrowDown'?1:-1)+choices.length)%choices.length
+      choices[next]?.focus()
     }
     document.addEventListener('pointerdown', onPointer)
     document.addEventListener('keydown', onKey)
@@ -174,17 +195,17 @@ export default function Dashboard() {
       setLoading(false)
       return
     }
-    const { data, error } = await supabase
-      .from('papers')
-      .select('*').eq('user_id', user?.id || '')
-      .order('submitted_date', { ascending: false, nullsFirst: false })
-    if (version !== paperReadVersion.current) return
-    if (error) {
-      console.error('Load papers error:', error)
-      setPaperLoadError('投稿记录刷新失败，仍显示最近成功读取的数据。')
-    } else {
+    if(!user?.id)return
+    try {
+      const data = await readAcademicRows<Paper>('papers',user.id)
+      if (version !== paperReadVersion.current) return
+      didReadPapers.current=true
       setPaperLoadError('')
-      setPapers(((data || []) as Paper[]).map(normalizePaperWorkflow))
+      setPapers(data.map(normalizePaperWorkflow).sort((a,b)=>(b.submitted_date||'').localeCompare(a.submitted_date||'')))
+    } catch(error) {
+      if (version !== paperReadVersion.current) return
+      console.error('Load papers error:', error)
+      setPaperLoadError(didReadPapers.current ? '投稿记录刷新失败，当前显示上次读取的数据。' : '未能读取投稿记录。请重试。')
     }
     setLoading(false)
   }, [isDemo, user?.id])
@@ -217,7 +238,7 @@ export default function Dashboard() {
   }, [tab, loadJournalProfiles])
 
   useSourceRefresh(() => Promise.all([loadPapers(), loadJournalProfiles()]),
-    !isDemo && !!user && !loading && !editing && !transferring && !showSettings && (tab === 'dashboard' || tab === 'stats'))
+    !isDemo && !!user && !loading && !editing && !transferring && !backupPreview && !showSettings && (tab === 'dashboard' || tab === 'stats'))
 
   const allAuthors = Array.from(new Set(papers.flatMap(paper => paper.authors || []))).sort()
   const matchName = user?.author_name || user?.username || ''
@@ -259,19 +280,21 @@ export default function Dashboard() {
   }
 
   const handleExport = async () => {
-    if (transferring) return
+    if (transferring || !user?.id) return
     setTransferring(true)
+    setBackupNotice(null)
     try {
-      const content = await createOnlineBackup(papers)
+      const content = await createOnlineBackup(user.id)
       const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
       const anchor = document.createElement('a')
       anchor.href = url
       anchor.download = `SubmissionHub_Backup_${localDateLabel()}.json`
       anchor.click()
       setTimeout(() => URL.revokeObjectURL(url), 0)
+      setBackupNotice({text:'记录备份已下载。附件仅保留链接，不含原文件。'})
     } catch (error) {
       console.error('Create backup failed:', error)
-      alert(error instanceof Error ? `备份失败：${error.message}` : '备份失败。')
+      setBackupNotice({error:true,text:'未能读取完整档案，未生成备份。请重试。'})
     } finally {
       setTransferring(false)
     }
@@ -286,19 +309,32 @@ export default function Dashboard() {
     input.onchange = async event => {
       const file = (event.target as HTMLInputElement).files?.[0]
       if (!file || !user) return
-      setTransferring(true)
+      setBackupNotice(null)
       try {
-        const result = await importOnlineBackup(await file.text(), user.id, papers)
-        await Promise.all([loadPapers(), loadJournalProfiles()])
-        alert(`导入完成：投稿 ${result.papers} 条、期刊 ${result.journals} 条、选题 ${result.topics} 条、草稿 ${result.drafts} 条。`)
+        const json = await file.text(), bundle = parseBackupBundle(json)
+        setBackupPreview({ name:file.name, json, counts:[bundle.papers.length,bundle.preparation?.journals.length||0,bundle.preparation?.topics.length||0,bundle.preparation?.drafts.length||0] })
       } catch (error) {
-        console.error('Import backup failed:', error)
-        alert(error instanceof Error ? `导入失败：${error.message}` : '导入失败。')
-      } finally {
-        setTransferring(false)
+        setBackupNotice({ error:true, text: error instanceof SyntaxError ? '这不是有效的 JSON 备份。未写入任何记录。' : error instanceof Error ? error.message : '文件读取失败。' })
       }
     }
     input.click()
+  }
+
+  const restoreBackup = async () => {
+    if (transferring || !user?.id || !backupPreview) return
+    setTransferring(true)
+    setBackupNotice(null)
+    try {
+      const result=await importOnlineBackup(backupPreview.json,user.id)
+      await Promise.all([loadPapers(),loadJournalProfiles()])
+      setBackupPreview(null)
+      const total=Object.values(result).reduce((sum,count)=>sum+count,0)
+      setBackupNotice({text:total ? `恢复完成：新增投稿 ${result.papers}、期刊 ${result.journals}、选题 ${result.topics}、草稿 ${result.drafts}。` : '这些记录已存在，无需重复恢复。'})
+    } catch(error) {
+      console.error('Restore backup failed:',error)
+      await Promise.all([loadPapers(),loadJournalProfiles()])
+      setBackupNotice({error:true,text:'恢复未完成。可用同一备份重试，已经写入的记录会自动跳过。'})
+    } finally { setTransferring(false) }
   }
 
   const filterLabel =
@@ -313,11 +349,11 @@ export default function Dashboard() {
         <input className="search-input" placeholder="搜索标题、期刊、作者、稿件编号、DOI、引用格式或附件..." value={search} onChange={event => setSearch(event.target.value)} autoFocus />
       </div>
       <div className="dropdown smart-filter-dropdown">
-        <button className="btn btn-ghost btn-sm" onClick={() => setShowFilterDrop(!showFilterDrop)} style={{ gap: 6 }}><Filter size={13} /> {filterLabel} <ChevronDown size={12} /></button>
-        <div className="dropdown-menu" style={{ display: showFilterDrop ? 'flex' : 'none' }}>
-          <div className={`dropdown-item ${viewFilter === 'all' ? 'active' : ''}`} onClick={() => { setViewFilter('all'); setShowFilterDrop(false) }}>查看全部记录</div>
-          <div className={`dropdown-item ${viewFilter === 'me' ? 'active' : ''}`} onClick={() => { setViewFilter('me'); setShowFilterDrop(false) }}>仅看我的 ({matchName || user?.username})</div>
-          {allAuthors.length > 0 && <><div className="dropdown-sep">指定作者</div>{allAuthors.filter(author => !sameName(author, user?.username || '') && !sameName(author, user?.author_name || '')).map(author => <div key={author} className={`dropdown-item ${viewFilter === 'author' && filterAuthor === author ? 'active' : ''}`} onClick={() => { setViewFilter('author'); setFilterAuthor(author); setShowFilterDrop(false) }}>{author}</div>)}</>}
+        <button type="button" className="btn btn-ghost btn-sm" aria-label={'按作者筛选：'+filterLabel} aria-expanded={showFilterDrop} onClick={() => setShowFilterDrop(!showFilterDrop)} style={{ gap: 6 }}><Filter size={13} /> {filterLabel} <ChevronDown size={12} /></button>
+        <div className="dropdown-menu" role="group" aria-label="作者筛选选项" style={{ display: showFilterDrop ? 'flex' : 'none' }}>
+          <button type="button" className={`dropdown-item ${viewFilter === 'all' ? 'active' : ''}`} onClick={() => { setViewFilter('all'); setShowFilterDrop(false) }}>查看全部记录</button>
+          <button type="button" className={`dropdown-item ${viewFilter === 'me' ? 'active' : ''}`} onClick={() => { setViewFilter('me'); setShowFilterDrop(false) }}>仅看我的 ({matchName || user?.username})</button>
+          {allAuthors.length > 0 && <><div className="dropdown-sep">指定作者</div>{allAuthors.filter(author => !sameName(author, user?.username || '') && !sameName(author, user?.author_name || '')).map(author => <button type="button" key={author} className={`dropdown-item ${viewFilter === 'author' && filterAuthor === author ? 'active' : ''}`} onClick={() => { setViewFilter('author'); setFilterAuthor(author); setShowFilterDrop(false) }}>{author}</button>)}</>}
         </div>
       </div>
       {hasActiveTools && <button className="btn btn-ghost btn-sm toolbar-clear" onClick={clearTools}>清除条件</button>}
@@ -399,13 +435,11 @@ export default function Dashboard() {
             {tab === 'dashboard' && <div className={`header-toolbox ${showTools ? 'open' : ''}`}><button className={`btn btn-ghost btn-sm toolbar-toggle ${hasActiveTools ? 'active' : ''}`} onClick={() => { setShowTools(!showTools); setShowFilterDrop(false) }}><Filter size={13} /> 检索筛选 <span className="toolbar-count-mini">{filtered.length}</span> <ChevronDown size={12} className={showTools ? 'rotated' : ''} /></button>{toolPanel}</div>}
             <div className="header-utility-grid">
               <button className="btn btn-ghost btn-sm btn-icon theme-toggle-btn" onClick={cycleTheme} title={mode === 'light' ? '浅色模式' : mode === 'dark' ? '深色模式' : '跟随系统'}>{mode === 'light' ? <Sun size={15} /> : mode === 'dark' ? <Moon size={15} /> : <Monitor size={15} />}</button>
-              {!isDemo && <button className="btn btn-ghost btn-sm" onClick={handleImport} disabled={transferring} title="导入完整备份"><Upload size={14} /> 导入</button>}
-              {!isDemo && <button className="btn btn-ghost btn-sm" onClick={() => void handleExport()} disabled={transferring} title="备份投稿和准备数据"><Download size={14} /> {transferring ? '处理中' : '备份'}</button>}
             </div>
             {!isDemo && tab === 'dashboard' && <button className="btn btn-primary btn-sm lx-new-paper" onClick={() => openPaperForm('new')}><Plus size={14} /> 新建投稿</button>}
             {user && <div className="header-user-menu" ref={userMenuRef}>
               <button type="button" className="header-user header-user-trigger" aria-haspopup="menu" aria-expanded={userMenuOpen}
-                onClick={() => setUserMenuOpen(open => !open)} title="账户菜单">
+                onClick={() => setUserMenuOpen(open => !open)} title="账户菜单" aria-label="账户菜单">
                 {user.avatar_url ? <img src={user.avatar_url} alt="" /> : <UserCircle size={21}/>}
                 <span>{user.display_name || user.username}</span><ChevronDown size={13} className={userMenuOpen ? 'rotated' : ''}/>
               </button>
@@ -413,6 +447,10 @@ export default function Dashboard() {
                 <div className="header-account-identity">{user.display_name || user.username}<small>Submission Hub</small></div>
                 {!isDemo && <button type="button" role="menuitem" onClick={() => { setUserMenuOpen(false); setShowSettings(true) }}>
                   <Settings size={15}/> 个人设置</button>}
+                {!isDemo && <>
+                  <button type="button" role="menuitem" disabled={transferring} onClick={() => {setUserMenuOpen(false);void handleExport()}}><Download size={15}/> 导出记录备份</button>
+                  <button type="button" role="menuitem" disabled={transferring} onClick={() => {setUserMenuOpen(false);handleImport()}}><Upload size={15}/> 从备份恢复</button>
+                </>}
                 {canAccessAdmin && <button type="button" role="menuitem" onClick={()=>{setUserMenuOpen(false);setLedgerAiOpen(true)}}><FileText size={15}/> 账单智能识别</button>}
                 {canAccessAdmin && <a role="menuitem" href="?view=ai-settings" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><Settings size={15}/> 共享 AI 模型库 <ExternalLink size={12}/></a>}
                 {canAccessAdmin && <a role="menuitem" href="https://qihub.pages.dev/" target="_blank" rel="noopener noreferrer" onClick={()=>setUserMenuOpen(false)}><ExternalLink size={15}/> QiHub 工作台</a>}
@@ -434,6 +472,20 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {backupNotice && !backupPreview && <div className="academic-backup-notice" role={backupNotice.error?'alert':'status'}>
+        <span>{backupNotice.text}</span><button type="button" className="btn btn-ghost btn-icon" aria-label="关闭备份提示" onClick={()=>setBackupNotice(null)}><X size={16}/></button>
+      </div>}
+      {backupPreview && <dialog ref={restoreDialogRef} className="academic-restore-dialog" aria-labelledby="academic-restore-title"
+        onCancel={e=>{e.preventDefault();if(!transferring){setBackupPreview(null);setBackupNotice(null)}}}>
+        <header><h2 id="academic-restore-title">核对备份记录</h2><p>{backupPreview.name}</p></header>
+        <dl>{['投稿','期刊','选题','草稿'].map((name,i)=><div key={name}><dt>{name}</dt><dd>{backupPreview.counts[i]}</dd></div>)}</dl>
+        <p>恢复到当前账户。已有记录保留，附件链接会保留，但此备份不含附件原文件。</p>
+        {backupNotice?.error&&<p role="alert">{backupNotice.text}</p>}
+        <footer>
+          <button type="button" className="btn btn-ghost" autoFocus disabled={transferring} onClick={()=>{setBackupPreview(null);setBackupNotice(null)}}>取消</button>
+          <button type="button" className="btn btn-primary" disabled={transferring} onClick={()=>void restoreBackup()}>{transferring?'正在恢复':backupNotice?.error?'重试恢复':'确认恢复'}</button>
+        </footer>
+      </dialog>}
       {uiMode === 'luminous-x' && tab !== 'journals' && tab !== 'mail' && <LuminousXStatusBar
         modeLabel={TAB_LABELS[tab]}
         subtitle={TAB_SUBTITLES[tab]}
@@ -463,7 +515,7 @@ export default function Dashboard() {
           <MetricCard icon="📊" value={papers.length} label="总计" helper="全部记录" color="var(--text-primary)" tone="var(--bg-elevated)" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
         </div>
         <ActionCenter papers={papers} onOpen={isDemo ? undefined : openPaperForm} />
-        {paperCollection}
+        {(!paperLoadError || didReadPapers.current || isDemo) && paperCollection}
       </>}
 
       <Suspense fallback={workspaceLoading}>

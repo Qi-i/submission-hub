@@ -7,6 +7,7 @@ import { inferMainSubmissionStatus } from '../lib/submission-intelligence'
 import type { Paper, PaperFile } from '../lib/types'
 import { CAS_OPTIONS, FILE_TYPE_OPTIONS, JCR_OPTIONS, NEXT_ACTION_OPTIONS, REMINDER_LEVELS, STATUSES, SUBMISSION_SYSTEM_OPTIONS, inferNextAction } from '../lib/types'
 import Timeline from './Timeline'
+import { latestTimelineState, normalizeTimelineText } from '../lib/academic-timeline'
 
 type FormState = {
   title: string; title_zh: string; journal: string; lang: string; status: string;
@@ -74,17 +75,6 @@ function initial(paper: Paper | 'new', currentUsername: string): FormState {
     submitted_date: paper.submitted_date || '', resolve_date: paper.resolve_date || '', deadline: paper.deadline || '', timeline: paper.timeline || '',
     followup_log: paper.followup_log || '', notes: paper.notes || '', files: (paper.files || []).map(file => ({ ...file, t: file.t || '其它' })),
   }
-}
-
-function latestTimelineState(timeline: string, fallbackStatus: string, fallbackDate: string) {
-  const rows = timeline.split('\n').map(row => row.trim()).filter(Boolean)
-  if (!rows.length) return { status: fallbackStatus || null, date: fallbackDate || null }
-  const last = rows[rows.length - 1]
-  const match = last.match(/^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})\s*(.*)$/)
-  if (!match) return { status: last || fallbackStatus || null, date: fallbackDate || null }
-  const date = match[1].replace(/[/.]/g, '-').replace(/-(\d)-/g, '-0$1-').replace(/-(\d)$/g, '-0$1')
-  const status = (match[2] || '').trim().split(/\s+-\s+/)[0]?.trim() || fallbackStatus || null
-  return { status, date }
 }
 
 function createsVersionCycle(currentId: string, candidateId: string, allPapers: Paper[]) {
@@ -276,7 +266,7 @@ export default function PaperFormArchive({ paper, allPapers, currentUsername, on
         authors, corresponding_author: correspondingAuthor,
         submitted_date: form.submitted_date || null, resolve_date: form.resolve_date || null, deadline: form.deadline || null,
         tracking_url: form.tracking_url.trim() || null, published_url: form.published_url.trim() || null,
-        timeline: form.timeline.trim() || null, notes: form.notes.trim() || null, prev_id: form.prev_id || null,
+        timeline: normalizeTimelineText(form.timeline) || null, notes: form.notes.trim() || null, prev_id: form.prev_id || null,
         files: normalizedFiles.length ? normalizedFiles : null, updated_at: new Date().toISOString(),
       })
     } catch (error) {
@@ -334,7 +324,7 @@ export default function PaperFormArchive({ paper, allPapers, currentUsername, on
 
       <Section title="成果归档" subtitle="DOI、卷期页码、引用格式" tone="green"><div className="compact-grid two"><Field label="见刊 / 在线发表 URL"><input className="input" value={form.published_url} onChange={event => set('published_url', event.target.value)} placeholder="https://..." /></Field><Field label="DOI"><input className="input" value={form.doi} onChange={event => set('doi', event.target.value)} placeholder="10.xxxx/xxxxx" /></Field></div><Field label="卷期页码 / 在线发表信息" wide><input className="input" value={form.publication_info} onChange={event => set('publication_info', event.target.value)} placeholder="如：50(8), 123–145；Article 70113；Online first" /></Field><Field label="标准引用格式" wide><textarea className="textarea" value={form.citation} onChange={event => set('citation', event.target.value)} placeholder="可粘贴 GB/T、APA 或期刊要求的引用格式" /></Field></Section>
 
-      <Section title="文件与备注" subtitle={onUploadFile ? '私有云附件可预览、下载、替换；移除后保存即同步删除' : '离线版仅记录文件名称和可选外部链接'} tone="slate">
+      <Section title="文件与备注" subtitle={onUploadFile ? '可预览、下载或替换；移除仅解除本稿关联' : '离线版仅记录文件名称和可选外部链接'} tone="slate">
         <div className="compact-file-head"><span>文件归档</span><button type="button" className="btn btn-ghost btn-sm" disabled={uploading !== null} onClick={addFile}>+ 添加文件</button></div>
         {form.files.length === 0 && <div className="compact-file-empty">暂无附件，可添加投稿稿、检索证明、见刊文章等文件。</div>}
         {form.files.length > 0 && <div className="compact-files">{form.files.map((file, index) => {
@@ -355,7 +345,7 @@ export default function PaperFormArchive({ paper, allPapers, currentUsername, on
               <button type="button" className="file-action-btn" title="在线预览" aria-label={`预览 ${file.n || '附件'}`} disabled={!readable || busy} onClick={() => previewFile(file)}><Eye size={14} /></button>
               <button type="button" className="file-action-btn" title="下载原文件" aria-label={`下载 ${file.n || '附件'}`} disabled={!downloadable || busy} onClick={() => void downloadFile(file)}><Download size={14} /></button>
               {onUploadFile && <button type="button" className="file-action-btn" title={file.p ? '替换文件' : '上传文件'} aria-label={file.p ? `替换 ${file.n || '附件'}` : '上传附件'} disabled={uploading !== null} onClick={() => void upload(index)}><Upload size={14} /></button>}
-              <button type="button" className="file-action-btn danger" title="移除；保存后同步删除云端文件" aria-label={`移除 ${file.n || '附件'}`} disabled={uploading !== null} onClick={() => removeFile(index)}><Trash2 size={14} /></button>
+              <button type="button" className="file-action-btn danger" title="从本稿移除；已归档原件保留" aria-label={`移除 ${file.n || '附件'}`} disabled={uploading !== null} onClick={() => removeFile(index)}><Trash2 size={14} /></button>
             </div>
           </div>
         })}</div>}

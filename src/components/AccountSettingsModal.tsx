@@ -44,7 +44,7 @@ function initials(value: string) {
 }
 
 export default function AccountSettingsModal({ onClose }: { onClose: () => void }) {
-  const { user, updateAuthorName, linkGithubIdentity, setAccountPassword, getLinkedProviders } = useAuth()
+  const { user, updateAuthorName, linkGithubIdentity, setAccountPassword } = useAuth()
   const [displayName, setDisplayName] = useState(user?.display_name || user?.username || '')
   const [authorName, setAuthorName] = useState(user?.author_name || '')
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
@@ -56,6 +56,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
   const [emailConfirmed, setEmailConfirmed] = useState(false)
   const [loadingProviders, setLoadingProviders] = useState(true)
   const [providerLoadFailed, setProviderLoadFailed] = useState(false)
+  const [providerRetry, setProviderRetry] = useState(0)
   const [activeAction, setActiveAction] = useState<ActiveAction>(null)
   const [feedback, setFeedback] = useState<Feedback>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -69,11 +70,14 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
 
   useEffect(() => {
     let active = true
-    void Promise.all([getLinkedProviders(), supabase.auth.getUser()])
-      .then(([nextProviders, authResult]) => {
+    setLoadingProviders(true)
+    setProviderLoadFailed(false)
+    void supabase.auth.getUser()
+      .then(authResult => {
         if (!active) return
         if (authResult.error) throw authResult.error
-        setProviders(nextProviders)
+        if (!authResult.data.user || authResult.data.user.id !== user?.id) throw new Error('账户状态已变化，请重新登录。')
+        setProviders(Array.from(new Set(authResult.data.user.identities?.map(identity=>identity.provider) || [])))
         setEmailAddress(authResult.data.user?.email || '')
         setEmailConfirmed(Boolean(authResult.data.user?.email_confirmed_at))
         setProviderLoadFailed(false)
@@ -81,13 +85,12 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
       .catch(error => {
         if (!active) return
         setProviderLoadFailed(true)
-        setFeedback({ kind: 'error', text: messageFrom(error, '无法读取账户登录方式，请稍后重试。') })
       })
       .finally(() => {
         if (active) setLoadingProviders(false)
       })
     return () => { active = false }
-  }, [])
+  }, [user?.id,providerRetry])
 
   const githubLinked = providers.includes('github')
   const busy = activeAction !== null
@@ -299,6 +302,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
             <div className="field">
               <input
                 className="input"
+                aria-label="论文署名"
                 value={authorName}
                 onChange={event => setAuthorName(event.target.value)}
                 placeholder="例如：Zhang Wei"
@@ -318,10 +322,10 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
             <div className="account-settings-section-header"><Mail size={16} /> 邮箱登录</div>
             <div className="account-settings-identity-row">
               <div>
-                <strong>{loadingProviders ? '正在读取账户邮箱…' : emailAddress || '未读取到邮箱'}</strong>
-                <span>{emailConfirmed ? '邮箱已验证，可使用密码或一次性登录链接。' : '邮箱尚未验证，密码与登录链接可能不可用。'}</span>
+                <strong>{loadingProviders ? '正在读取账户邮箱…' : providerLoadFailed ? '未能读取账户邮箱' : emailAddress || '未设置邮箱'}</strong>
+                <span>{loadingProviders ? '' : providerLoadFailed ? '重新读取后可查看验证状态。' : emailConfirmed ? '邮箱已验证，可使用密码或一次性登录链接。' : '邮箱尚未验证。'}</span>
               </div>
-              <span className={`account-settings-status ${emailConfirmed ? 'success' : ''}`}>{loadingProviders ? '检查中' : emailConfirmed ? '已验证' : '待验证'}</span>
+              <span className={`account-settings-status ${emailConfirmed&&!providerLoadFailed ? 'success' : ''}`}>{loadingProviders ? '检查中' : providerLoadFailed ? '读取失败' : emailConfirmed ? '已验证' : '待验证'}</span>
             </div>
           </section>
 
@@ -332,10 +336,11 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
             </div>
             <div className="account-settings-help">绑定后，GitHub 登录与邮箱登录将进入同一账户，共享全部投稿数据。</div>
             <div className="account-settings-action-row">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void linkGithub()} disabled={loadingProviders || providerLoadFailed || githubLinked || busy}>
+              {providerLoadFailed?<button type="button" className="btn btn-ghost btn-sm" onClick={()=>setProviderRetry(n=>n+1)} disabled={busy}>重新读取登录方式</button>:
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void linkGithub()} disabled={loadingProviders || githubLinked || busy}>
                 {activeAction === 'github' ? <LoaderCircle size={14} className="account-settings-spinner" /> : <Github size={14} />}
                 {githubLinked ? 'GitHub 已绑定' : activeAction === 'github' ? '正在跳转' : '绑定 GitHub'}
-              </button>
+              </button>}
             </div>
           </section>
 

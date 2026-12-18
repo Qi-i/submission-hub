@@ -72,6 +72,7 @@ function initialOpen(items: ActionItem[]) {
 export default function ActionCenter({ papers, onOpen, limit = 5 }: Props) {
   const items = buildItems(papers)
   const [open, setOpen] = useState(() => initialOpen(items))
+  const [showAll, setShowAll] = useState(false)
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, String(open)) } catch { /* ignore */ }
@@ -79,7 +80,7 @@ export default function ActionCenter({ papers, onOpen, limit = 5 }: Props) {
 
   if (!items.length) return null
 
-  const visible = items.slice(0, limit)
+  const visible = showAll ? items : items.slice(0, limit)
   const counts = {
     urgent: items.filter(item => item.level === 'urgent').length,
     warn: items.filter(item => item.level === 'warn').length,
@@ -123,7 +124,11 @@ export default function ActionCenter({ papers, onOpen, limit = 5 }: Props) {
             )
           })}
         </div>
-        {items.length > visible.length && <div className="action-center-more">另有 {items.length - visible.length} 条事项，可在稿件卡片中查看。</div>}
+        {items.length > limit && <div className="action-center-more">
+          <button type="button" className="btn btn-ghost btn-sm" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>
+            {showAll ? "收起其余事项" : `查看其余 ${items.length - limit} 条事项`}
+          </button>
+        </div>}
       </div>}
     </section>
   )

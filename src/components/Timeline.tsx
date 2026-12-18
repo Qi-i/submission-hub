@@ -83,10 +83,10 @@ function parseLine(line: string): TimelineDraft {
 }
 
 function formatLine(draft: TimelineDraft) {
-  const date = draft.date ? toDisplayDate(draft.date) : toDisplayDate(today())
+  const date = draft.date ? toDisplayDate(draft.date) : ''
   const event = draft.event.trim() || '未命名事件'
   const note = draft.note.trim()
-  return `${date} ${note ? `${event} - ${note}` : event}`
+  return [date, note ? `${event} - ${note}` : event].filter(Boolean).join(' ')
 }
 
 function timeValue(date?: string) {
@@ -94,7 +94,9 @@ function timeValue(date?: string) {
   const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/)
   if (!match) return NaN
   const time = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-  return Number.isFinite(time) ? time : NaN
+  const normalized = new Date(time)
+  return normalized.getUTCFullYear() === Number(match[1]) && normalized.getUTCMonth() + 1 === Number(match[2]) &&
+    normalized.getUTCDate() === Number(match[3]) ? time : NaN
 }
 
 function daysBetween(start: number, end: number) {
@@ -405,15 +407,15 @@ export default function Timeline({ value, onChange, customOpts, onAddCustomOpt }
                 <div className="timeline-content timeline-content-editable">
                   {editing ? (
                     <div className="timeline-edit-form">
-                      <input type="date" className="input" value={editDraft.date} onChange={event => setEditDraft(previous => ({ ...previous, date: event.target.value }))} />
-                      <input className="input" list="timeline-event-options" placeholder="状态 / 事件" value={editDraft.event} onChange={event => setEditDraft(previous => ({ ...previous, event: event.target.value }))} />
-                      <input className="input" placeholder="备注，可空" value={editDraft.note} onChange={event => setEditDraft(previous => ({ ...previous, note: event.target.value }))} />
+                      <input type="date" aria-label="修改事件日期" className="input" value={editDraft.date} onChange={event => setEditDraft(previous => ({ ...previous, date: event.target.value }))} />
+                      <input className="input" aria-label="修改事件名称" list="timeline-event-options" placeholder="状态 / 事件" value={editDraft.event} onChange={event => setEditDraft(previous => ({ ...previous, event: event.target.value }))} />
+                      <input className="input" aria-label="修改事件备注" placeholder="备注，可空" value={editDraft.note} onChange={event => setEditDraft(previous => ({ ...previous, note: event.target.value }))} />
                       <button type="button" className="btn btn-primary btn-sm" onClick={saveEdit}><Check size={13} /> 保存</button>
                       <button type="button" className="btn btn-ghost btn-sm" onClick={cancelEdit}><X size={13} /> 取消</button>
                     </div>
                   ) : (
                     <>
-                      <span className="timeline-date">{item.date ? toDisplayDate(item.date) : '未定日期'}</span>
+                      <span className="timeline-date">{Number.isFinite(currentTime) ? toDisplayDate(item.date) : '未定日期'}</span>
                       <span className="timeline-event-cell"><b>{item.event || '未命名事件'}</b>{item.note && <em>{item.note}</em>}</span>
                       <span className="timeline-duration-cell">{intervalDays === null ? '—' : `${intervalDays} 天`}</span>
                       <span className="timeline-duration-cell timeline-total-cell">{cumulativeDays === null ? '—' : `${cumulativeDays} 天`}</span>
@@ -447,20 +449,20 @@ export default function Timeline({ value, onChange, customOpts, onAddCustomOpt }
 
       <datalist id="timeline-event-options">{allOpts.map(option => <option key={option} value={option} />)}</datalist>
 
-      <div className="timeline-add-row">
-        <input type="date" className="input" value={draft.date} onChange={event => setDraft(previous => ({ ...previous, date: event.target.value }))} />
+      {!showRaw && <div className="timeline-add-row">
+        <input type="date" aria-label="新事件日期" className="input" value={draft.date} onChange={event => setDraft(previous => ({ ...previous, date: event.target.value }))} />
         <input className="input" list="timeline-event-options" placeholder="选择或输入审稿状态" value={draft.event} onChange={event => setDraft(previous => ({ ...previous, event: event.target.value }))} />
         <input className="input" placeholder="备注，可空" value={draft.note} onChange={event => setDraft(previous => ({ ...previous, note: event.target.value }))} />
         <button type="button" className="btn btn-primary btn-sm" onClick={addNode} disabled={!draft.event.trim()}><Plus size={13} /> 添加记录</button>
-      </div>
+      </div>}
 
       <div className="timeline-tools-row">
         <button type="button" className="timeline-link-btn" onClick={addCustomEvtType}>新增自定义事件类型</button>
         <span />
-        <button type="button" className="timeline-link-btn" onClick={() => setShowRaw(!showRaw)}>{showRaw ? '切回可视化编辑' : '原始文本编辑'}</button>
+        <button type="button" className="timeline-link-btn" onClick={() => { if (showRaw) commitLines(parseLines(value)); else cancelEdit(); setShowRaw(!showRaw) }}>{showRaw ? '切回可视化编辑' : '原始文本编辑'}</button>
       </div>
 
-      {showRaw && <textarea className="textarea" rows={5} value={value} onChange={event => onChange(sortLines(parseLines(event.target.value)).join('\n'))} placeholder="每行一条记录，例如：2026/05/14 With Editor - 修回稿进入编辑处理" />}
+      {showRaw && <textarea aria-label="时间线原始文本" className="textarea" rows={5} value={value} onChange={event => onChange(event.target.value)} placeholder="每行一条记录，例如：2026/05/14 With Editor - 修回稿进入编辑处理" />}
     </div>
   )
 }

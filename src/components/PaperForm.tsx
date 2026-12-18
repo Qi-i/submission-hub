@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { lookupJournalRanks } from '../lib/journal-rank-client'
 import type { JournalProfile } from '../lib/preparation'
+import { useAuth } from '../lib/auth'
+import { readAcademicRows } from '../lib/academic-account-data'
 import { supabase } from '../lib/supabase'
 import type { PaperFile } from '../lib/types'
 import { deleteStoredFiles, downloadStoredFile, isManagedStoredFile, uploadFile } from '../lib/storage'
@@ -22,32 +24,27 @@ async function cleanupStoredFiles(paths: string[], context: string) {
 }
 
 export default function PaperForm(props: Props) {
+  const { user } = useAuth()
   const [journalProfiles, setJournalProfiles] = useState<JournalProfile[]>([])
   const [previewFile, setPreviewFile] = useState<PaperFile | null>(null)
-  const initialManagedPaths = useRef(new Set(managedPaths(props.paper === 'new' ? null : props.paper.files)))
   const newlyUploadedPaths = useRef(new Set<string>())
   const abandoned = useRef(false)
 
   useEffect(() => {
     let active = true
-    void (supabase.from('journal_profiles') as any)
-      .select('*')
-      .order('updated_at', { ascending: false })
-      .then(({ data, error }: { data?: JournalProfile[]; error?: unknown }) => {
+    if (!user?.id) return
+    void readAcademicRows<JournalProfile>('journal_profiles',user.id)
+      .then(data => {
         if (!active) return
-        if (error) {
-          console.error('Load journal profiles for paper form failed:', error)
-          return
-        }
-        setJournalProfiles((data || []).map(profile => ({
+        setJournalProfiles(data.sort((a,b)=>(b.updated_at||'').localeCompare(a.updated_at||'')).map(profile => ({
           ...profile,
           third_party_links: Array.isArray(profile.third_party_links) ? profile.third_party_links : [],
           subject_tags: Array.isArray(profile.subject_tags) ? profile.subject_tags : [],
           indexing: Array.isArray(profile.indexing) ? profile.indexing : [],
         })))
-      })
+      }).catch(error => {if(active)console.error('Load journal profiles for paper form failed:',error)})
     return () => { active = false }
-  }, [])
+  }, [user?.id])
 
   const handleUploadFile = async (file: File) => {
     const result = await uploadFile(file)
@@ -63,12 +60,10 @@ export default function PaperForm(props: Props) {
     await props.onSave(data)
 
     const currentManaged = new Set(managedPaths(files))
-    const obsolete = Array.from(new Set([
-      ...initialManagedPaths.current,
-      ...newlyUploadedPaths.current,
-    ])).filter(path => !currentManaged.has(path))
+    // Removing a reference must not delete a published object: other records,
+    // devices or exported backups can refer to the same attachment.
+    const obsolete = Array.from(newlyUploadedPaths.current).filter(path => !currentManaged.has(path))
     await cleanupStoredFiles(obsolete, 'Clean removed paper attachments')
-    initialManagedPaths.current = currentManaged
     newlyUploadedPaths.current.clear()
   }
 
@@ -81,17 +76,9 @@ export default function PaperForm(props: Props) {
 
   const handleDelete: Props['onDelete'] = async id => {
     await props.onDelete(id)
-    const { data, error } = await (supabase.from('papers') as any).select('id').eq('id', id).maybeSingle()
-    if (error) {
-      console.error('Verify paper deletion before attachment cleanup failed:', error)
-      return
-    }
-    if (!data) {
-      await cleanupStoredFiles(Array.from(new Set([
-        ...initialManagedPaths.current,
-        ...newlyUploadedPaths.current,
-      ])), 'Clean deleted paper attachments')
-    }
+    if(!user?.id||!newlyUploadedPaths.current.size)return
+    const {data,error}=await supabase.from('papers').select('id').eq('id',id).eq('user_id',user.id).maybeSingle()
+    if(!data&&!error)await cleanupStoredFiles(Array.from(newlyUploadedPaths.current), 'Clean only unsaved attachments on paper deletion')
   }
 
   const handleDownloadFile = async (file: PaperFile) => {
