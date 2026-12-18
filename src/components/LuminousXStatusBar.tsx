@@ -8,7 +8,7 @@ type PageKey = 'preparation' | 'journals' | 'dashboard' | 'stats' | 'admin'
 
 interface Props {
   modeLabel: string
-  recordCount: number
+  recordCount: number | null
   subtitle: string
   layoutMode?: LuminousXLayoutMode
   onLayoutModeChange?: (mode: LuminousXLayoutMode) => void
@@ -83,7 +83,7 @@ export default function LuminousXStatusBar({
 
       <div className="lx-status-count">
         <small>{countLabel}</small>
-        <span><b>{recordCount}</b><em>{countUnit}</em></span>
+        <span>{recordCount === null ? <b aria-label="数量尚未读取">—</b> : <><b>{recordCount}</b><em>{countUnit}</em></>}</span>
       </div>
     </section>
   )

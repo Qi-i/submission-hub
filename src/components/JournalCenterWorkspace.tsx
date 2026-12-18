@@ -45,6 +45,7 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
   const [journals, setJournals] = useState<JournalProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [readError, setReadError] = useState(false)
+  const didRead = useRef(false)
   const [search, setSearch] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [editor, setEditor] = useState<JournalProfile | 'new' | null>(null)
@@ -54,7 +55,7 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
     const version = ++readVersion.current
     if (showLoading) setLoading(true)
     try {
-      if (guest) { setJournals(guestPreparationStore.getPreparationSnapshot().journals.map(normalizeJournal)); return }
+      if (guest) { setJournals(guestPreparationStore.getPreparationSnapshot().journals.map(normalizeJournal)); didRead.current=true; setReadError(false); return }
       const [profiles, papers] = await Promise.all([
         readRecentAcademicRows<JournalProfile>('journal_profiles', userId),
         readRecentAcademicRows<Paper>('papers', userId),
@@ -70,7 +71,7 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
           current = legacyInsert.error ? [...automatic.map(normalizeJournal), ...current] : [...((legacyInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
         }
       }
-      if (version === readVersion.current) { setJournals(current); setReadError(false) }
+      if (version === readVersion.current) { setJournals(current); didRead.current=true; setReadError(false) }
     } catch (error) {
       if (version !== readVersion.current) return
       setReadError(true)
@@ -121,7 +122,7 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
     {uiMode === 'luminous-x' && <LuminousXStatusBar
       modeLabel="期刊中心"
       subtitle="集中管理期刊档案、投稿入口、评价指标、费用与横向比较。"
-      recordCount={journals.length}
+      recordCount={didRead.current ? journals.length : null}
     />}
 
     <header className="journal-center-toolbar">

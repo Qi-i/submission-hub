@@ -35,7 +35,7 @@ try{
     const tables={papers:[],journal_profiles:[],research_topics:[],manuscript_drafts:[]}
     const routes=[]
     let backupLarge=false, failed=false, attemptJournalFailure=false, previewDenied=false, proxyReads=0
-    let providerError=false, journalReadFailure=false, catalogAudit=false, failCatalogOffset=-1, pauseCatalogPage=null
+    let providerError=false, journalReadFailure=false, catalogAudit=false, failCatalogOffset=-1, pauseCatalogPage=null, initialPaperFailure=true
     const gap=250
     const fixtureImages=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZioAAAAASUVORK5CYII=','base64')
     await context.route('**/*',async route=>{
@@ -66,6 +66,7 @@ try{
       routes.push({name,verb,owner:url.searchParams.get('user_id'),limit:url.searchParams.get('limit'),offset:url.searchParams.get('offset')})
       assert.equal(req.headers().authorization,'Bearer '+authToken)
       if(verb==='GET'){
+        if(initialPaperFailure&&name==='papers')return send({message:'fixture paper archive unavailable'},400)
         if(journalReadFailure&&name==='journal_profiles')return send({message:'fixture cloud unavailable'},503)
         if(catalogAudit&&name==='journal_profiles'&&Number(url.searchParams.get('offset')||0)===failCatalogOffset)return send({message:'fixture page unavailable'},400)
         const id=url.searchParams.get('id')
@@ -109,6 +110,16 @@ try{
     await page.locator('#auth-password').fill('synthetic-password')
     await page.locator('form button[type=submit]').click()
     const todos=page.getByRole('region',{name:'需处理事项'})
+    await page.getByRole('alert').getByText(/未能读取投稿记录/).waitFor()
+    assert.equal(await todos.count(),0,'A failed read is not zero manuscripts')
+    await page.locator('[data-main-nav-key="stats"]').click()
+    const failedStats=page.getByRole('alert').filter({hasText:'未能读取投稿记录'})
+    await failedStats.waitFor()
+    assert.equal(await page.getByLabel('数量尚未读取').count(),1)
+    initialPaperFailure=false
+    await failedStats.getByRole('button',{name:'重新读取'}).click()
+    await failedStats.waitFor({state:'hidden'})
+    await page.locator('[data-main-nav-key="dashboard"]').click()
     await todos.waitFor()
     await page.locator('[data-main-nav-key="dashboard"]').waitFor()
     assert.ok(await page.getByRole('button',{name:'账户菜单',exact:true}).isVisible())
@@ -228,6 +239,7 @@ try{
     if(proof){await page.waitForTimeout(1000);await page.screenshot({path:path.join(proof,width+'-catalog-failure.png')})}
     await library.getByRole('alert').waitFor()
     assert.equal(await library.getByText('暂无期刊档案。').count(),0)
+    assert.equal(await library.getByLabel('数量尚未读取').count(),1)
     journalReadFailure=false
     await library.getByRole('button',{name:'重新读取'}).click()
     await library.getByText('QA Catalog 312',{exact:true}).first().waitFor()
@@ -262,6 +274,11 @@ try{
     await page.waitForFunction(()=>!document.querySelector('.journal-center-workspace'))
     await page.waitForTimeout(500)
     assert.ok(routes.slice(start).some(r=>r.name==='journal_profiles'&&r.offset==='200'),'Preparation must read later catalog pages, too')
+    assert.equal(tables.journal_profiles.length,313)
+    start=routes.length
+    await page.locator('[data-main-nav-key="dashboard"]').click()
+    await page.waitForTimeout(600)
+    assert.ok(routes.slice(start).some(r=>r.name==='journal_profiles'&&r.offset==='300'),'Dashboard metadata must include the complete catalog')
     assert.equal(tables.journal_profiles.length,313)
     console.log(width+': 313 journal profiles recovered; 100-row cap; second-page failure kept prior complete view; stale retry ignored; zero duplicate journals')
     assert.deepEqual(errors,[])

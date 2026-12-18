@@ -13,7 +13,7 @@ import { inferMainSubmissionStatus, inferRevisionRound } from '../lib/submission
 import { changedPaperFields, nextPaperUpdatedAt, rebasePaperFields } from '../lib/paper-field-merge'
 import { createOnlineBackup, importOnlineBackup } from '../lib/online-backup'
 import { parseBackupBundle } from '../lib/backup'
-import { readAcademicRows } from '../lib/academic-account-data'
+import { readAcademicRows, readRecentAcademicRows } from '../lib/academic-account-data'
 import '../styles/academic-recovery.css'
 import { DEMO_PAPERS } from '../lib/demo-data'
 import PaperCard from './PaperCard'
@@ -83,6 +83,7 @@ export default function Dashboard() {
   const [journalProfiles, setJournalProfiles] = useState<JournalProfile[]>([])
   const [loading, setLoading] = useState(!isDemo)
   const [paperLoadError, setPaperLoadError] = useState('')
+  const [journalMetadataError, setJournalMetadataError] = useState(false)
   const [search, setSearch] = useState('')
   const [viewFilter, setViewFilter] = useState<ViewFilter>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -221,15 +222,17 @@ export default function Dashboard() {
       setJournalProfiles([])
       return
     }
-    const { data, error } = await (supabase.from('journal_profiles') as any)
-      .select('*').eq('user_id', user?.id || '')
-      .order('updated_at', { ascending: false })
-    if (version !== journalReadVersion.current) return
-    if (error) {
+    if (!user?.id) return
+    try {
+      const profiles = await readRecentAcademicRows<JournalProfile>('journal_profiles',user.id)
+      if (version !== journalReadVersion.current) return
+      setJournalProfiles(profiles.map(normalizeJournalProfile))
+      setJournalMetadataError(false)
+    } catch (error) {
+      if (version !== journalReadVersion.current) return
       console.error('Load journal profiles for submission cards failed:', error)
-      return
+      setJournalMetadataError(true)
     }
-    setJournalProfiles(((data || []) as JournalProfile[]).map(normalizeJournalProfile))
   }, [isDemo, user?.id])
 
   useEffect(() => {
@@ -494,7 +497,7 @@ export default function Dashboard() {
       {uiMode === 'luminous-x' && tab !== 'journals' && tab !== 'mail' && <LuminousXStatusBar
         modeLabel={TAB_LABELS[tab]}
         subtitle={TAB_SUBTITLES[tab]}
-        recordCount={papers.length}
+        recordCount={isDemo || didReadPapers.current ? papers.length : null}
         layoutMode={layoutMode}
         onLayoutModeChange={tab === 'dashboard' ? setLayoutMode : undefined}
         preparationSection={preparationSection}
@@ -508,13 +511,14 @@ export default function Dashboard() {
       {tab === 'mail' && user && canAccessAdmin && <AcademicMailCenter userId={user.id} />}
       </Suspense>
 
-      {paperLoadError && !isDemo && tab === 'dashboard' && createPortal(
+      {(paperLoadError || (tab === 'dashboard' && journalMetadataError)) && !isDemo && (tab === 'dashboard' || tab === 'stats') && createPortal(
         <div className="paper-load-notice dashboard-floating-feedback" role="alert">
-          <span>{paperLoadError}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadPapers()}>重新读取</button>
+          <span>{paperLoadError || '投稿卡片的期刊资料暂未更新。'}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => {if(paperLoadError)void loadPapers();if(journalMetadataError)void loadJournalProfiles()}}>重新读取</button>
         </div>, document.body
       )}
 
-      {tab === 'dashboard' && <>
+      {!isDemo && !didReadPapers.current && !paperLoadError && (tab === 'dashboard' || tab === 'stats') && <p role="status">正在读取投稿记录…</p>}
+      {tab === 'dashboard' && (isDemo || didReadPapers.current) && <>
         <div className="metric-grid dashboard-metrics dashboard-intrinsic-metrics">
           {stats.map(status => <MetricCard key={status.key} icon={status.emoji} value={status.count} label={status.label} helper="点击筛选" color={status.color} tone={`${status.color}18`} active={statusFilter === status.key} onClick={() => setStatusFilter(statusFilter === status.key ? 'all' : status.key)} />)}
           <MetricCard icon="📊" value={papers.length} label="总计" helper="全部记录" color="var(--text-primary)" tone="var(--bg-elevated)" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
@@ -524,7 +528,7 @@ export default function Dashboard() {
       </>}
 
       <Suspense fallback={workspaceLoading}>
-      {tab === 'stats' && <PersonalStats papers={papers} currentUsername={user?.username || ''} authorName={user?.author_name || ''} />}
+      {tab === 'stats' && (isDemo || didReadPapers.current) && <PersonalStats papers={papers} currentUsername={user?.username || ''} authorName={user?.author_name || ''} />}
       {tab === 'admin' && canAccessAdmin && <AdminPanel />}
       </Suspense>
 
