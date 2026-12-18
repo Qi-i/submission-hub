@@ -124,6 +124,10 @@ export async function collectQiHubReadOnlySnapshot(
   }
 }
 
+function attachmentName(value: unknown): string {
+  return typeof value === 'string' ? value : 'attachment'
+}
+
 /** Only the real logged-in paper/attachment references the user owns.
  * Unmanaged external URLs are deliberately excluded; a URL is not an
  * original byte copy and must not silently become a "synced attachment".
@@ -142,7 +146,7 @@ export async function listQiHubPrivateAttachmentCandidates(
       items.push({
         paperId: paper.id,
         reference: file.p,
-        fileName: typeof file.n === 'string' ? file.n : 'attachment',
+        fileName: attachmentName(file.n),
       })
       if (items.length > 4000) throw Error('QIHUB_ATTACHMENT_TOO_MANY')
     }
@@ -192,7 +196,7 @@ export async function readQiHubPrivateAttachment(
       !Array.isArray(paper.files) ||
       !paper.files.some(entry => entry && typeof entry === 'object' &&
         (entry as {p?:unknown}).p === reference &&
-        (entry as {n?:unknown}).n === fileName)) {
+        attachmentName((entry as {n?:unknown}).n) === fileName)) {
     throw Error('QIHUB_ATTACHMENT_NOT_IN_PAPER')
   }
   const file = await readFile(reference, fileName)

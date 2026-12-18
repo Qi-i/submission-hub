@@ -217,6 +217,23 @@ await assert.rejects(
 )
 assert.equal(actualReads, 1,
   'Foreign/nonexistent references must fail before any storage GET')
+const unnamedRef = 'r2-storage://papers/private/unnamed'
+fileSource.data.papers[0].files.push({p: unnamedRef})
+const legacy = (await listQiHubPrivateAttachmentCandidates(fileSource)).items.find(i => i.reference === unnamedRef)
+assert.equal(legacy.fileName, 'attachment')
+const oldFile = await readQiHubPrivateAttachment(legacy.paperId, legacy.reference,
+  legacy.fileName, attachmentClient, async (ref, name) => {
+    assert.equal(ref, unnamedRef)
+    assert.equal(name, 'attachment')
+    return {blob: new Blob([realFile]), arrayBuffer: realFile}
+  })
+assert.equal(oldFile.sha256, downloaded.sha256)
+for (const [ref, name] of [[unnamedRef,'wrong.pdf'], [refs.items[0].reference,'attachment'],
+  ['r2-storage://papers/not-in-paper','attachment']]) {
+  await assert.rejects(readQiHubPrivateAttachment('paper-1', ref, name,
+    attachmentClient, readSource), /QIHUB_ATTACHMENT_NOT_IN_PAPER/)
+}
+assert.equal(actualReads, 1)
 fileSource.setUser('different-owner')
 await assert.rejects(
   readQiHubPrivateAttachment('paper-1', 'r2-storage://papers/private/test.pdf',
