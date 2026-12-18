@@ -8,6 +8,7 @@ export async function readAcademicRows<T>(table: AcademicTable, userId: string):
   const pageSize = 250
   const rows: T[] = []
   const ids = new Set<string>()
+  let knownTotal: number | undefined
   for (let offset = 0; ;) {
     // The server can cap a page below pageSize. Use its total when
     // provided, otherwise request the next range until an empty page.
@@ -15,8 +16,12 @@ export async function readAcademicRows<T>(table: AcademicTable, userId: string):
       .select('*', { count: 'exact' }).eq('user_id', userId).order('id').range(offset, offset + pageSize - 1)
     if (error) throw error
     if (!Array.isArray(data)) throw new Error('云端档案返回不完整，请重新读取。')
+    if (typeof count === 'number') {
+      if (knownTotal !== undefined && count !== knownTotal) throw new Error('云端档案在读取时发生变化，请重新读取。')
+      knownTotal = count
+    }
     if (!data.length) {
-      if (typeof count === 'number' && offset < count) throw new Error('云端档案读取不完整，请重新读取。')
+      if (knownTotal !== undefined && offset !== knownTotal) throw new Error('云端档案读取不完整，请重新读取。')
       return rows
     }
     for (const row of data) {
@@ -25,7 +30,8 @@ export async function readAcademicRows<T>(table: AcademicTable, userId: string):
     }
     rows.push(...data)
     offset += data.length
-    if (typeof count === 'number' && offset >= count) return rows
+    if (knownTotal !== undefined && offset > knownTotal) throw new Error('云端档案在读取时发生变化，请重新读取。')
+    if (offset === knownTotal) return rows
   }
 }
 

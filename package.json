@@ -31,7 +31,7 @@
     "check:figure-studio": "node tests/figure-studio-contract.mjs",
     "check:preparation-unified": "node tests/preparation-unified-contract.mjs",
     "check:workspace-recovery": "node tests/workspace-recovery-contract.mjs",
-    "check:backup-structure": "node tests/backup-structure.test.mjs",
+    "check:backup-structure": "node tests/backup-structure.test.mjs && node tests/academic-account-read.test.mjs",
     "check:online-only": "node tests/online-only-contract.mjs",
     "check:qihub-native-source": "node tests/qihub-native-source-feed.mjs && node tests/qihub-native-topic-crud.mjs && node tests/qihub-native-journal-crud.mjs && node tests/qihub-native-manuscript-crud.mjs && node tests/qihub-native-paper-timeline-crud.mjs",
     "check:mail-center": "node tests/academic-mail-center-contract.mjs && node tests/mail-attachment-mime-contract.mjs && node --test tests/mail-ai-protocols.test.mjs tests/ledger-draft-handoff.test.mjs tests/ai-usage.test.mjs",
