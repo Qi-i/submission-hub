@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSourceRefresh } from '../lib/use-source-refresh'
+import { readRecentAcademicRows } from '../lib/academic-account-data'
 import { lookupJournalRanks } from '../lib/journal-rank-client'
 import { deriveAutomaticJournalProfiles } from '../lib/journal-auto-catalog'
 import { supabase } from '../lib/supabase'
@@ -71,19 +72,16 @@ export default function OnlinePreparationWorkspace({ userId, guest = false, sect
 
     try {
       if (guest) { setSnapshot(guestPreparationStore.getPreparationSnapshot()); return }
-      const [journalResult, topicResult, draftResult, paperResult] = await Promise.all([
-        (supabase.from('journal_profiles') as any).select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
-        (supabase.from('research_topics') as any).select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
-        (supabase.from('manuscript_drafts') as any).select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
-        (supabase.from('papers') as any).select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
+      const [profiles, topics, drafts, papers] = await Promise.all([
+        readRecentAcademicRows<JournalProfile>('journal_profiles', userId),
+        readRecentAcademicRows<ResearchTopic>('research_topics', userId),
+        readRecentAcademicRows<ManuscriptDraft>('manuscript_drafts', userId),
+        readRecentAcademicRows<Paper>('papers', userId),
       ])
 
       if (version !== loadVersion.current) return
-      const firstError = journalResult.error || topicResult.error || draftResult.error || paperResult.error
-      if (firstError) throw firstError
-
-      let journals = ((journalResult.data || []) as JournalProfile[]).map(normalizeJournal)
-      const automaticJournals = deriveAutomaticJournalProfiles((paperResult.data || []) as Paper[], journals, userId)
+      let journals = profiles.map(normalizeJournal)
+      const automaticJournals = deriveAutomaticJournalProfiles(papers, journals, userId)
       if (automaticJournals.length && !refreshOnly) {
         let persisted: JournalProfile[] = []
         const fullInsert = await (supabase.from('journal_profiles') as any)
@@ -114,14 +112,14 @@ export default function OnlinePreparationWorkspace({ userId, guest = false, sect
       setError('')
       setSnapshot({
         journals,
-        topics: ((topicResult.data || []) as ResearchTopic[]).map(topic => ({
+        topics: topics.map(topic => ({
           ...topic,
           keywords: Array.isArray(topic.keywords) ? topic.keywords : [],
           methods: Array.isArray(topic.methods) ? topic.methods : [],
           data_sources: Array.isArray(topic.data_sources) ? topic.data_sources : [],
           links: Array.isArray(topic.links) ? topic.links : [],
         })),
-        drafts: ((draftResult.data || []) as ManuscriptDraft[]).map(draft => ({
+        drafts: drafts.map(draft => ({
           ...draft,
           checklist: Array.isArray(draft.checklist) && draft.checklist.length ? draft.checklist : createDefaultChecklist(),
           target_journal_ids: Array.isArray(draft.target_journal_ids) ? draft.target_journal_ids : [],

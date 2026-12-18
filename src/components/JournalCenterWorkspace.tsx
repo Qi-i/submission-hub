@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSourceRefresh } from '../lib/use-source-refresh'
+import { readRecentAcademicRows } from '../lib/academic-account-data'
 import { Search, Star } from 'lucide-react'
 import { guestPreparationStore } from '../lib/local-preparation-store'
 import { supabase } from '../lib/supabase'
@@ -43,6 +44,7 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
   const { uiMode } = useTheme()
   const [journals, setJournals] = useState<JournalProfile[]>([])
   const [loading, setLoading] = useState(true)
+  const [readError, setReadError] = useState(false)
   const [search, setSearch] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [editor, setEditor] = useState<JournalProfile | 'new' | null>(null)
@@ -53,15 +55,13 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
     if (showLoading) setLoading(true)
     try {
       if (guest) { setJournals(guestPreparationStore.getPreparationSnapshot().journals.map(normalizeJournal)); return }
-      const [journalResult, paperResult] = await Promise.all([
-        (supabase.from('journal_profiles') as any).select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
-        (supabase.from('papers') as any).select('*').eq('user_id', userId).order('updated_at', { ascending: false }),
+      const [profiles, papers] = await Promise.all([
+        readRecentAcademicRows<JournalProfile>('journal_profiles', userId),
+        readRecentAcademicRows<Paper>('papers', userId),
       ])
       if (version !== readVersion.current) return
-      if (journalResult.error) throw journalResult.error
-      if (paperResult.error) throw paperResult.error
-      let current = ((journalResult.data || []) as JournalProfile[]).map(normalizeJournal)
-      const automatic = deriveAutomaticJournalProfiles((paperResult.data || []) as Paper[], current, userId)
+      let current = profiles.map(normalizeJournal)
+      const automatic = deriveAutomaticJournalProfiles(papers, current, userId)
       if (automatic.length && showLoading) {
         const fullInsert = await (supabase.from('journal_profiles') as any).insert(automatic).select('*')
         if (!fullInsert.error) current = [...((fullInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
@@ -70,8 +70,10 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
           current = legacyInsert.error ? [...automatic.map(normalizeJournal), ...current] : [...((legacyInsert.data || []) as JournalProfile[]).map(normalizeJournal), ...current]
         }
       }
-      if (version === readVersion.current) setJournals(current)
+      if (version === readVersion.current) { setJournals(current); setReadError(false) }
     } catch (error) {
+      if (version !== readVersion.current) return
+      setReadError(true)
       console.error('Load Journal Center failed:', error)
     } finally {
       if (version === readVersion.current) setLoading(false)
@@ -131,9 +133,10 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
       </div>
     </header>
 
+    {readError && !loading && <div className="prep-load-error" role="alert"><span>{journals.length ? '期刊档案刷新失败，保留上次读取的记录。' : '未能读取期刊档案。'}</span> <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>重新读取</button></div>}
     {loading ? <div className="journal-center-loading">正在加载期刊档案…</div> : <div className="journal-center-grid paper-grid journal-catalog-grid">
       {visible.map(journal => <JournalCatalogCard key={journal.id} journal={journal} onClick={() => setEditor(journal)} standalone thirdPartyLinkLimit={journal.third_party_links.length} />)}
-      {!visible.length && <div className="journal-center-empty">{search || favoritesOnly ? '没有符合当前条件的期刊。' : '暂无期刊档案。'}</div>}
+      {!readError && !visible.length && <div className="journal-center-empty">{search || favoritesOnly ? '没有符合当前条件的期刊。' : '暂无期刊档案。'}</div>}
     </div>}
 
     {editor && <JournalFormEnhanced value={editor} onSave={saveJournal} onDelete={deleteJournal} onClose={() => setEditor(null)} onLookupRanks={guest ? undefined : lookupJournalRanks} />}

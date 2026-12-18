@@ -35,7 +35,7 @@ try{
     const tables={papers:[],journal_profiles:[],research_topics:[],manuscript_drafts:[]}
     const routes=[]
     let backupLarge=false, failed=false, attemptJournalFailure=false, previewDenied=false, proxyReads=0
-    let providerError=false
+    let providerError=false, journalReadFailure=false, catalogAudit=false, failCatalogOffset=-1, pauseCatalogPage=null
     const gap=250
     const fixtureImages=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZioAAAAASUVORK5CYII=','base64')
     await context.route('**/*',async route=>{
@@ -66,6 +66,8 @@ try{
       routes.push({name,verb,owner:url.searchParams.get('user_id'),limit:url.searchParams.get('limit'),offset:url.searchParams.get('offset')})
       assert.equal(req.headers().authorization,'Bearer '+authToken)
       if(verb==='GET'){
+        if(journalReadFailure&&name==='journal_profiles')return send({message:'fixture cloud unavailable'},503)
+        if(catalogAudit&&name==='journal_profiles'&&Number(url.searchParams.get('offset')||0)===failCatalogOffset)return send({message:'fixture page unavailable'},400)
         const id=url.searchParams.get('id')
         if(id){
           const row=tables[name].find(row=>'eq.'+row.id===id)
@@ -73,8 +75,14 @@ try{
         }
         assert.equal(url.searchParams.get('user_id'),'eq.'+user.id)
         const rows=backupLarge&&name==='papers'?[...tables.papers,...Array.from({length:gap+3},(_,i)=>({...tables.papers[0],id:'archived-'+i,title:'合成归档 '+i}))]:tables[name]
-        const offset=Number(url.searchParams.get('offset')||'0'),limit=Number(url.searchParams.get('limit')||'1000')
-        return send(rows.slice(offset,offset+limit))
+        const offset=Number(url.searchParams.get('offset')||'0'),limit=Math.min(catalogAudit?100:1000,Number(url.searchParams.get('limit')||'1000'))
+        const body=rows.slice(offset,offset+limit)
+        if(catalogAudit&&name==='journal_profiles'&&offset===100&&pauseCatalogPage){
+          const hold=pauseCatalogPage;pauseCatalogPage=null;await hold()
+          return send({message:'late outdated response'},400)
+        }
+        if(catalogAudit&&name==='journal_profiles'&&offset>0)return route.fulfill({status:206,headers:{...headers,'content-range':offset+'-'+(offset+body.length-1)+'/'+rows.length},json:body})
+        return send(body)
       }
       if(verb==='PATCH'){
         const id=url.searchParams.get('id'), row=tables[name].find(row=>'eq.'+row.id===id)
@@ -205,6 +213,57 @@ try{
     await page.getByText('这些记录已存在，无需重复恢复。').waitFor()
     assert.equal(tables.papers.length,9);assert.equal(tables.journal_profiles.length,1)
     assert.equal(await page.evaluate(()=>Math.max(0,document.documentElement.scrollWidth-innerWidth)),0)
+    // A project may return fewer rows than requested. A denied cloud read
+    // must never be presented as an empty journal archive.
+    catalogAudit=true
+    const template=await page.evaluate(async () => {
+      const {deriveAutomaticJournalProfiles}=await import('/src/lib/journal-auto-catalog.ts')
+      return deriveAutomaticJournalProfiles([{journal:'Fixture journal',status:'submitted',submitted_date:'2026-01-01'}],[],'11111111-1111-4111-8111-111111111111')[0]
+    })
+    tables.journal_profiles=Array.from({length:313},(_,i)=>({...template,id:randomUUID(),name:'QA Catalog '+String(i).padStart(3,'0')}))
+    for(const p of tables.papers)p.journal='qa CATALOG 312'
+    journalReadFailure=true
+    await page.locator('[data-main-nav-key="journals"]').click()
+    const library=page.getByRole('region',{name:'期刊中心'})
+    if(proof){await page.waitForTimeout(1000);await page.screenshot({path:path.join(proof,width+'-catalog-failure.png')})}
+    await library.getByRole('alert').waitFor()
+    assert.equal(await library.getByText('暂无期刊档案。').count(),0)
+    journalReadFailure=false
+    await library.getByRole('button',{name:'重新读取'}).click()
+    await library.getByText('QA Catalog 312',{exact:true}).first().waitFor()
+    assert.equal(tables.journal_profiles.length,313,'Opening the full catalog must not duplicate a journal on a later page')
+    const writes=()=>routes.filter(r=>r.name==='journal_profiles'&&r.verb!=='GET').length
+    const atSuccess=writes()
+    tables.journal_profiles[312]={...tables.journal_profiles[312],name:'QA Catalog updated'}
+    for(const p of tables.papers)p.journal='QA CATALOG UPDATED'
+    failCatalogOffset=100
+    await page.evaluate(()=>{document.activeElement?.blur?.();window.dispatchEvent(new Event('online'))})
+    await library.getByRole('alert').getByText(/保留上次读取/).waitFor()
+    assert.equal(await library.getByText('QA Catalog 312',{exact:true}).count(),1,'A page-two error keeps the complete previous catalog')
+    assert.equal(writes(),atSuccess,'An incomplete read cannot start auto-insert')
+    failCatalogOffset=-1
+    let release, markPaused
+    const didPause=new Promise(r=>markPaused=r)
+    const resumed=new Promise(r=>release=r)
+    pauseCatalogPage=()=>{markPaused();return resumed}
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+    await Promise.race([didPause,page.waitForTimeout(4000).then(()=>{throw new Error('Expected a pending second page')})])
+    await library.getByRole('button',{name:'重新读取'}).click()
+    await library.getByText('QA Catalog updated',{exact:true}).waitFor()
+    const late=page.waitForResponse(resp=>resp.url().includes('journal_profiles')&&resp.status()===400)
+    release()
+    await late
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+    assert.equal(await library.getByRole('alert').count(),0,'A late earlier error must not undo the successful manual retry')
+    assert.equal(writes(),atSuccess)
+    if(proof)await page.screenshot({path:path.join(proof,width+'-catalog-recovered.png')})
+    let start=routes.length
+    await page.locator('[data-main-nav-key="preparation"]').click()
+    await page.waitForFunction(()=>!document.querySelector('.journal-center-workspace'))
+    await page.waitForTimeout(500)
+    assert.ok(routes.slice(start).some(r=>r.name==='journal_profiles'&&r.offset==='200'),'Preparation must read later catalog pages, too')
+    assert.equal(tables.journal_profiles.length,313)
+    console.log(width+': 313 journal profiles recovered; 100-row cap; second-page failure kept prior complete view; stale retry ignored; zero duplicate journals')
     assert.deepEqual(errors,[])
     await context.close();console.log(width+': tasks, timeline, private attachment retry, settings and resumable restore')
   }
