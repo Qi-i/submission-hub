@@ -123,7 +123,7 @@ function PptxSurface({ buffer }: { buffer: ArrayBuffer }) {
   }, [buffer])
 
   return <div className="file-preview-pptx-shell">
-    {loading && <div className="file-preview-loading compact"><LoaderCircle size={18} className="spinner" /> 正在解析演示文稿…</div>}
+    {loading && <div className="file-preview-loading compact" role="status"><LoaderCircle size={18} className="spinner" /> 正在解析演示文稿…</div>}
     {error && <div className="file-preview-error">PPTX 在线预览失败：{error}</div>}
     <div ref={hostRef} className="file-preview-pptx" />
   </div>
@@ -256,16 +256,16 @@ export default function FilePreviewModal({ file, onClose }: { file: PaperFile | 
       </header>
 
       <div className="file-preview-body">
-        {!preview && !error && <div className="file-preview-loading"><LoaderCircle size={22} className="spinner" /><span>正在获取临时访问权限并解析文件…</span></div>}
+        {!preview && !error && <div className="file-preview-loading" role="status"><LoaderCircle size={22} className="spinner" /><span>正在获取临时访问权限并解析文件…</span></div>}
         {error && <div className="file-preview-error" role="alert">{error} <button type="button" className="btn btn-ghost btn-sm" onClick={()=>setRetry(n=>n+1)}>重试预览</button></div>}
         {actionError&&<div className="file-preview-error" role="alert">{actionError}</div>}
 
         {preview?.kind === 'pdf' && <iframe className="file-preview-frame" src={preview.objectUrl} title={file.n || 'PDF 预览'} />}
-        {preview?.kind === 'image' && <div className="file-preview-image-shell"><img src={preview.objectUrl} alt={file.n || '图片附件'} /></div>}
+        {preview?.kind === 'image' && <div className="file-preview-image-shell"><img decoding="async" src={preview.objectUrl} alt={file.n || '图片附件'} /></div>}
         {preview?.kind === 'docx' && <article className="file-preview-document" dangerouslySetInnerHTML={{ __html: preview.html || '' }} />}
         {preview?.kind === 'text' && <pre className="file-preview-text">{preview.text || ''}</pre>}
         {preview?.kind === 'sheet' && <div className="file-preview-sheet-shell">
-          {(preview.sheets?.length || 0) > 1 && <div className="file-preview-sheet-tabs">{preview.sheets?.map((sheet, index) => <button type="button" key={`${sheet.name}-${index}`} className={index === activeSheet ? 'active' : ''} onClick={() => setActiveSheet(index)}>{sheet.name}</button>)}</div>}
+          {(preview.sheets?.length || 0) > 1 && <div className="file-preview-sheet-tabs" role="group" aria-label="切换工作表">{preview.sheets?.map((sheet, index) => <button type="button" key={`${sheet.name}-${index}`} aria-pressed={index === activeSheet} className={index === activeSheet ? 'active' : ''} onClick={() => setActiveSheet(index)}>{sheet.name}</button>)}</div>}
           {preview.sheets?.length ? <div className="file-preview-sheet" dangerouslySetInnerHTML={{ __html: activeSheetHtml }} /> : <div className="file-preview-empty">工作簿中没有可显示的工作表。</div>}
         </div>}
         {preview?.kind === 'slides' && preview.buffer && <PptxSurface buffer={preview.buffer} />}

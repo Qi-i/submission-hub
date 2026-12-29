@@ -45,6 +45,7 @@ function initials(value: string) {
 
 export default function AccountSettingsModal({ onClose }: { onClose: () => void }) {
   const { user, updateAuthorName, linkGithubIdentity, setAccountPassword } = useAuth()
+  const [panel, setPanel] = useState<'profile' | 'access'>('profile')
   const [displayName, setDisplayName] = useState(user?.display_name || user?.username || '')
   const [authorName, setAuthorName] = useState(user?.author_name || '')
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
@@ -59,6 +60,13 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
   const [providerRetry, setProviderRetry] = useState(0)
   const [activeAction, setActiveAction] = useState<ActiveAction>(null)
   const [feedback, setFeedback] = useState<Feedback>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog=dialogRef.current
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    return () => { if (dialog.open) dialog.close() }
+  }, [])
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const localPreview = useMemo(() => avatarFile ? URL.createObjectURL(avatarFile) : '', [avatarFile])
@@ -241,16 +249,17 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
         : '未绑定'
 
   return (
-    <div className="modal-overlay" onClick={close}>
-      <div className="modal account-settings-modal" role="dialog" aria-modal="true" aria-labelledby="account-settings-title" onClick={event => event.stopPropagation()}>
+    <dialog ref={dialogRef} className="account-settings-shell" aria-labelledby="account-settings-title" onCancel={event=>{event.preventDefault();close()}} onClick={event=>{if(event.target===event.currentTarget)close()}}>
+      <div className="modal account-settings-modal" onClick={event => event.stopPropagation()}>
         <div className="modal-header">
           <div>
             <h3 className="modal-title" id="account-settings-title">个人设置</h3>
             <div className="account-settings-subtitle">管理外显资料、论文署名和账户登录方式</div>
           </div>
-          <button type="button" className="btn btn-ghost btn-icon" onClick={close} disabled={busy} aria-label="关闭个人设置"><X size={18} /></button>
+          <button type="button" className="btn btn-ghost btn-icon" onClick={close} disabled={busy} autoFocus aria-label="关闭个人设置"><X size={18} /></button>
         </div>
 
+        <div className="account-settings-switch" role="group" aria-label="设置分组">{([["profile","个人资料"],["access","登录与安全"]] as const).map(([key,title])=><button key={key} type="button" aria-pressed={panel===key} disabled={busy} onClick={()=>setPanel(key)}>{title}</button>)}</div>
         <div className="modal-body account-settings-body">
           {feedback && (
             <div className={`account-settings-feedback ${feedback.kind}`} role={feedback.kind === 'error' ? 'alert' : 'status'} aria-live="polite">
@@ -259,7 +268,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
             </div>
           )}
 
-          <section className="account-settings-section">
+          {panel==='profile'&&<><section className="account-settings-section">
             <div className="account-settings-section-header"><UserRound size={16} /> 外显资料</div>
             <div className="account-settings-profile-grid">
               <div className="account-settings-avatar-editor">
@@ -290,7 +299,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
                   maxLength={80}
                 />
                 <span className="account-settings-help">用于页面展示，不改变论文作者识别规则。</span>
-                <button type="button" className="btn btn-primary btn-sm account-settings-save-button" onClick={() => void saveProfile()} disabled={busy || !displayName.trim()}>
+                <button type="button" className="btn btn-primary btn-sm account-settings-save-button" onClick={() => void saveProfile()} disabled={busy || !displayName.trim() || (!avatarFile && !removeAvatar && displayName.trim()===(user?.display_name || user?.username || '').trim())}>
                   {activeAction === 'profile' && <LoaderCircle size={14} className="account-settings-spinner" />} 保存外显资料
                 </button>
               </div>
@@ -312,13 +321,14 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
               <span className="account-settings-help">用于识别您作为作者或通讯作者的论文，并生成个人统计。</span>
             </div>
             <div className="account-settings-action-row">
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveAuthorName()} disabled={busy}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveAuthorName()} disabled={busy || authorName.trim()===(user?.author_name || '').trim()}>
                 {activeAction === 'author' && <LoaderCircle size={14} className="account-settings-spinner" />} 保存署名
               </button>
             </div>
           </section>
 
-          <section className="account-settings-section">
+          </>}
+          {panel==='access'&&<><section className="account-settings-section">
             <div className="account-settings-section-header"><Mail size={16} /> 邮箱登录</div>
             <div className="account-settings-identity-row">
               <div>
@@ -364,16 +374,13 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
             </div>
           </section>
 
-          {!avatarPreview && removeAvatar && (
+          </>}
+          {panel==='profile' && !avatarPreview && removeAvatar && (
             <div className="account-settings-avatar-removal-note"><ImageOff size={14} /> 保存后将移除当前头像。</div>
           )}
         </div>
 
-        <div className="modal-footer">
-          <div className="account-settings-footer-identity">{displayName.trim() || user?.username}</div>
-          <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>关闭</button>
-        </div>
       </div>
-    </div>
+    </dialog>
   )
 }

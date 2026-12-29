@@ -3,6 +3,11 @@ name: Deploy to GitHub Pages
 # Actions quota guard: automatic checks/deploys paused; manual only.
 on:
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Exact reviewed 40-character main commit SHA"
+        required: true
+        type: string
 permissions:
   contents: read
   pages: write
@@ -11,7 +16,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -19,11 +24,31 @@ jobs:
     outputs:
       deployed_sha: ${{ steps.version.outputs.sha }}
     steps:
+      - name: Reject a stale or unreviewed manual release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+          DISPATCH_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$DISPATCH_REF" = "refs/heads/main"
+          test "$DISPATCH_SHA" = "$EXPECTED_SHA"
+          current_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          test "$current_sha" = "$EXPECTED_SHA"
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ inputs.expected_sha }}
           fetch-depth: 20
-      - name: Release stale Pages deployment locks
+      - name: Confirm the immutable checkout
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Refuse to supersede an active prior Pages deployment
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -33,33 +58,11 @@ jobs:
             if [ "$sha" = "$current_sha" ]; then
               continue
             fi
-
             status="$(gh api "/repos/${GITHUB_REPOSITORY}/pages/deployments/${sha}" --jq '.status' 2>/dev/null || true)"
             case "$status" in
               deployment_queued|queued|pending|in_progress|updating_pages)
-                echo "Canceling stale Pages deployment ${sha} (${status})"
-                gh api --method POST "/repos/${GITHUB_REPOSITORY}/pages/deployments/${sha}/cancel" >/dev/null
-
-                for attempt in $(seq 1 60); do
-                  status="$(gh api "/repos/${GITHUB_REPOSITORY}/pages/deployments/${sha}" --jq '.status' 2>/dev/null || true)"
-                  case "$status" in
-                    deployment_queued|queued|pending|in_progress|updating_pages)
-                      echo "Waiting for ${sha} to release (${attempt}/60): ${status}"
-                      sleep 10
-                      ;;
-                    *)
-                      echo "Released ${sha}: ${status:-not found}"
-                      break
-                      ;;
-                  esac
-                done
-
-                case "$status" in
-                  deployment_queued|queued|pending|in_progress|updating_pages)
-                    echo "Pages deployment lock did not release: ${sha} (${status})"
-                    exit 1
-                    ;;
-                esac
+                echo "Prior Pages deployment ${sha} is still active (${status}); no automatic cancellation." >&2
+                exit 1
                 ;;
             esac
           done
@@ -80,8 +83,15 @@ jobs:
           test "$actual" = "$expected"
       - id: version
         name: Write deployment version
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           sha="$(git rev-parse HEAD)"
+          test "$sha" = "$EXPECTED_SHA"
+          current_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          test "$current_sha" = "$EXPECTED_SHA"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           printf '{"sha":"%s","built_at":"%s"}\n' "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > dist/build-info.json
       - uses: actions/upload-pages-artifact@v3
@@ -95,17 +105,30 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Refuse deployment if the reviewed main changed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          BUILT_SHA: ${{ needs.build.outputs.deployed_sha }}
+        run: |
+          set -euo pipefail
+          test "$BUILT_SHA" = "$EXPECTED_SHA"
+          current_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          test "$current_sha" = "$EXPECTED_SHA"
       - id: deployment
         uses: actions/deploy-pages@v4
       - name: Verify live site serves this build
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
-          EXPECTED_SHA: ${{ needs.build.outputs.deployed_sha }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
+          set -euo pipefail
           url="${PAGE_URL%/}/build-info.json?run=${GITHUB_RUN_ID}"
           for attempt in $(seq 1 18); do
-            body="$(curl --fail --silent --show-error --location --max-time 15 "$url" || true)"
-            if printf '%s' "$body" | grep --fixed-strings --quiet "$EXPECTED_SHA"; then
+            body="$(curl --fail --silent --show-error --location --max-time 15 -H 'Cache-Control: no-cache' "${url}&attempt=${attempt}" || true)"
+            actual_sha="$(printf '%s' "$body" | node -e 'let s=""; process.stdin.on("data",x=>s+=x); process.stdin.on("end",()=>{try{const info=JSON.parse(s);process.stdout.write(info.sha||"")}catch{}})')"
+            if [ "$actual_sha" = "$EXPECTED_SHA" ]; then
               echo "Verified live Pages build: $EXPECTED_SHA"
               exit 0
             fi

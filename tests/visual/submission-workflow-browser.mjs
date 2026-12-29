@@ -184,6 +184,7 @@ try{
     providerError=true
     await menu('个人设置')
     const settings=page.getByRole('dialog',{name:'个人设置'})
+    await settings.getByRole('button',{name:'登录与安全',exact:true}).click()
     await settings.getByText('未能读取账户邮箱').waitFor()
     providerError=false
     await settings.getByRole('button',{name:'重新读取登录方式'}).click()
