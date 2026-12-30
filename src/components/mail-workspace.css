@@ -358,12 +358,12 @@ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document
 
 @media(max-width:360px){
  html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls{
- flex-wrap:wrap!important
+ display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center
  }
  html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-search{
- flex:1 0 100%!important;order:-1
+ grid-column:1/-1!important;width:100%!important;order:-1
  }
  html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls select{
- flex:1 1 auto!important;max-width:none!important
+ width:100%!important;max-width:none!important;min-width:0!important
  }
 }
