@@ -283,3 +283,75 @@ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk :is(.am-orig
 @media(max-width:360px){
  html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk.am-mode-inbox .am-quick-scopes{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Mail desk release: every control occupies its own grid cell, with the
+   remaining width reserved for the search rather than a phantom second column. */
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-quick-scopes>button::before,
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-quick-scopes>button::after{
+ content:none!important;display:none!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header :is(.am-tabs,.am-quick-scopes)>button{
+ border:1px solid var(--desk-rule)!important;color:var(--am-ink)!important;
+ font-family:inherit!important;font-weight:600!important;opacity:1!important;
+ transform:none!important;filter:none!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header :is(.am-tabs,.am-quick-scopes)>button.active{
+ border-color:var(--am-blue)!important;background:var(--desk-selected)!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-quick-scopes>button :is(span,strong){
+ font:inherit!important;color:var(--am-ink)!important;opacity:1!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-quick-scopes>button strong{
+ font-size:.75rem!important;font-weight:500!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-filterbar{
+ width:100%!important;max-width:none!important;justify-self:stretch!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls{
+ display:flex!important;width:100%!important;max-width:none!important;min-width:0!important;
+ margin:0!important;grid-template-columns:none!important;justify-content:stretch
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-search{
+ flex:1 1 0!important;width:auto!important;min-width:0!important;max-width:none!important;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-search input::placeholder{
+ color:var(--am-ink)!important;opacity:.8!important
+}
+/* One-line metadata strip: date stays right; quiet badges never squeeze the title. */
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-message{
+ grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"from" "subject" "preview" "labels"!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-msg-labels{
+ display:flex;max-width:none!important;min-width:0;justify-content:flex-start;align-items:center;
+ flex-wrap:nowrap;overflow:hidden;height:auto;gap:.25rem
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-msg-labels:empty{display:none}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-msg-labels .am-chip{
+ color:var(--am-ink)!important;background:var(--am-soft)!important;border:1px solid var(--desk-rule)!important;
+ opacity:1!important;font-size:.72rem;font-weight:500;white-space:nowrap;flex:0 1 auto
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-msg-from :is(time,.am-list-account-name),
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-message p{
+ color:color-mix(in srgb,var(--am-ink) 82%,var(--am-surface))!important;opacity:1!important
+}
+/* An unpaired original is a single reading column. Older shared rules must
+   not impose a half-width paragraph or an empty translation track. */
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-single-text{
+ display:block!important;width:100%!important;max-width:none!important;grid-template-columns:none!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-single-text .am-original-col{
+ width:100%!important;max-width:none!important;box-sizing:border-box;display:block!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document-body,
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document-body :is(p,h4,.am-document-listitem){
+ width:auto!important;max-width:none!important;min-width:0;float:none!important
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document-body p{line-height:1.55;margin:.2em 0 .52em}
+.mail-desk .am-source-render-note{font-size:.76rem;color:var(--am-muted);line-height:1.5;margin:.32rem 0}
+@media(max-width:700px){
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls{
+ flex-wrap:nowrap!important
+ }
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-search{flex:1 1 0!important}
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls select{max-width:33%!important;min-width:0!important}
+}
