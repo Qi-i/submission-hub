@@ -1,0 +1,44 @@
+
+import {build} from 'esbuild'
+import {chromium} from 'playwright'
+import {mkdir,readFile,writeFile} from 'node:fs/promises'
+import {resolve,join} from 'node:path'
+import assert from 'node:assert/strict'
+const out=resolve('visual-collect');await mkdir(out,{recursive:true})
+const renderer=`
+import './tests/fixtures/mail-desk-render.tsx'
+window.collectCalls=[];window.collectConcurrent=0;window.collectMax=0;
+window.fetch=async(input,opts)=>{
+ const path=String(input),data=JSON.parse(String(opts?.body||'{}'));
+ if(!path.endsWith('/mail-cloud-collector'))throw Error('Unexpected call '+path)
+ window.collectCalls.push(data.account_id);window.collectConcurrent++;window.collectMax=Math.max(window.collectMax,window.collectConcurrent)
+ await new Promise(r=>setTimeout(r,70));window.collectConcurrent--
+ if(data.account_id==='box-1')return Response.json({error:'synthetic failure'},{status:500})
+ if(data.account_id==='box-2')return Response.json({in_progress:true})
+ if(data.account_id==='box-3')return Response.json({checked:1,state_write_failed:true})
+ return Response.json({checked:1,processed:2,folders:2})
+}
+`
+await build({stdin:{contents:renderer,resolveDir:resolve('.')},outfile:join(out,'fixture.js'),bundle:true,jsx:'automatic',logLevel:'silent',target:'es2020',define:{'import.meta.env.VITE_SUPABASE_URL':'"fixture:"','import.meta.env.BASE_URL':'"/"','process.env.NODE_ENV':'"production"'},loader:{'.woff':'dataurl','.woff2':'dataurl','.png':'dataurl','.svg':'dataurl'},plugins:[{name:'no-services',setup(b){b.onResolve({filter:/lib\/supabase$/},()=>({path:resolve('tests/fixtures/mail-workspace-service.mjs')}))}}]})
+const css=await readFile(join(out,'fixture.css'),'utf8'),js=await readFile(join(out,'fixture.js'),'utf8')
+const browser=await chromium.launch({headless:true,executablePath:process.env.MAIL_TEST_CHROMIUM,args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
+const results=[]
+try{for(const [w,h,theme,large] of [[2048,1083,'light',false],[390,844,'dark',false],[320,740,'dark',true]]){
+ const page=await browser.newPage({viewport:{width:w,height:h}});const req=[],errs=[]
+ await page.route('**/*',r=>{req.push(r.request().url());return r.abort()});page.on('pageerror',e=>errs.push(String(e)))
+ await page.setContent('<html data-ui="luminous-x" data-theme="'+theme+'"><body><div id="fixture"></div></body></html>')
+ await page.addStyleTag({content:css+(large?'html{font-size:135%!important}':'')});await page.addScriptTag({content:js});await page.locator('.am-message').first().waitFor()
+ const geom=()=>page.evaluate(()=>{const q=s=>document.querySelector(s),r=e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,right:b.right,bottom:b.bottom}};return {search:r(q('.am-search')),bar:r(q('.am-command-header')),controls:r(q('.am-controls')),actions:[...document.querySelectorAll('.am-header-actions button')].map(r),overflow:document.documentElement.scrollWidth-innerWidth}})
+ const top=await geom();assert.equal(top.overflow,0);if(w===2048)assert.ok(top.search.w>300,JSON.stringify(top))
+ await page.getByRole('button',{name:'刷新数据'}).click();await page.waitForTimeout(200);assert.deepEqual(await page.evaluate(()=>window.collectCalls),[])
+ await page.getByRole('combobox',{name:'选择邮箱'}).selectOption('box-0');await page.getByRole('button',{name:'收取选中邮箱'}).waitFor()
+ const selected=await geom();assert.equal(selected.overflow,0);assert.ok(selected.actions.every(a=>a.x>=selected.bar.x-1&&a.right<=selected.bar.right+1),JSON.stringify(selected));if(w===2048)assert.ok(selected.search.w>300,JSON.stringify(selected))
+ await page.getByRole('button',{name:'收取选中邮箱'}).click();await page.waitForFunction(()=>window.collectCalls.length===1 && document.querySelector('.am-mail-refresh-status')?.textContent?.includes('收取 1/1'))
+ assert.deepEqual(await page.evaluate(()=>window.collectCalls),['box-0'])
+ await page.getByRole('button',{name:'全部收取'}).click();await page.waitForFunction(()=>window.collectCalls.length===6&&document.querySelector('.am-mail-refresh-status')?.textContent?.includes('收取 2/5'))
+ assert.deepEqual(await page.evaluate(()=>window.collectCalls),['box-0','box-0','box-1','box-2','box-3','box-4']);assert.equal(await page.evaluate(()=>window.collectMax),1)
+ const status=await page.locator('.am-mail-refresh-status').innerText();assert.match(status,/失败 2/);assert.match(status,/未执行 1/);assert.match(status,/未连接\/暂停 1/)
+ await page.getByRole('button',{name:'刷新数据'}).click();await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>window.collectCalls.length),6)
+ assert.deepEqual(req,[]);assert.deepEqual(errs,[]);await page.screenshot({path:join(out,w+'-collect.png')});results.push({w,top,selected,status,network:req.length});await page.close()
+}}finally{await browser.close()}
+await writeFile(join(out,'metrics.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results))
