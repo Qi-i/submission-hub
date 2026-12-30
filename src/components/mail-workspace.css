@@ -367,3 +367,12 @@ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document
  width:100%!important;max-width:none!important;min-width:0!important
  }
 }
+
+@media(max-width:700px){
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-header-actions{
+ flex-wrap:wrap!important;justify-content:flex-start!important;align-content:start;
+ }
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-mail-refresh-status:not(:empty){
+ order:10;flex:1 1 100%;min-width:0;white-space:normal;line-height:1.35
+ }
+}
