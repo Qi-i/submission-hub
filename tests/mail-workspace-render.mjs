@@ -24,6 +24,16 @@ try{for(const [name,w,h,theme,large] of [['desktop',1440,900,'light',false],['da
  await page.addStyleTag({content:css+(large?'html{font-size:135%!important}':'')})
  await page.addScriptTag({content:js})
  await page.locator('.am-message').first().waitFor()
+ const bar=await page.evaluate(()=>{const r=e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,center:b.y+b.height/2}},q=s=>document.querySelector(s)
+  const tabs=[...document.querySelectorAll('.am-tabs>button')].map(r),scopes=[...document.querySelectorAll('.am-quick-scopes>button')].map(r),actions=r(q('.am-header-actions')),head=r(q('.am-command-header')),search=r(q('.am-filterbar')),logo=q('.am-message .am-local-logo')?.textContent
+  return {tabs,scopes,actions,head,search,logo,viewport:document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth}
+ })
+ assert.equal(bar.scopes.length,4);assert.equal(bar.tabs.length,3);assert.equal(bar.logo,'XZU')
+ assert.equal(bar.overflow,0,name+' toolbar overflow'); assert.ok([...bar.tabs,...bar.scopes].every(x=>x.x>=bar.head.x-1&&x.x+x.w<=bar.head.x+bar.head.w+1),name+' clipped toolbar button')
+ assert.ok([...bar.tabs,...bar.scopes].every(x=>Math.abs(x.h-bar.tabs[0].h)<1.1),'unequal button heights')
+ if(w>=1100){assert.ok(bar.scopes.every(x=>Math.abs(x.center-bar.tabs[0].center)<2),'desktop categories not aligned');assert.ok(bar.scopes[0].x>=bar.tabs.at(-1).x+bar.tabs.at(-1).w-1,'category overlaps module tabs');assert.ok(bar.scopes.at(-1).x+bar.scopes.at(-1).w<=bar.actions.x+1,'categories overlap actions')}
+ assert.ok(bar.search.y>=bar.head.y+bar.head.h-1,'search overlaps command header')
+ console.log('Toolbar',name,JSON.stringify(bar))
  if(w<701)await page.locator('.am-message').first().click()
  await page.getByText('编辑老师：',{exact:false}).first().waitFor()
  await page.waitForTimeout(220);const geom=await page.evaluate(()=>{const n=q=>document.querySelector(q),rect=q=>{const r=n(q).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}},full=document.documentElement
@@ -36,7 +46,7 @@ try{for(const [name,w,h,theme,large] of [['desktop',1440,900,'light',false],['da
  await page.getByText('This is a synthetic translated paragraph.').waitFor()
  assert.equal(await page.evaluate(()=>window.mockCalls.length),1)
  assert.equal(await page.evaluate(()=>window.capabilityChecks),1)
- const source=await page.locator('.am-original-col .am-document-body').innerText();assert.doesNotMatch(source,/@media/)
+ const source=await page.locator('.am-original-col .am-document-body').innerText();assert.doesNotMatch(source,/@media|\[image: Google\]/i)
  await page.screenshot({timeout:30000,animations:'disabled',path:join(out,name+'-comparison.png')})
  if(w<701)await page.getByRole('button',{name:'返回列表'}).click()
  await page.locator('.am-message').nth(1).click()
@@ -47,7 +57,7 @@ try{for(const [name,w,h,theme,large] of [['desktop',1440,900,'light',false],['da
  assert.equal(await page.locator('.mail-desk .global-search-clear').count(),0);
  const account=await page.evaluate(()=>{let a=[...document.querySelectorAll('.am-account-summary')].map(x=>x.getBoundingClientRect());return {count:a.length,firstHeight:a[0].height,lastBottom:a.at(-1).bottom,overflow:document.documentElement.scrollWidth-innerWidth}})
  assert.equal(account.count,6);assert.equal(account.overflow,0);assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
- receipts.push({name,geom,account,externals:requests.length,jsErrors:errors.length})
+ receipts.push({name,bar,geom,account,externals:requests.length,jsErrors:errors.length})
  await page.close()
 }}finally{await b.close()}
 await writeFile(join(out,'metrics.json'),JSON.stringify(receipts,null,2));console.log(JSON.stringify(receipts))

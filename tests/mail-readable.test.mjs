@@ -34,7 +34,7 @@ test('security topics are excluded from translation; an explicit click and prote
  assert.doesNotMatch(ui,/if\s*\(translationVisible&&active\)void runTranslation/);assert.doesNotMatch(edge,/update\(\{body_text:/)
  assert.match(edge,/hash\(BODY_FORMAT/);assert.match(ui,/onClick=\{\(\)=>void runTranslation\(\)\}/)
  assert.match(edge,/sensitiveMail\(mail.data.subject,source\)/)
- assert.match(ui,/!displayBody\|\|translationLoading\|\|isSecurityMail/)
+ assert.match(ui,/isSecurityMail&&capabilities\.sensitive_mail_redaction!==true/);assert.ok(ui.indexOf('capabilities.sensitive_mail_redaction')<ui.indexOf('message_id:id,target_language:lang,chunk_index:index'))
  assert.match(edge,/sensitive_mail_gate:true/)
  assert.match(ui,/服务端正文保护尚未生效，这封邮件未提交翻译/)
 })

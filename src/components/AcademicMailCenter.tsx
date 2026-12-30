@@ -11,7 +11,7 @@ import MailToast, {type MailToastKind} from './MailToast'
 import {sameRoutingValue} from './mailAiRouting'
 import './AcademicMailCenter.css'
 import './mail-workspace.css'
-import {readableMailText,readableMailView} from '../lib/mail-visible'
+import {readableMailText,readableMailView,stripMailDisplayArtifacts} from '../lib/mail-visible'
 import {sensitiveMail,isChineseMail,modelMailText,mailLinkParts,safeMailUrl} from '../../supabase/functions/_shared/mail-readable.mjs'
 
 type Account = {
@@ -73,7 +73,7 @@ type Message = {
 }
 type MailFolder = {id:string; name:string; color:string; sort_order:number}
 type MailLabel = {id:string; name:string; color:string}
-type MailTranslation = {translated_text:string; source_hash:string; model_name:string}
+type MailTranslation = {translated_text:string; source_hash:string; model_name:string; redacted?:boolean; unchangedLanguage?:"zh"|"en"}
 type AccountProgress = {account_id:string;archived_count:number;full_count:number;text_count:number;index_count:number;scanned_folders:number;backfill_pending:number;history_complete:boolean;last_added_at:string|null;last_added_count:number}
 type Paper = { id: string; title: string; journal: string | null; manuscript_no: string | null }
 type Scope = MailViewKind
@@ -90,8 +90,8 @@ const responseLabels: Record<string,string> = {
 const providerSymbols:Record<string,string> = {coremail:'C',qq:'Q','126':'126',gmail:'G',outlook:'O',other:'@'}
 const folderColors=['#4F83E9','#9B75D9','#36A897','#E6A465','#E37A91']
 function AccountLogo({account}:{account?:Account|null}){
- const label=(account?.logo_symbol||providerSymbols[account?.provider||'other']||'@').trim()
- return <span className="am-local-logo" title={account?.short_label||account?.display_name||''}>{Array.from(label).slice(0,2).join('')}</span>
+ const isXzuStaff=[account?.short_label,account?.display_name].some(name=>['新大教工','新大教工邮箱','新疆大学教工','新疆大学教工邮箱'].includes((name||'').trim())); const label=(isXzuStaff?'XZU':account?.logo_symbol||providerSymbols[account?.provider||'other']||'@').trim(); const glyph=/^[A-Za-z0-9]{1,4}$/.test(label)?label:Array.from(label).slice(0,2).join('')
+ return <span className="am-local-logo" title={account?.short_label||account?.display_name||''}>{glyph}</span>
 }
 function MailText({parts}:{parts:ReturnType<typeof mailLinkParts>}){
  return <>{parts.map((p,i)=>p.href?<a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow">{p.text} ↗</a>:<span key={i}>{p.text}</span>)}</>
@@ -691,27 +691,28 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       const r=await callFunction('mail-translate',{action:'read_body',message_id:id})
       if(job!==fullJob.current)return
       if(!r.document||typeof r.document.text!=='string')throw Error('无法读取完整原文')
-      const text=r.document.text.slice(0,500000)
+      const text=stripMailDisplayArtifacts(r.document.text.slice(0,500000))
       const links=(Array.isArray(r.document.links)?r.document.links:[]).slice(0,100).flatMap((item:any)=>{
         const safe=typeof item?.href==='string'?safeMailUrl(item.href):null;return safe?[safe]:[]
       })
-      const blocks=Array.isArray(r.document.blocks)?r.document.blocks.slice(0,20000).flatMap((b:any)=>typeof b?.text==='string'&&['paragraph','heading','list'].includes(b.kind)?[{kind:b.kind,text:b.text.slice(0,500000)}]:[]):[]
+      const blocks=Array.isArray(r.document.blocks)?r.document.blocks.slice(0,20000).flatMap((b:any)=>typeof b?.text==='string'&&['paragraph','heading','list'].includes(b.kind)?[{kind:b.kind,text:stripMailDisplayArtifacts(b.text.slice(0,500000))}]:[]):[]
       stopTranslation();setFullOriginal({id,view:{text,parts:mailLinkParts(text),blocks:blocks.length?blocks:readableMailView(text).blocks,links}})
     }catch(e){if(job===fullJob.current)setError(e instanceof Error?e.message:'无法读取完整原文')}
     finally{if(job===fullJob.current)setFullLoading(false)}
   }
   const runTranslation=async()=>{
-    if(!active||bodyLoading||!displayBody||translationLoading||isSecurityMail||sameLanguage)return
+    if(!active||bodyLoading||!displayBody||translationLoading||sameLanguage)return
     const job=++translationJob.current
     const id=active.id,lang=translationLang
     setTranslationLoading(true)
     setTranslationProgress(null)
+    let completedAny=false
     try{
       // Require the versioned server-side URL/alt/CSS privacy gate for *all* requests.
       try{
         const capabilities=await callFunction('mail-translate',{action:'capabilities'})
-        if(capabilities.body_format!=='mail-visible-v2'||capabilities.sensitive_mail_gate!==true)throw Error()
-      }catch{throw Error('服务端正文保护尚未生效，这封邮件未提交翻译')}
+        if(capabilities.body_format!=='mail-visible-v2'||capabilities.sensitive_mail_gate!==true)throw Error('服务端正文保护尚未生效，这封邮件未提交翻译'); if(isSecurityMail&&capabilities.sensitive_mail_redaction!==true)throw Error('当前服务尚未支持敏感字段遮蔽，这封邮件未提交翻译')
+      }catch(e){throw Error(e instanceof Error&&e.message?e.message:'服务端正文保护尚未生效，这封邮件未提交翻译')}
       let index=0
       for(let attempts=0;attempts<1000;attempts++){
         if(job!==translationJob.current)return
@@ -719,9 +720,9 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           message_id:id,target_language:lang,chunk_index:index,use_original:fullOriginal?.id===id
         })
         if(job!==translationJob.current)return
-        setTranslationProgress({done:r.completed??index+1,total:r.chunk_total??1})
+        completedAny=completedAny||Number(r.completed??index+1)>0; setTranslationProgress({done:r.completed??index+1,total:r.chunk_total??1})
         if(r.complete){
-          setTranslation({translated_text:r.translation,source_hash:'',model_name:r.model||''})
+          setTranslation({translated_text:r.translation,source_hash:'',model_name:r.model||'',redacted:r.redacted===true,unchangedLanguage:r.unchanged_language==='zh'||r.unchanged_language==='en'?r.unchanged_language:undefined})
           setTranslationVisible(true)
           return
         }
@@ -734,7 +735,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       throw Error('段落过多，请再次点击以续传')
     }catch(e){
       if(job===translationJob.current)
-        setError((e instanceof Error?e.message:String(e))+'；已完成段落会保留，再次点击可继续')
+        setError((e instanceof Error?e.message:String(e))+(completedAny?'；已完成段落会保留，再次点击可继续':''))
     }finally{
       if(job===translationJob.current)setTranslationLoading(false)
     }
@@ -856,6 +857,10 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         <button type="button" className={workspace==='accounts'?'active':''} onClick={goToAccounts}><Settings2 size={16}/> 邮箱与同步</button>
         <button type="button" className={workspace==='personalize'?'active':''} onClick={()=>{setWorkspace('personalize');setNotice('');setError('')}}><Sparkles size={16}/> 自定义与 AI</button>
       </nav>
+      {workspace==='inbox'&&pref?.workspace?.show_statistics!==false&&<nav className="am-stats am-dynamic-views am-quick-scopes" aria-label="邮件分类">
+        {([{kind:'all',title:'全部邮件',count:counts.all},{kind:'important',title:'重要',count:counts.important},{kind:'submission_update',title:'投稿',count:counts.submission},{kind:'spam',title:'垃圾',count:counts.spam}] as {kind:Scope;title:string;count:number}[]).map(view=>
+          <button type="button" key={view.kind} title={savedViews.find(v=>v.kind===view.kind)?.title||view.title} aria-pressed={scope===view.kind} className={scope===view.kind?'active':''} onClick={()=>pickScope(view.kind)}><span>{view.title}</span><strong>{view.count}</strong></button>)}
+      </nav>}
       <div className="am-header-actions">
         <div className="am-command-status" aria-label="邮件服务状态">
           <span className="am-status-account" title="已连接并启用自动采集的邮箱"><span className="am-status-dot"/>邮箱 {cloudReady}/{accounts.length}</span>
@@ -870,11 +875,6 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
 
     {workspace==='inbox'?<>
       <div className={"am-filterbar"+(pref?.workspace?.show_statistics===false?" no-views":"")}>
-        {pref?.workspace?.show_statistics!==false&&<div className="am-stats am-dynamic-views">
-        {savedViews.map(view=><button type="button" key={view.id} className={scope===view.kind?'active':''} onClick={()=>pickScope(view.kind)}><span>{view.title}</span>
-          <strong>{view.kind==='all'?counts.all:view.kind==='important'?counts.important:view.kind==='spam'?counts.spam:view.kind==='pending'?counts.pending:view.kind==='review_invite'?counts.review:view.kind==='submission_update'?counts.submission:0}</strong></button>)}
-      </div>}
-
       <div className="am-controls">
         <label className="am-search"><Search size={17}/><input aria-label="跨邮箱全文检索" placeholder="搜索稿件编号、期刊、主题、发件人或正文…" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="清空搜索"><X size={14}/></button>}</label>
         <select aria-label="选择邮箱" value={accountFilter} onChange={e=>setAccountFilter(e.target.value)}>
@@ -886,9 +886,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       </div>
       {moreFilters&&<div id="am-extra-filters" className="am-organizer-bar" aria-label="跨邮箱虚拟文件夹与标签">
         <select aria-label="筛选视图" value={scope} onChange={e=>pickScope(e.target.value as Scope)}>
-          <option value="all">所有类型</option>
-          <option value="pending">待答复邀请</option><option value="review_invite">全部审稿邀请</option><option value="submission_update">投稿进展</option>
-          <option value="important">重点关注</option><option value="spam">垃圾邮件来源</option>
+          {(Object.entries(MAIL_VIEW_KINDS) as [MailViewKind,string][]).map(([kind,label])=><option key={kind} value={kind}>{savedViews.find(v=>v.kind===kind)?.title||label}</option>)}
         </select>
         <div className="am-organizer-folders">
           <Folder size={14}/>
@@ -1010,13 +1008,13 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
               <div className="am-reader-actions" aria-label="阅读操作">
                 <button type="button" aria-pressed={translationVisible} onClick={()=>{stopTranslation();setTranslationVisible(v=>!v);setTranslationOnly(false)}}><Languages size={14}/>对照</button>
                 {translationVisible&&<><label className="am-lang-label"><select aria-label="译文语言" value={translationLang} onChange={e=>{stopTranslation();setTranslationLang(e.target.value as 'zh'|'en')}}><option value="zh">中文</option><option value="en">English</option></select></label>
-                <button type="button" disabled={translationLoading||bodyLoading||!displayBody||isSecurityMail||sameLanguage} onClick={()=>void runTranslation()}>{translationLoading?'翻译中…':translation?'重新获取':isSecurityMail?'安全邮件不发送':sameLanguage?'原文已是中文':'翻译此邮件'}</button>
+                <button type="button" disabled={translationLoading||bodyLoading||!displayBody||sameLanguage} onClick={()=>void runTranslation()}>{translationLoading?'翻译中…':translation?'重新获取':sameLanguage?'原文已是中文':isSecurityMail?'遮蔽后翻译':'翻译此邮件'}</button>
                 {translation&&<button type="button" aria-pressed={translationOnly} onClick={()=>setTranslationOnly(v=>!v)}>{translationOnly?'双栏':'只看译文'}</button>}</>}
                 <button type="button" disabled={!active.sender_address} onClick={()=>compose(true)}>回复</button>
                 {active.cloud_archive_path&&<button type="button" disabled={fullLoading||fullOriginal?.id===active.id} onClick={()=>void openFullOriginal()}>{fullLoading?'读取中…':fullOriginal?.id===active.id?'完整原文':'查看完整原文'}</button>}
                 {active.cloud_archive_path&&<button type="button" disabled={busy==='download'} onClick={()=>void downloadOriginal()}><Download size={14}/> EML</button>}
               </div></div>
-              {translationVisible&&isSecurityMail&&!translation&&<p className="am-privacy-hint">含验证码或安全提示的邮件不会发送给翻译服务。</p>}
+              {translationVisible&&isSecurityMail&&!translation&&<p className="am-privacy-hint">检测到敏感内容；点击后将先检查服务端是否支持遮蔽。</p>}
               {translationVisible&&translationLoading&&translationProgress&&<small role="status">已完成 {translationProgress.done}/{translationProgress.total} 段</small>}
               <div ref={innerRef} style={translationVisible?{'--am-original-width':(translationRatio*100).toFixed(2)+'%'} as CSSProperties:undefined}
                 className={translationVisible?'am-parallel-text'+(translationOnly?' am-translation-only':''):'am-single-text'}>
@@ -1026,8 +1024,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                    aria-valuemin={25} aria-valuemax={70} aria-valuenow={Math.round(translationRatio*100)}
                    onPointerDown={e=>pointerStart('inner',e)} onPointerMove={e=>pointerMove('inner',e)}
                    onPointerUp={pointerStop} onPointerCancel={pointerStop} onKeyDown={e=>dividerKey('inner',e)}/>}
-                 {translationVisible&&<div className="am-translation-col"><strong>译文 · {translationLang==='zh'?'中文':'English'} {translation?.model_name?'· '+translation.model_name:''}</strong>
-                  {translation?.translated_text?<MailDocument blocks={readableMailView(modelMailText(readableMailText(translation.translated_text))).blocks}/>:<p>{sameLanguage?'原文已是中文，无需翻译':translationLoading?'正在翻译邮件…':'点「翻译此邮件」获取译文。'}</p>}</div>}
+                 {translationVisible&&<div className="am-translation-col"><strong>译文 · {translationLang==='zh'?'中文':'English'} {translation?.redacted?'· 已隐藏敏感信息':translation?.unchangedLanguage?'· 原文语言一致':translation?.model_name?'· '+translation.model_name:''}</strong>
+                  {translation?.translated_text?<MailDocument blocks={readableMailView(modelMailText(readableMailText(translation.translated_text))).blocks}/>:<p>{translation?.unchangedLanguage?'原文语言一致，无需翻译':sameLanguage?'原文已是中文，无需翻译':translationLoading?'正在翻译邮件…':'点「翻译此邮件」获取译文。'}</p>}</div>}
               </div>
             </div>
             <details key={'tools-'+active.id} className="am-supporting"><summary><Folder size={14}/> 整理、备注与关联投稿</summary>
