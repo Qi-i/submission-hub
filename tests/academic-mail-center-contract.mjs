@@ -15,7 +15,11 @@ for(const required of [
   "review_response", "cloud_archive_path", "createSignedUrl", "suggestedPaper",
   "mail-config", "mail-cloud-collector",
 ])assert.ok(ui.includes(required),'missing mail UI contract: '+required)
-assert.ok(ui.includes("setSelected(current=>"),'selection should survive background refresh')
+assert.ok(ui.includes('const [active, setActive] = useState<Message | null>(null)'),'reader state must own its current message snapshot')
+assert.ok(ui.includes('const matching=current&&items.find(m=>m.id===current.id)')&&ui.includes('return matching||(background&&current?current:items[0]||null)'),'background page displacement preserves the selected reader; explicit refresh may reselect')
+assert.ok(ui.includes('loadMessages(false,true)'),'realtime inserts must request background refresh mode')
+const readerRegression=file('tests/mail-background-reader.synthetic.mjs')
+for(const required of ["list=[incoming,first]","assert.equal(heading(),'Last mail on page')","assert.equal(bodyReads.length,before)","assert.equal(translationCalls.length,1)","/original selection translated/","button('下一页').click()","assert.equal(heading(),'New incoming mail')"])assert.ok(readerRegression.includes(required),'missing executable reader regression scenario: '+required)
 assert.ok(ui.includes("setBodyLoading(true)"),'body should be loaded on demand')
 assert.ok(ui.includes("page*PAGE_SIZE"),'mail list should support server-side pagination')
 assert.ok(ui.includes("and(or("),'combined spam/full text filter must preserve both conditions')
