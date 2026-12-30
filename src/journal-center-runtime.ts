@@ -1,3 +1,4 @@
+import {outsideMailDesk} from './lib/mail-dom-ownership'
 const WORKSPACE_SELECTOR = '.preparation-workspace, .journal-center-workspace'
 const FILTERS = ['all', 'focus', 'submission-history', 'manual'] as const
 const OA_SHORT_LABELS: Record<string, string> = {
@@ -283,7 +284,7 @@ function schedule() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhance, { once: true })
 else enhance()
 
-new MutationObserver(schedule).observe(document.documentElement, {
+new MutationObserver(records=>{if(records.some(outsideMailDesk))schedule()}).observe(document.documentElement, {
   childList: true,
   subtree: true,
   characterData: true,

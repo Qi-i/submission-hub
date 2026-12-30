@@ -1,3 +1,4 @@
+import {outsideMailDesk} from './lib/mail-dom-ownership'
 function normalizeText(value?: string | null) {
   return (value || '').replace(/\s+/g, ' ').trim()
 }
@@ -86,7 +87,7 @@ function scheduleFactory(callback: () => void) {
 function start() {
   const schedule = scheduleFactory(enhanceAll)
   enhanceAll()
-  const observer = new MutationObserver(schedule)
+  const observer = new MutationObserver(records=>{if(records.some(outsideMailDesk))schedule()})
   observer.observe(document.body, { childList: true, subtree: true, characterData: true })
   window.addEventListener('resize', schedule, { passive: true })
 }

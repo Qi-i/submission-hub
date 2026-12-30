@@ -508,7 +508,7 @@ export default function Dashboard() {
 
       {tab === 'journals' && user && <JournalCenterWorkspace userId={user.id} guest={isDemo} onChanged={() => { void loadJournalProfiles() }} />}
 
-      {tab === 'mail' && user && canAccessAdmin && <AcademicMailCenter userId={user.id} />}
+      {tab === 'mail' && user && canAccessAdmin && <AcademicMailCenter key={user.id} userId={user.id} />}
       </Suspense>
 
       {(paperLoadError || (tab === 'dashboard' && journalMetadataError)) && !isDemo && (tab === 'dashboard' || tab === 'stats') && createPortal(

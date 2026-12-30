@@ -17,8 +17,8 @@ export function taskPolicy(pref,task){
  return {routes,fallback,allowPaid:task!=='mail_translation'&&pref.ai_allow_paid===true&&!fallback,inherit:true}
 }
 export function endpointEligible(endpoint,task,policy,{consent=false}={}){
- if(!endpoint?.key_ready||endpoint.last_test_status!=='ok')return false
- if(task==='ledger_vision'&&endpoint.vision_test_status!=='ok')return false
+ if(!endpoint?.key_ready)return false
+ if((task==='ledger_vision'?endpoint.vision_test_status:endpoint.last_test_status)!=='ok')return false
  if(endpoint.declared_free===true)return true
  if(task==='mail_translation'||!policy.allowPaid||endpoint.allow_paid!==true)return false
  // Never automatically fall back onto a paid route. Explicit task policies

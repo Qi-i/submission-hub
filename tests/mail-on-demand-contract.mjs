@@ -27,16 +27,13 @@ const tests=[
  ['Outlook manual connector imports are distinguished from Graph OAuth',
   ui.includes('ChatGPT 手动归档')&&ui.includes('网站自动同步尚未授权')],
 
- ['Translation opens automatically with Chinese target',ui.includes("else {setTranslationLang('zh');setTranslationVisible(true)}")&&ui.includes('if(translationVisible&&active)void runTranslation()')],
- ['Translation uses single server-side SHA-validated cache check',
-   translator.includes('cached.data?.source_hash===sourceHash')&&
-   !ui.includes("supabase.from('mail_translations')")&&
-   ui.match(/if\(translationVisible&&active\)void runTranslation\(\)/g)?.length===1],
+ ['Translation requires an explicit per-message button',ui.includes('onClick={()=>void runTranslation()}')&&!ui.includes('if(translationVisible&&active)void runTranslation()')],
+ ['Translation uses versioned server-side SHA-validated source',translator.includes('cached.data?.source_hash===sourceHash')&&translator.includes('hash(BODY_FORMAT')&&!ui.includes("supabase.from('mail_translations')")],
  ['Concurrent mailbox refreshes discard stale results',
    ui.includes('const metadataSequence = useRef(0)')&&
    ui.includes('const sequence = ++metadataSequence.current')&&
-   ui.includes('if (sequence !== metadataSequence.current) return')],
- ['Switching translation language cancels old result',ui.includes('[selected,translationLang,translationVisible]')],
+   ui.includes('if (sequence !== metadataSequence.current) {if(strict)throw')],
+ ['Switching translation language cancels old result',ui.includes('onChange={e=>{stopTranslation();setTranslationLang(')&&ui.includes('return ()=>{translationJob.current++}')],
  ['MagicZotero preset uses stated model and endpoint only',settings.includes('https://gpt.magiczotero.top/v1/chat/completions')&&settings.includes('magic-translate-gpt')&&settings.includes('setEndpointKey(\'\')')],
  ['Custom shared route requires explicit selection after successful test',settings.includes("e.declared_free&&e.key_ready&&e.last_test_status==='ok'")&&settings.includes("'设为公共默认'")&&!settings.includes('测试通过，已设为默认翻译模型')],
 
@@ -54,7 +51,7 @@ const tests=[
  ['Background collection excludes failed accounts',collector.includes("query=query.eq('cloud_state','ready')")&&noRetry.includes("cloud_state = 'ready'")],
  ['Failure stops retries and retains last successful timestamp',collector.includes("next_attempt_at:null,last_processed:0")&&!collector.includes("retryAfter")&&noRetry.includes("set next_attempt_at=null")],
  ['Failed mailboxes may be checked manually without renewed password',collector.includes("query=query.eq('user_id',userId).eq('id',preferred).in('cloud_state',['ready','error'])")],
- ['UI distinguishes last success from newly imported count',ui.includes('最近检查 / 本次新增')&&ui.includes('上次新增 ')&&ui.includes('成功同步 ')&&ui.includes('自动重试已停止')],
+ ['UI distinguishes last success from newly imported count',ui.includes('最近检查 / 本次新增')&&ui.includes('上次新增 ')&&ui.includes('成功同步 ')&&ui.includes('最近采集中断')],
  ['Per-account dialog does not inherit two-column grid',uiStyles.includes('.am-account-dialog .am-account-list')&&uiStyles.includes('grid-template-columns:minmax(0,1fr)')],
  ['Mail progress shows archive totals, last additions and historical backfill',ui.includes("mail_account_progress")&&ui.includes("archived_count")&&ui.includes("last_added_at")&&ui.includes("history_complete")],
  ['Only explicitly configured logo URLs render as images; email body stays plain text',ui.includes('account?.logo_url&&!broken')&&ui.includes('referrerPolicy="no-referrer"')&&ui.includes('readableMailText(activeBody')&&!ui.includes('dangerouslySetInnerHTML')],

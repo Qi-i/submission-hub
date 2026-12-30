@@ -1,0 +1,159 @@
+/* Mail desk: one command strip, a quiet index, a readable document.
+   These overrides intentionally stop at the inbox, account overview and feedback. */
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk {
+ --desk-rule:color-mix(in srgb,var(--am-ink) 14%,transparent);
+ --desk-selected:color-mix(in srgb,var(--am-blue) 10%,var(--am-surface));
+}
+html[data-ui] body .app-layout-mail .mail-desk .am-filterbar{
+ display:flex!important;flex-wrap:wrap;align-items:center;gap:.25rem .65rem;
+ min-height:0;margin:0 0 .25rem;padding:.25rem .1rem;background:none;border:0;box-shadow:none;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-filterbar .am-stats{
+ display:flex!important;flex:0 1 auto;gap:.2rem;flex-wrap:wrap;min-width:0;width:auto;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-filterbar .am-stats button{
+ display:inline-flex;align-items:baseline;justify-content:center;gap:.35em;
+ width:auto;min-width:0;min-height:2rem;height:auto;padding:.25em .5em;margin:0;
+ color:var(--am-ink);background:transparent;border:1px solid transparent;border-radius:.45rem;box-shadow:none;line-height:1.3;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-filterbar .am-stats button.active{
+ background:var(--desk-selected);color:var(--am-ink);border-color:var(--desk-rule);box-shadow:none;
+}
+.mail-desk .am-filterbar .am-stats button strong{font-size:.76rem;color:var(--am-muted);font-variant-numeric:tabular-nums}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-filterbar .am-controls{
+ display:flex!important;align-items:center;gap:.35rem;flex:1 1 17rem;min-width:0;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-controls .am-search{
+ min-width:5rem;flex:1 1 14rem;max-width:none;min-height:2rem;height:auto;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-controls select{
+ flex:0 1 9rem;width:auto;min-width:4.5rem;min-height:2rem;height:auto;max-width:35%;
+}
+.mail-desk .am-filter-toggle,.mail-desk .am-reader-actions button,.mail-desk .am-reader-actions select{
+ display:inline-flex;align-items:center;justify-content:center;gap:.32rem;white-space:nowrap;
+ min-height:2rem;border:1px solid var(--desk-rule);background:var(--am-surface);color:var(--am-ink);
+ border-radius:.45rem;padding:.25rem .55rem;font:inherit;font-size:.79rem;cursor:pointer;
+}
+.mail-desk .am-reader-actions button[aria-pressed=true],.mail-desk .am-filter-toggle[aria-expanded=true]{background:var(--desk-selected);border-color:var(--am-blue)}
+html[data-ui] body .app-layout-mail .mail-desk .am-organizer-bar{position:static;min-height:0;flex-wrap:wrap;gap:.35rem;padding:.35rem .5rem;margin:0 0 .3rem;border:1px solid var(--desk-rule)}
+.mail-desk .am-organizer-folders{flex-wrap:wrap;max-width:100%}
+.mail-desk .am-inline-feedback{position:static;display:flex;flex-direction:column;gap:.15rem;flex:none;color:var(--am-ink);overflow-wrap:anywhere}
+.mail-desk .am-inline-feedback .am-toast-item{
+ position:static!important;transform:none;animation:none;display:flex;align-items:center;gap:.45rem;
+ padding:.15rem .55rem;margin:.1rem 0;border-radius:.25rem;box-shadow:none;min-width:0;
+ width:auto;max-width:none;line-height:1.4;color:var(--am-ink);background:var(--am-soft);border:0;border-inline-start:3px solid var(--am-blue);
+}
+.mail-desk .am-inline-feedback .am-toast-error{border-inline-start-color:#d25351}
+.mail-desk .am-inline-feedback .am-toast-warning{border-inline-start-color:#b07821}
+.mail-desk .am-inline-feedback .am-toast-item>span{flex:1 1 auto;max-height:4.5em;overflow:auto}
+.mail-desk .am-inline-feedback button{margin-inline-start:auto;flex:none;color:inherit;background:transparent;border:0;min-height:1.9rem}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list{gap:0;align-content:start;padding:0}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-message{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"from from" "subject labels" "preview preview";
+ gap:.12rem .45rem;align-content:start;text-align:start;
+ min-height:0;height:auto;max-height:none;padding:.43rem .7rem;margin:0;border:0;border-radius:0;
+ border-inline-start:3px solid transparent;border-bottom:1px solid var(--desk-rule);color:var(--am-ink);background:var(--am-surface);box-shadow:none;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-message.selected{
+ background:var(--desk-selected);border-inline-start-color:var(--am-blue)
+}
+.mail-desk .am-msg-from{grid-area:from;min-width:0}.mail-desk .am-from-group{min-width:0}
+.mail-desk .am-msg-subject{grid-area:subject;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.91rem;line-height:1.35}
+.mail-desk .am-message-list .am-message p{grid-area:preview;margin:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.79rem;line-height:1.35}
+.mail-desk .am-msg-labels{grid-area:labels;max-width:9rem;align-items:center;margin:0;gap:.15rem}
+.mail-desk .am-msg-labels .am-source-name{display:none}.mail-desk .am-msg-labels .am-chip{font-size:.66rem;line-height:1.3;min-height:0;padding:.1rem .26rem}
+.mail-desk .am-msg-labels>span:nth-child(n+4){display:none}
+.mail-desk .am-msg-from .am-source-badge{height:1rem;width:1rem;min-width:1rem}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-reader {padding:.7rem .9rem}
+html[data-ui] body .app-layout-mail .mail-desk .am-reader-top{border:0;padding:0;background:transparent;box-shadow:none}
+html[data-ui] body .app-layout-mail .mail-desk .am-reader-top h3{margin:.25rem 0;font-size:clamp(1.07rem,1.6vw,1.35rem);line-height:1.35}
+.mail-desk .am-reader-byline{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .7rem;border-bottom:1px solid var(--desk-rule);padding:.18rem 0 .48rem;color:var(--am-muted);font-size:.79rem}
+.mail-desk .am-reader-byline b,.mail-desk dd{color:var(--am-ink);overflow-wrap:anywhere}
+.mail-desk .am-reader-byline time{font-variant-numeric:tabular-nums}
+.mail-desk .am-mail-identity{max-width:100%}.mail-desk .am-mail-identity[open]{flex-basis:100%;order:1}
+.mail-desk :is(.am-supporting,.am-mail-identity) summary{cursor:pointer;min-height:1.65rem;line-height:1.65rem}
+.mail-desk .am-mail-identity dl{margin:.2rem 0}.mail-desk .am-mail-identity dl>div{display:flex;gap:.6rem}.mail-desk .am-mail-identity dd{margin:0}
+.mail-desk .am-supporting{border-top:1px solid var(--desk-rule);padding:.23rem .1rem;color:var(--am-ink);font-size:.82rem}
+.mail-desk .am-supporting summary svg{vertical-align:middle}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-reader-content{background:var(--am-surface);border:0;box-shadow:none;padding:0;margin:.4rem 0}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-reader-content-head{padding:0 0 .35rem;margin:0;background:transparent;border:0;min-height:0}
+.mail-desk .am-reader-actions{display:flex;gap:.3rem;align-items:center;flex-wrap:wrap}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-reader-content pre{height:auto;min-height:0;max-height:none;overflow:visible;margin:0;padding:.45rem .3rem;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.66;font-size:.94rem}
+.mail-desk .am-parallel-text,.mail-desk .am-single-text{margin:0}
+html[data-ui] body .app-layout-mail .mail-desk .am-parallel-text.am-translation-only{display:block}
+.mail-desk .am-translation-only :is(.am-original-col,.am-parallel-divider){display:none}
+.mail-desk .am-privacy-hint{font-size:.8rem;line-height:1.5;color:var(--am-muted)}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-account-overview{
+ display:flex;flex-direction:column;gap:0;border-block:1px solid var(--desk-rule);
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-account-summary{
+ display:grid;grid-template-columns:2.15rem minmax(0,1fr) minmax(12rem,auto);align-items:center;
+ min-height:0;padding:.53rem .6rem;gap:.32rem .65rem;border:0;border-bottom:1px solid var(--desk-rule);border-radius:0;box-shadow:none;background:var(--am-surface);
+}
+.mail-desk .am-account-summary .am-account-mark{width:2rem;height:2rem}
+.mail-desk .am-account-summary .am-account-summary-main{
+ display:grid;grid-template-columns:minmax(7rem,1fr) minmax(12rem,1.15fr);align-items:baseline;gap:.12rem .7rem;min-width:0
+}
+.mail-desk .am-account-summary-main>strong{grid-column:1;grid-row:1}
+.mail-desk .am-account-summary-main>small{grid-column:1;grid-row:2;overflow-wrap:anywhere}
+.mail-desk .am-account-summary-main>.am-account-metrics{grid-column:2;grid-row:1;gap:.4rem;flex-wrap:wrap}
+.mail-desk .am-account-summary-main>.am-account-metrics span{padding:0;background:none;border:0;font-size:.72rem}
+.mail-desk .am-account-summary-main>span{grid-column:2;font-size:.73rem;line-height:1.35}
+.mail-desk .am-account-summary .am-account-summary-actions{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.3rem;max-width:20rem;min-width:0}
+.mail-desk .am-mail-refresh-status,.mail-desk .am-account-receipt{font-size:.76rem;overflow-wrap:anywhere;color:var(--am-muted)}
+.mail-desk :is(button,select,input,summary,a):focus-visible{outline:2px solid var(--am-blue);outline-offset:2px}
+@media(max-width:850px){
+ .mail-desk .am-account-summary .am-account-summary-main{display:flex;flex-direction:column;gap:.12rem}
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-account-summary{grid-template-columns:1.75rem minmax(0,1fr) minmax(5rem,auto)}
+ .mail-desk .am-account-summary .am-account-summary-actions{max-width:8.7rem}
+}
+@media(max-width:700px){
+ html[data-ui] body .app-layout-mail .mail-desk .am-filterbar{gap:.2rem}
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-filterbar .am-stats{flex:1 1 100%;max-height:4.8rem;overflow:auto}
+ .mail-desk .am-reader-actions button,.mail-desk .am-reader-actions select,.mail-desk .am-filter-toggle{min-height:2.6rem}
+ .mail-desk .am-reader-byline{gap:.15rem .5rem}
+ .mail-desk .am-parallel-text{display:flex!important;flex-direction:column;gap:.4rem}
+ .mail-desk .am-parallel-divider{display:none!important}
+ html[data-ui] body .app-layout-mail .mail-desk .am-organizer-bar{max-height:30dvh;overflow:auto}
+}
+@media(max-width:380px){
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-account-summary{grid-template-columns:1.75rem minmax(0,1fr)}
+ .mail-desk .am-account-summary .am-account-summary-actions{grid-column:2;grid-row:auto;max-width:none;justify-content:flex-start}
+}
+@media(prefers-reduced-motion:reduce){.mail-desk .am-inline-feedback *,.mail-desk .am-message{animation:none!important;transition:none!important}}
+/* Luminous X's general sidebar shell is display:block, so a flex child
+   previously collapsed the inbox workspace to 0px. Only the mail route owns
+   this viewport; do not change the dashboard or global navigation. */
+html[data-ui] body .app-layout.app-layout-mail:has(>.mail-desk){
+ display:flex!important;flex-direction:column!important;align-items:stretch;box-sizing:border-box;
+ height:100dvh!important;min-height:0!important;max-height:100dvh;overflow:hidden;
+}
+html[data-ui] body .app-layout.app-layout-mail>.academic-mail-center.mail-desk{
+ flex:1 1 0;min-height:0;min-width:0;
+}
+@media(max-width:700px){
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header{
+   display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;
+   align-items:center;justify-content:stretch;gap:.15rem .3rem;min-height:0;height:auto;
+   margin:0 0 .22rem;padding:.2rem .28rem;overflow:visible
+ }
+ .mail-desk .am-command-header .am-header-copy{grid-row:1;grid-column:1;text-align:start;justify-self:start}
+ html[data-ui] body .app-layout-mail .mail-desk .am-command-header .am-header-copy h2{
+   margin:0;font-size:.88rem;text-align:start
+ }
+ html[data-ui] body .app-layout-mail .mail-desk .am-command-header .am-header-actions{
+   grid-row:1;grid-column:2;order:0;margin:0;align-self:center;gap:.15rem
+ }
+ html[data-ui] body .app-layout-mail .mail-desk .am-command-header .am-command-status{display:none}
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header nav.am-tabs{
+   position:static!important;inset:auto!important;transform:none!important;box-sizing:border-box;
+   display:flex!important;grid-column:1/-1;grid-row:2;order:0;width:100%;max-width:100%;min-width:0;overflow:auto;gap:.1rem;
+   padding:.1rem;margin:0;justify-content:flex-start
+ }
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-tabs button{
+   flex:1 0 auto;min-width:0;min-height:1.9rem;width:auto;height:auto;padding:.22rem .28rem;font-size:.7rem;line-height:1.25
+ }
+ .mail-desk .am-command-header .am-tabs button svg{width:.75rem}
+ /* Filters operate on the message index, not the single-message mobile reader. */
+ html[data-ui] body .app-layout-mail .mail-desk:has(.am-workspace.show-detail) :is(.am-filterbar,#am-extra-filters,.am-organizer-manager){display:none!important}
+}

@@ -1,3 +1,4 @@
+import {outsideMailDesk} from './lib/mail-dom-ownership'
 let frame = 0
 
 function compactText(value: string | null | undefined) {
@@ -83,7 +84,7 @@ if (document.readyState === 'loading') {
   enhance()
 }
 
-new MutationObserver(scheduleEnhance).observe(document.documentElement, {
+new MutationObserver(records=>{if(records.some(outsideMailDesk))scheduleEnhance()}).observe(document.documentElement, {
   childList: true,
   subtree: true,
   characterData: true,

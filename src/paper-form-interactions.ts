@@ -1,3 +1,4 @@
+import {outsideMailDesk} from './lib/mail-dom-ownership'
 const URL_FIELD_LABELS = new Set([
   '投稿后台 URL',
   '期刊官网 / 作者指南',
@@ -154,5 +155,5 @@ function scheduleEnhance() {
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scheduleEnhance, { once: true })
   else scheduleEnhance()
-  new MutationObserver(scheduleEnhance).observe(document.documentElement, { childList: true, subtree: true })
+  new MutationObserver(records=>{if(records.some(outsideMailDesk))scheduleEnhance()}).observe(document.documentElement, { childList: true, subtree: true })
 }

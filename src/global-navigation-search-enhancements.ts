@@ -1,3 +1,4 @@
+import {outsideMailDesk} from './lib/mail-dom-ownership'
 const MAIN_NAV_SELECTOR = '.header-tabs, .tab-bar'
 const SEARCH_INPUT_SELECTOR = [
   'input[type="search"]',
@@ -29,6 +30,7 @@ function syncClearButton(input: HTMLInputElement, button: HTMLButtonElement) {
 }
 
 function enhanceSearchInput(input: HTMLInputElement) {
+  if (input.closest('.mail-desk')) return
   if (input.dataset.globalSearchClear === 'true' || input.disabled || input.readOnly) return
   const host = input.parentElement
   if (!host) return
@@ -89,7 +91,7 @@ function scheduleEnhance() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhance, { once: true })
 else enhance()
 
-new MutationObserver(scheduleEnhance).observe(document.documentElement, {
+new MutationObserver(records=>{if(records.some(outsideMailDesk))scheduleEnhance()}).observe(document.documentElement, {
   childList: true,
   subtree: true,
   attributes: true,

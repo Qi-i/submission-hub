@@ -1,3 +1,5 @@
+import {BODY_FORMAT,sensitiveMail} from '../_shared/mail-readable.mjs'
+import {mailReader} from '../_shared/mail-visible.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import PostalMime from 'npm:postal-mime@4.0.7'
 import {chunksOf,nextMissingChunk} from './chunks.mjs'
@@ -55,6 +57,7 @@ Deno.serve(async req=>{
  const uid=auth.data.user.id
  let payload:Record<string,unknown>
  try{payload=await req.json()}catch{return response({error:'请求格式不正确'},400)}
+ if(payload.action==='capabilities')return response({body_format:BODY_FORMAT,sensitive_mail_gate:true})
  const id=String(payload.message_id||''),lang=String(payload.target_language||'')
  const chunkIndex=Number(payload.chunk_index??0)
  if(!/^[a-f0-9-]{36}$/i.test(id)||!['zh','en'].includes(lang)||
@@ -67,8 +70,7 @@ Deno.serve(async req=>{
  if(mail.error||!mail.data)return response({error:'邮件不存在或无权访问'},404)
  const pref=prefResult.data
  if(!pref)return response({error:'尚未配置翻译模型'},422)
- let source=String(mail.data.body_text||mail.data.snippet||'').trim()
- if(!source)return response({error:'原邮件没有可翻译的正文'},422)
+ let source=mailReader.read(mail.data.body_text||mail.data.snippet)
  // The index caps full-archive text at 60,000 characters. When reached,
  // recover the whole body from the owner's existing private MIME archive.
  if(String(mail.data.body_text||'').length>=59000&&mail.data.cloud_archive_path){
@@ -81,23 +83,17 @@ Deno.serve(async req=>{
    const bytes=new Uint8Array(await original.data.arrayBuffer())
    if(bytes.length>12*1024*1024)return response({error:'原文超过单次解析限制'},413)
    const parsed=await PostalMime.parse(bytes)
-   const whole=String(parsed.text||parsed.html||'').replaceAll(String.fromCharCode(0),'')
-    .replace(/<[^>]*>/g,' ').trim()
-   if(whole.length>source.length){
-    // Materialize the decoded academic body once to avoid re-downloading a
-    // multi-megabyte private EML file for each translation segment.
-    const memo=await db.from('mail_messages').update({body_text:whole})
-     .eq('user_id',uid).eq('id',id)
-    if(memo.error)return response({error:'完整邮件正文缓存失败'},503)
-    source=whole
-   }
+   const whole=mailReader.mime(parsed)
+   if(whole)source=whole
   }catch{return response({error:'原始邮件解析失败'},422)}
  }
+ if(!source)return response({error:'原邮件没有可翻译的正文'},422)
+ if(sensitiveMail(mail.data.subject,source))return response({error:'安全邮件不提交翻译'},422)
  const chunks=chunksOf(source)
  if(chunks.length>1000)return response({error:'邮件正文超过当前支持的分段数量'},413)
  if(chunkIndex>=chunks.length)return response({error:'段落编号超出邮件长度'},422)
  const excerpt=chunks[chunkIndex]
- const sourceHash=await hash(source)
+ const sourceHash=await hash(BODY_FORMAT+"\n"+source)
  const chunkRows=()=>db.from('mail_translation_chunks')
   .select('chunk_index,translated_text,model_name')
   .eq('user_id',uid).eq('message_id',id).eq('target_language',lang)

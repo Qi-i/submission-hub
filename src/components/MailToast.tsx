@@ -1,5 +1,4 @@
 import {useEffect} from 'react'
-import {createPortal} from 'react-dom'
 import {AlertCircle,CheckCircle2,Info,X} from 'lucide-react'
 
 export type MailToastKind='error'|'success'|'warning'
@@ -19,8 +18,8 @@ export default function MailToast({error,notice,warning,onDismissError,onDismiss
   return ()=>window.clearTimeout(timer)
  },[warning,onDismissWarning])
  // Keep hard errors visible until dismissed; otherwise users may lose actionable details.
- if(typeof document==='undefined'||(!error&&!notice&&!warning))return null
- return createPortal(<div className="am-floating-feedback" aria-label="邮件中心操作反馈">
+ if(!error&&!notice&&!warning)return null
+ return <div className="am-inline-feedback" aria-label="邮件中心操作反馈">
    {error&&<div className="am-toast-item am-toast-error" role="alert">
      <AlertCircle size={17}/><span>{error}</span>
      <button type="button" aria-label="关闭错误" onClick={onDismissError}><X size={15}/></button>
@@ -33,5 +32,5 @@ export default function MailToast({error,notice,warning,onDismissError,onDismiss
      <CheckCircle2 size={17}/><span>{notice}</span>
      <button type="button" aria-label="关闭通知" onClick={onDismissNotice}><X size={15}/></button>
    </div>}
- </div>,document.body)
+ </div>
 }

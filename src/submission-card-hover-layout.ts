@@ -1,3 +1,4 @@
+import {outsideMailDesk} from './lib/mail-dom-ownership'
 const JOURNAL_BUTTON_SELECTOR = '.paper-card-v3 .journal-pill-button'
 const JOURNAL_POPOVER_SELECTOR = '.paper-card-v3 .journal-quick-overlay'
 const MAIN_NAV_SELECTOR = '.header-tabs button, .tab-bar .tab-btn'
@@ -196,7 +197,7 @@ window.addEventListener('resize', schedulePopoverPositioning, { passive: true })
 document.addEventListener('scroll', schedulePopoverPositioning, { passive: true, capture: true })
 
 new MutationObserver(records => {
-  records.forEach(record => record.addedNodes.forEach(node => {
+  records.filter(outsideMailDesk).forEach(record => record.addedNodes.forEach(node => {
     if (!(node instanceof Element)) return
     const root = node.matches('.paper-card-v3, .journal-quick-overlay') ? node.parentElement || document : node
     annotateJournalUi(root)

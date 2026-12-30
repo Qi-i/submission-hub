@@ -9,6 +9,7 @@ const modelApi=read('supabase/functions/mail-ai-settings/index.ts')
 const worker=read('supabase/functions/mail-ai-analyze/index.ts')
 const ui=read('src/components/AcademicMailCenter.tsx')
 const personal=read('src/components/MailPersonalization.tsx')
+const routing=read('src/components/mailAiRouting.ts')
 const migration=read('supabase/021_mail_connection_custom_models.sql')
 const endpointCleanup=read('supabase/044_mail_ai_protocols.sql')
 const category=read('supabase/024_mail_ai_category.sql')
@@ -52,7 +53,7 @@ for(const [name,condition] of [
  ['free GLM selects domestic and global platforms',glmMigration.includes('ai_glm_platform')&&modelApi.includes('open.bigmodel.cn/api/paas/v4')],
  ['GLM provider can be explicitly auto-discovered',modelApi.includes('body.auto_detect===true')&&personal.includes('自动检测官方平台')],
  ['automatic analysis uses configured verified provider',worker.includes("glmUrl(pref.ai_glm_platform)")],
- ['all mail operations have fixed and screen-visible alerts',ui.includes('<MailToast ')&&mailToast.includes('createPortal')&&mailCss.includes('position:fixed !important')],
+ ['mail feedback occupies layout space, including the active dialog',ui.includes('<MailToast ')&&ui.includes('{feedback}')&&mailToast.includes('am-inline-feedback')&&!mailToast.includes('createPortal')],
  ['warning and errors remain distinguishable',mailToast.includes('am-toast-warning')&&mailToast.includes('am-toast-error')],
  ['provider errors retain pending message and cooldown',worker.includes('ai_retry_after:new Date')&&worker.includes("kind:'temporary'")&&worker.includes("ai_state','pending")],
 
@@ -60,9 +61,9 @@ for(const [name,condition] of [
  ['SMTP sender honors separate key',sender.includes('smtp_has_separate_key')&&sender.includes('mail_read_smtp_secret')],
  ['separate SMTP tested, not falsely marked verified',config.includes("mail_read_smtp_secret")&&config.includes("action==='test'")],
  ['automatic errors are paused until manual check',collector.includes("query=query.eq('cloud_state','ready')")&&collector.includes('consecutive_failures:failures')&&collector.includes('next_attempt_at:null,last_processed:0')],
- ['manual sync errors surfaced to UI',ui.includes("if(result.error)throw Error(result.detail||result.error)")],
+ ['manual sync errors surfaced to UI',ui.includes('!response.ok||result.error')&&ui.includes("receipt('未完成：'+mailProblem(e).message)")],
  ['save-and-verify uses real IMAP login',ui.includes("action:'test',account_id:setupId")],
- ['mailbox pause and safe resume',ui.includes('toggleCollection')&&config.includes("body.action==='enable'")],
+ ['existing mailbox secrets and non-atomic enable/disable held back in the browser',ui.includes('!a.imap_host')&&ui.includes('if(syncLock.current||!account||!canCollect(account))return')&&!ui.includes('修改连接 / 授权码')&&!ui.includes('toggleCollection')],
  ['account health visible',ui.includes('next_attempt_at')&&ui.includes('last_scanned_folders')],
  ['AI endpoint change disables old authorization',aiReauthMigration.includes('new.key_ready:=false')&&aiReauthMigration.includes('ai_enabled=false')],
  ['old API keys never implicitly follow a new URL',personal.includes('if(endpointKey.trim())await call')&&aiReauthMigration.includes('new.api_url is distinct from old.api_url')],
@@ -72,7 +73,7 @@ for(const [name,condition] of [
  ['each model attempt consumes daily quota',worker.includes("for(const route of routes)")&&worker.includes("mail_claim_ai_slot")],
  ['slower model uses measured request timeout',worker.includes('route.probeMs*3')&&worker.includes('ai_max_wait_seconds')],
  ['edge worker overall budget is bounded',worker.includes('deadline=Date.now()+115000')],
- ['built-in models measured independently',probeMigration.includes('ai_glm_probe_times')&&personal.includes("ai_glm_probe_times?.['glm-4.7-flash']")],
+ ['built-in models measured independently',probeMigration.includes('ai_glm_probe_times')&&routing.includes("knownGlm=['glm-4.7-flash','glm-4.5-flash']")&&routing.includes('ai_glm_probe_times?.[model]')],
  ['cron follows free route eligibility and retry cooldown',routeCron.includes('ai_failover_enabled')&&routeCron.includes('ai_retry_after')],
 
 

@@ -1,3 +1,4 @@
+import {outsideMailDesk} from './lib/mail-dom-ownership'
 const PLATFORM_INPUT_SELECTOR = 'input[list="submission-system-options"]'
 const PLATFORM_FIELD_SELECTOR = '.compact-form-modal .compact-field'
 
@@ -31,7 +32,7 @@ function simplifySubmissionPlatformFields(root: ParentNode = document) {
 function startSubmissionFormSimplifier() {
   simplifySubmissionPlatformFields()
   const observer = new MutationObserver(records => {
-    records.forEach(record => record.addedNodes.forEach(node => {
+    records.filter(outsideMailDesk).forEach(record => record.addedNodes.forEach(node => {
       if (!(node instanceof Element)) return
       simplifySubmissionPlatformFields(node.matches('.compact-form-modal') ? node : node.parentElement || node)
     }))
