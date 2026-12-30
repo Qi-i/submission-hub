@@ -864,7 +864,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       </nav>}
       {workspace==='inbox'&&<div className={"am-filterbar"+(pref?.workspace?.show_statistics===false?" no-views":"")}>
       <div className="am-controls">
-        <label className="am-search"><Search size={17}/><input aria-label="跨邮箱全文检索" placeholder="搜索稿件编号、期刊、主题、发件人或正文…" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="清空搜索"><X size={14}/></button>}</label>
+        <label className="am-search"><Search size={17}/><input aria-label="跨邮箱全文检索" placeholder="搜索邮件…" title="可搜索稿件编号、期刊、主题、发件人及正文" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="清空搜索"><X size={14}/></button>}</label>
         <select aria-label="选择邮箱" value={accountFilter} onChange={e=>setAccountFilter(e.target.value)}>
           <option value="all">所有邮箱</option>
           {accounts.map(a=><option key={a.id} value={a.id}>{a.address}</option>)}
@@ -1019,7 +1019,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
               {translationVisible&&translationLoading&&translationProgress&&<small role="status">已完成 {translationProgress.done}/{translationProgress.total} 段</small>}
               <div ref={innerRef} style={translationVisible?{'--am-original-width':(translationRatio*100).toFixed(2)+'%'} as CSSProperties:undefined}
                 className={translationVisible?'am-parallel-text'+(translationOnly?' am-translation-only':''):'am-single-text'}>
-                <div className="am-original-col"><strong>原文</strong>{bodyLoading?<p className="am-document-placeholder" role="status">正在读取邮件正文…</p>:displayBody?<MailDocument blocks={displayView.blocks}/>:<p>无可读取的正文</p>}{displayView.links.length>0&&<details className="am-document-links"><summary>原邮件链接 · {displayView.links.length}</summary>{displayView.links.map((l,i)=><a key={i} href={l.href} target="_blank" rel="noopener noreferrer nofollow">{l.label} ↗</a>)}</details>}</div>
+                <div className="am-original-col"><strong>原文</strong><p className="am-source-render-note">已提取可读正文；图片不自动联网加载。图文原貌请在原邮箱查看，或下载可用的 EML 原件。</p>{bodyLoading?<p className="am-document-placeholder" role="status">正在读取邮件正文…</p>:displayBody?<MailDocument blocks={displayView.blocks}/>:<p>无可读取的正文</p>}{displayView.links.length>0&&<details className="am-document-links"><summary>原邮件链接 · {displayView.links.length}</summary>{displayView.links.map((l,i)=><a key={i} href={l.href} target="_blank" rel="noopener noreferrer nofollow">{l.label} ↗</a>)}</details>}</div>
                 {translationVisible&&<div className="am-parallel-divider" role="separator" tabIndex={0}
                    aria-label="调整原文与译文宽度" aria-orientation="vertical"
                    aria-valuemin={25} aria-valuemax={70} aria-valuenow={Math.round(translationRatio*100)}
