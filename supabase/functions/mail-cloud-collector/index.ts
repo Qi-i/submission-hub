@@ -448,9 +448,18 @@ Deno.serve(async req=>{
  }
  const rows=await query.order('last_checked_at',{ascending:true,nullsFirst:true}).limit(10)
  if(rows.error)return apiResponse({error:'Account scan lookup failed'},500)
- const account=(rows.data||[])[0]
- if(!account)return apiResponse({checked:0,processed:0})
- await admin.from('mail_accounts').update({last_checked_at:new Date().toISOString()}).eq('id',account.id)
+ // Six-minute cooldown exceeds the collector's bounded scan budget.
+ // Both cron and manual requests share the same atomic last_checked_at CAS.
+ // Never replay a recently started scan; status refresh remains read-only.
+ const prior=rows.data||[], stamp=new Date().toISOString(), cutoff=Date.parse(stamp)-360000
+ const account=prior.find(a=>!a.last_checked_at||Date.parse(a.last_checked_at)<=cutoff)
+ if(!account)return apiResponse({checked:0,processed:0,recently_checked:prior.length>0})
+ let claim=admin.from('mail_accounts').update({last_checked_at:stamp}).eq('id',account.id)
+   .eq('user_id',account.user_id).eq('enabled',true).eq('cloud_state',account.cloud_state)
+ claim=account.last_checked_at?claim.eq('last_checked_at',account.last_checked_at):claim.is('last_checked_at',null)
+ const claimed=await claim.select('id').maybeSingle()
+ if(claimed.error)return apiResponse({error:'Account scan claim failed'},500)
+ if(!claimed.data)return apiResponse({checked:0,processed:0,recently_checked:true})
  try{
   const result=account.provider==='outlook'&&account.auth_kind==='oauth2'
      ?await scanOutlookGraph(admin,account):await scanAccount(admin,account)
@@ -464,8 +473,10 @@ Deno.serve(async req=>{
    update.last_added_at=new Date().toISOString()
    update.last_added_count=result.processed
   }
-  await admin.from('mail_accounts').update(update).eq('id',account.id)
+  const saved=await admin.from('mail_accounts').update(update).eq('id',account.id)
+    .eq('user_id',account.user_id).eq('last_checked_at',stamp).select('id').maybeSingle()
   return apiResponse({checked:1,processed:result.processed,folders:result.checkedFolders,
+   state_write_failed:!!saved.error||!saved.data,
    opened_folders:result.openedFolders??null,folder_open_errors:result.folderOpenErrors??null,
    advertised_messages:result.advertisedMessages??null,discovered_uids:result.foundUids??null})
  }catch(e){
@@ -476,7 +487,7 @@ Deno.serve(async req=>{
   await admin.from('mail_accounts').update({
     last_error:err,cloud_state:'error',consecutive_failures:failures,
     next_attempt_at:null,last_processed:0
-  }).eq('id',account.id)
+  }).eq('id',account.id).eq('user_id',account.user_id).eq('last_checked_at',stamp)
   return apiResponse({checked:1,error:'Mailbox scan failed',detail:err,
     retry_paused:true,message:'自动重试已停止；保留既有归档，可手动检查连接'},200)
  }
