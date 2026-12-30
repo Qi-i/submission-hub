@@ -474,7 +474,8 @@ Deno.serve(async req=>{
    update.last_added_count=result.processed
   }
   const saved=await admin.from('mail_accounts').update(update).eq('id',account.id)
-    .eq('user_id',account.user_id).eq('last_checked_at',stamp).select('id').maybeSingle()
+    .eq('user_id',account.user_id).eq('enabled',true).eq('cloud_state',account.cloud_state)
+    .eq('last_checked_at',stamp).select('id').maybeSingle()
   return apiResponse({checked:1,processed:result.processed,folders:result.checkedFolders,
    state_write_failed:!!saved.error||!saved.data,
    opened_folders:result.openedFolders??null,folder_open_errors:result.folderOpenErrors??null,
@@ -487,7 +488,7 @@ Deno.serve(async req=>{
   await admin.from('mail_accounts').update({
     last_error:err,cloud_state:'error',consecutive_failures:failures,
     next_attempt_at:null,last_processed:0
-  }).eq('id',account.id).eq('user_id',account.user_id).eq('last_checked_at',stamp)
+  }).eq('id',account.id).eq('user_id',account.user_id).eq('enabled',true).eq('cloud_state',account.cloud_state).eq('last_checked_at',stamp)
   return apiResponse({checked:1,error:'Mailbox scan failed',detail:err,
     retry_paused:true,message:'自动重试已停止；保留既有归档，可手动检查连接'},200)
  }
