@@ -13,7 +13,7 @@ const tests=[
  ['message list scrolls independently while pagination is visible',css.includes('.am-mode-inbox .am-message-list{')&&css.includes('height:auto !important;')&&css.includes('.am-pager{')],
  ['reader stays within remaining viewport',css.includes('.am-mode-inbox .am-reader {')&&css.includes('height: 100% !important;')],
  ['changing selected message resets reader position',mail.includes('readerRef.current.scrollTop=0')&&mail.includes('ref={readerRef}')],
- ['MIME leading and repeated empty lines are trimmed on display',mail.includes("readableMailText(activeBody||active?.snippet)")&&read("supabase/functions/_shared/mail-readable.mjs").includes("const tidy=")],
+ ['MIME leading and repeated empty lines are trimmed on display',mail.includes("readableMailView(activeBody||active?.snippet)")&&read("supabase/functions/_shared/mail-readable.mjs").includes("const tidy=")],
  ['footer does not create document scroll in inbox',mail.includes("workspace!=='inbox'&&<footer")],
  ['solid white reader text on light mode',css.includes('background:#fff;')&&css.includes('background: #fff;')],
  ['different categories receive distinct pastel surfaces',css.includes('am-message[data-category="editorial"]')&&css.includes('am-message[data-category="submission_update"]')&&css.includes('am-message[data-category="review_invite"]')],

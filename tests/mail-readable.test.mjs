@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse} from 'parse5'
-import {makeMailReader,sensitiveMail} from '../supabase/functions/_shared/mail-readable.mjs'
+import {makeMailReader,sensitiveMail,modelMailText,isChineseMail,mailLinkParts} from '../supabase/functions/_shared/mail-readable.mjs'
 const {read,mime}=makeMailReader(parse)
 test('parts, headings, cells, inert HTML, hidden preheader and no external resources',()=>{
  const html='<html><head><style>.quiet{display:none!important}</style><title>not body</title></head><body><div class="quiet">tracking</div><div aria-hidden="true">hidden</div><p>Editorial &amp; notes</p><style>p{font:serif}</style><script>ignore()</script><noscript>invisible</noscript><template>omit</template><table><tr><td>Site A</td><td>12 mm</td></tr></table><img src="https://invalid.example/pixel" width="1" alt="beacon"><p>Updated &lt; 6.5</p></body></html>'
@@ -38,3 +38,17 @@ test('security topics are excluded from translation; an explicit click and prote
  assert.match(edge,/sensitive_mail_gate:true/)
  assert.match(ui,/服务端正文保护尚未生效，这封邮件未提交翻译/)
 })
+
+test('URLs and images are never translation input; explicit safe links and language checks',()=>{
+ const text=read('<html><body><p>Revision <a href="https://example.org/path?tracker=abc">download</a></p><img src="https://pixel.example.org/a" alt="secret fingerprint"><p>https://long.example.org/path?token=fixture</p></body></html>')
+ assert.doesNotMatch(modelMailText(text),/https|tracker|fixture|fingerprint/)
+ const view=makeMailReader(parse).view('<p>Download <a href="https://example.org/path?tracker=abc">article</a><a href="javascript:alert(1)">unsafe</a><img alt="ALTTEXT" src="https://pixel.example.org"></p>')
+ assert.equal(view.links.length,1);assert.equal(view.links[0].label,'example.org');assert.doesNotMatch(view.text,/ALTTEXT|javascript|pixel/)
+ const parts=mailLinkParts('See https://long.example.org/x?token=fixture now');assert.equal(parts[1].text,'long.example.org');assert.match(parts[1].href,/token=fixture/)
+ assert.ok(isChineseMail('本邮件原文为中文内容，请审查本研究稿件并反馈。'))
+ assert.ok(!isChineseMail('この論文を確認してください。漢字だけとは異なる内容です。'))
+ assert.ok(!isChineseMail('Please review the attached geological report.'))
+ assert.ok(!isChineseMail('稿件 A'))
+})
+
+test('real HTML heading, paragraph and list blocks are not flattened',()=>{const b=makeMailReader(parse).view('<h2>Editor decision</h2><p>Please review.</p><ul><li>First issue</li><li>Second issue</li></ul>').blocks;assert.deepEqual(b.map(x=>x.kind),['heading','paragraph','list','list']);assert.match(b[0].text,/Editor decision/);assert.match(b[3].text,/Second issue/)})

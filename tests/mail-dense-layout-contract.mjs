@@ -21,7 +21,7 @@ const tests=[
  ['reading column is wider than list',css.includes('minmax(325px,.82fr) minmax(0,1.36fr)')],
  ['body precedes manual classification form',ui.indexOf('className="am-reader-content"')<ui.indexOf('className="am-review-controls"')],
  ['stored submission count actually computed',ui.includes('submission:submission.count||0')&&ui.includes('counts.submission')],
- ['HTML entities are decoded only for display',ui.includes('readableMailText(activeBody||active?.snippet)')&&ui.includes('(displayBody||')],
+ ['HTML entities are decoded only for display',ui.includes('readableMailView(activeBody||active?.snippet)')&&ui.includes('<MailDocument blocks={displayView.blocks}')],
  ['mobile retains stacked reader mode and legible body',css.includes('.am-workspace.show-detail .am-reader')&&css.includes('font-size:14px')],
  ['account and OAuth workflows preserved',ui.includes("callFunction('mail-outlook-oauth'")&&ui.includes('mail-cloud-collector')],
 ]

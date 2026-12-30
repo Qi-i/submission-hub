@@ -157,3 +157,35 @@ html[data-ui] body .app-layout.app-layout-mail>.academic-mail-center.mail-desk{
  /* Filters operate on the message index, not the single-message mobile reader. */
  html[data-ui] body .app-layout-mail .mail-desk:has(.am-workspace.show-detail) :is(.am-filterbar,#am-extra-filters,.am-organizer-manager){display:none!important}
 }
+
+/* v2 compact document reader. No remote logos, no decorative ranking stripe,
+   and the source list remains mounted during a background refresh. */
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-message{
+ border-inline-start:0!important;border-left:0!important;padding:.42rem .5rem;min-height:0;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-message::before{display:none!important}
+.mail-desk .am-msg-labels .am-chip{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
+.mail-desk .am-source-badge,.mail-desk .am-account-mark{display:inline-flex;align-items:center;justify-content:center;overflow:visible}
+.mail-desk .am-local-logo{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;max-width:100%;overflow:hidden;font-size:clamp(.55rem,1.2vw,.8rem);font-weight:650}
+.mail-desk .am-msg-from .am-source-badge{width:1.7rem;min-width:1.7rem;border-radius:.35rem}
+html[data-ui] body .app-layout-mail .mail-desk .am-command-header,
+html[data-ui] body .app-layout-mail .mail-desk .am-filterbar{min-height:0!important;padding-block:.15rem!important;margin-block:0 .15rem!important;row-gap:.2rem!important}
+html[data-ui] body .app-layout-mail .mail-desk .am-reader-content{margin:.2rem 0}
+.mail-desk .am-document-links{font-size:.82rem;margin:.25rem 0;padding:.35rem .3rem;border-top:1px solid var(--desk-rule)}
+.mail-desk .am-document-links a{display:inline-block;margin:.2rem .5rem .1rem 0}
+.mail-desk .am-original-col pre a{color:var(--am-blue);text-decoration:underline;text-underline-offset:.14em;white-space:normal}
+.mail-desk .am-reader-actions{gap:.2rem}
+.mail-desk .am-reader-actions :is(button,select){min-height:1.8rem;padding:.2rem .4rem;font-size:.75rem}
+@media(min-width:1000px){
+ html[data-ui] body .app-layout-mail .mail-desk .am-filterbar{display:grid!important;grid-template-columns:minmax(0,1.25fr) minmax(15rem,1fr);align-items:center}
+ html[data-ui] body .app-layout-mail .mail-desk .am-filterbar .am-stats{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
+}
+@media(max-width:700px){.mail-desk .am-reader-actions :is(button,select){min-height:2.3rem}}
+@media(min-width:1000px){html[data-ui] body .app-layout-mail .mail-desk .am-filterbar.no-views{grid-template-columns:1fr}}
+.mail-desk .am-document-body{font-size:.94rem;line-height:1.66;overflow-wrap:anywhere;padding:.45rem .3rem;min-width:0}
+.mail-desk .am-document-body p{margin:.22em 0 .66em;white-space:pre-wrap}
+.mail-desk .am-document-body h4{margin:.8em 0 .28em;font-size:1.04em;font-weight:650;line-height:1.4}
+.mail-desk .am-document-listitem{display:list-item;list-style:disc;margin:.18em 0 .18em 1.25em;white-space:pre-wrap}
+.mail-desk .am-document-body a{color:var(--am-blue);text-decoration:underline;text-underline-offset:.14em}
+.mail-desk .am-list-account-name{font-size:.71rem;color:var(--am-muted);max-width:6em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+.mail-desk .am-document-placeholder{min-height:10rem;margin:0;padding:.6rem .3rem;color:var(--am-muted)}

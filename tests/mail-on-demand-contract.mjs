@@ -54,7 +54,7 @@ const tests=[
  ['UI distinguishes last success from newly imported count',ui.includes('最近检查 / 本次新增')&&ui.includes('上次新增 ')&&ui.includes('成功同步 ')&&ui.includes('最近采集中断')],
  ['Per-account dialog does not inherit two-column grid',uiStyles.includes('.am-account-dialog .am-account-list')&&uiStyles.includes('grid-template-columns:minmax(0,1fr)')],
  ['Mail progress shows archive totals, last additions and historical backfill',ui.includes("mail_account_progress")&&ui.includes("archived_count")&&ui.includes("last_added_at")&&ui.includes("history_complete")],
- ['Only explicitly configured logo URLs render as images; email body stays plain text',ui.includes('account?.logo_url&&!broken')&&ui.includes('referrerPolicy="no-referrer"')&&ui.includes('readableMailText(activeBody')&&!ui.includes('dangerouslySetInnerHTML')],
+ ['No remote image previews or untrusted markup; explicit safe links only',!ui.includes('src={account.logo_url}')&&ui.includes('readableMailView(activeBody')&&ui.includes('rel="noopener noreferrer nofollow"')&&!ui.includes('dangerouslySetInnerHTML')],
  ['Source mailbox opens trusted webmail',ui.includes('webmailHome')&&ui.includes('https://mail.google.com/mail/')&&ui.includes('https://outlook.live.com/mail/')&&ui.includes('https://mail.qq.com/')],
  ['Storage policy archives only academic priority and minimizes bulk mail',collector.includes('mailStoragePolicy')&&collector.includes('BODY.PEEK[HEADER]')&&collector.includes('storage_tier:mode')&&read('supabase/functions/mail-cloud-collector/storage-policy.ts').includes("tier:'index'")],
  ['Outlook Graph classifies before full MIME download',read('supabase/functions/mail-cloud-collector/outlook.ts').includes("mailStoragePolicy('outlook'")],
@@ -72,7 +72,7 @@ const tests=[
  ['Every successful scan records zero rather than stale last-added count',
   collector.includes('last_added_count:result.processed')],
  ['Mail archive strips null bytes before PostgreSQL index insert',collector.includes('replaceAll(String.fromCharCode(0)')&&collector.includes('Mail index save failed (DB ')],
- ['No repeated focus/60-second polling', !ui.includes('window.setInterval(')&&!ui.includes("addEventListener('focus',onReturn)")&&ui.includes('visibilitychange')],
+ ['No repeated focus/60-second polling', !ui.includes('window.setInterval(')&&!ui.includes("addEventListener('focus',onReturn)")&&!ui.includes("addEventListener('visibilitychange',onReturn)")],
  ['New mail triggers one debounced UI refresh',ui.includes("event:'INSERT'")&&ui.includes('postgres_changes')&&realtime.includes('alter publication supabase_realtime add table public.mail_messages')],
  ['Personal Gmail IMAP setup accepts app-password configuration and official endpoints',
   cfg.includes("['coremail','qq','126','gmail','other'].includes(a.provider)")&&

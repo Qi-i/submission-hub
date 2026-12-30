@@ -11,8 +11,8 @@ import MailToast, {type MailToastKind} from './MailToast'
 import {sameRoutingValue} from './mailAiRouting'
 import './AcademicMailCenter.css'
 import './mail-workspace.css'
-import {readableMailText} from '../lib/mail-visible'
-import {sensitiveMail} from '../../supabase/functions/_shared/mail-readable.mjs'
+import {readableMailText,readableMailView} from '../lib/mail-visible'
+import {sensitiveMail,isChineseMail,modelMailText,mailLinkParts,safeMailUrl} from '../../supabase/functions/_shared/mail-readable.mjs'
 
 type Account = {
   id: string
@@ -90,11 +90,14 @@ const responseLabels: Record<string,string> = {
 const providerSymbols:Record<string,string> = {coremail:'C',qq:'Q','126':'126',gmail:'G',outlook:'O',other:'@'}
 const folderColors=['#4F83E9','#9B75D9','#36A897','#E6A465','#E37A91']
 function AccountLogo({account}:{account?:Account|null}){
- const [broken,setBroken]=useState(false)
- useEffect(()=>setBroken(false),[account?.logo_url])
- return account?.logo_url&&!broken?<img src={account.logo_url} alt="" loading="lazy"
-  referrerPolicy="no-referrer" onError={()=>setBroken(true)}/>:
-  <>{account?.logo_symbol||providerSymbols[account?.provider||'other']||<Mail size={18}/>}</>
+ const label=(account?.logo_symbol||providerSymbols[account?.provider||'other']||'@').trim()
+ return <span className="am-local-logo" title={account?.short_label||account?.display_name||''}>{Array.from(label).slice(0,2).join('')}</span>
+}
+function MailText({parts}:{parts:ReturnType<typeof mailLinkParts>}){
+ return <>{parts.map((p,i)=>p.href?<a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow">{p.text} ↗</a>:<span key={i}>{p.text}</span>)}</>
+}
+function MailDocument({blocks}:{blocks:ReturnType<typeof readableMailView>['blocks']}){
+ return <div className="am-document-body">{blocks.map((b,i)=>b.kind==='heading'?<h4 key={i}><MailText parts={mailLinkParts(b.text)}/></h4>:b.kind==='list'?<div className="am-document-listitem" key={i}><MailText parts={mailLinkParts(b.text)}/></div>:<p key={i}><MailText parts={mailLinkParts(b.text)}/></p>)}</div>
 }
 function initialRatio(key:string,fallback:number){
  try{const value=Number(window.localStorage.getItem(key));return value>=.25&&value<=.7?value:fallback}catch{return fallback}
@@ -193,8 +196,12 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [page, setPage] = useState(0)
   const [total, setTotal] = useState(0)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [active, setActive] = useState<Message | null>(null)
+  const selected=active?.id??null
   const [activeBody, setActiveBody] = useState('')
+  const [fullOriginal,setFullOriginal]=useState<{id:string,view:ReturnType<typeof readableMailView>}|null>(null)
+  const [fullLoading,setFullLoading]=useState(false)
+  const fullJob=useRef(0)
   const [bodyLoading, setBodyLoading] = useState(false)
   const [mobileDetail, setMobileDetail] = useState(false)
   const [moreFilters, setMoreFilters]=useState(false)
@@ -282,7 +289,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     // A changed mailbox filter invalidates the focused message. Restore the
     // list immediately; never leave the reader covering an empty result set.
     setPage(0);
-    setSelected(null);
+    setActive(null);
     setMobileDetail(false);
     setReaderFocus(false);
   }, [scope, accountFilter, folderFilter, labelFilter, typeFilter, hideNoise, debouncedSearch])
@@ -312,16 +319,16 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     if (failed?.error) {if(strict)throw Error('邮箱状态读取失败，请重试');setError(failed.error.message); return}
     setAccounts(a.data||[])
     setAccountProgress(Object.fromEntries(((progressResult.data||[]) as AccountProgress[]).map(v=>[v.account_id,v])))
-    setFolders(folderResult.data||[])
+    setFolders(old=>JSON.stringify(old)===JSON.stringify(folderResult.data||[])?old:folderResult.data||[])
     setLabels(labelResult.data||[])
     if(prefSaveScope.current===userId&&prefSaveLock.current!==userId&&preferenceRevision===prefSaveSequence.current)setPref(prefResult.data||null)
     setPapers(p.data||[])
     setCounts({all:all.count||0,review:review.count||0,pending:pending.count||0,important:important.count||0,spam:spam.count||0,submission:submission.count||0})
   }, [userId])
 
-  const loadMessages = useCallback(async (strict=false) => {
+  const loadMessages = useCallback(async (strict=false, background=false) => {
     const sequence = ++listSequence.current
-    setLoading(true)
+    if(!background)setLoading(true)
     let q=(supabase.from('mail_messages') as any)
       .select('id,account_id,subject,sender_name,sender_address,received_at,first_folder,last_folder,snippet,storage_tier,category,importance,deadline,paper_id,review_response,archived_locally,cloud_archive_path,internet_message_id,extraction,ai_category,ai_summary,ai_tags,ai_action,ai_priority,ai_state,user_note,user_labels,virtual_folder_id',
         {count:'exact'})
@@ -359,22 +366,13 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     const items=(result.data||[]) as Message[]
     setMessages(items)
     setTotal(result.count||0)
-    setSelected(current=>current && items.some(m=>m.id===current) ? current : items[0]?.id||null)
+    setActive(current=>{const matching=current&&items.find(m=>m.id===current.id);return matching||(background&&current?current:items[0]||null)})
   },[userId,page,scope,accountFilter,folderFilter,labelFilter,typeFilter,hideNoise,folders,debouncedSearch])
 
   useEffect(()=>{void loadMetadata()},[loadMetadata])
   useEffect(()=>{void loadMessages()},[loadMessages])
-  // Do not poll the database continuously while the user reads a message.
-  // Refresh on returning to the tab; manual refresh remains available.
-  useEffect(()=>{
-    const onReturn=()=>{if(document.visibilityState==='visible'){
-      void loadMetadata();void loadMessages()
-    }}
-    document.addEventListener('visibilitychange',onReturn)
-    return ()=>{
-      document.removeEventListener('visibilitychange',onReturn)
-    }
-  },[loadMetadata,loadMessages])
+  // Focus/visibility changes do not reload the list or current document.
+  // Explicit refresh and coalesced insert events are the data refresh paths.
 
   // New archived messages appear without refreshing every minute.
   // Coalesce a batch of Supabase INSERT events into one metadata/list query.
@@ -384,7 +382,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'mail_messages',
         filter:'user_id=eq.'+userId},()=>{
         if(scheduled!==undefined)window.clearTimeout(scheduled)
-        scheduled=window.setTimeout(()=>{void loadMetadata();void loadMessages()},800)
+        scheduled=window.setTimeout(()=>{void loadMetadata();void loadMessages(false,true)},800)
       }).subscribe()
     return ()=>{
       if(scheduled!==undefined)window.clearTimeout(scheduled)
@@ -392,7 +390,6 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     }
   },[userId,loadMetadata,loadMessages])
 
-  const active=useMemo(()=>messages.find(m=>m.id===selected)||null,[messages,selected])
   useEffect(()=>{
     if (!active && !loading && readerFocus) setReaderFocus(false)
   }, [active, loading, readerFocus])
@@ -410,6 +407,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   useEffect(()=>{
     // Switching mail invalidates a previous translation job's UI updates.
     translationJob.current++
+    fullJob.current++;setFullOriginal(null);setFullLoading(false)
     setTranslationLoading(false)
     setTranslationProgress(null)
     setTranslation(null)
@@ -440,7 +438,9 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     // SHA-256 source hash and returns a verified cached result if unchanged.
     setTranslation(null)
   },[userId,selected,translationLang,translationVisible])
-  const displayBody=useMemo(()=>readableMailText(activeBody||active?.snippet),[activeBody,active?.snippet])
+  const displayView=useMemo(()=>fullOriginal?.id===selected?fullOriginal.view:readableMailView(activeBody||active?.snippet),[fullOriginal,selected,activeBody,active?.snippet])
+  const displayBody=displayView.text
+  const sameLanguage=translationLang==='zh'&&isChineseMail(displayBody)
   const isSecurityMail=sensitiveMail(active?.subject,displayBody)
   const selectedAccount=useMemo(()=>accounts.find(a=>a.id===active?.account_id),[accounts,active])
   const suggestedPaper = useMemo(()=>{
@@ -618,6 +618,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       // Never claim a note or cross-mailbox label was saved when RLS or a
       // concurrent archive deletion made the UPDATE match zero rows.
       setMessages(current=>current.map(m=>m.id===id?{...m,...changes} as Message:m))
+      setActive(current=>current?.id===id?{...current,...changes} as Message:current)
       setNotice('邮件信息已更新')
       void loadMetadata()
     }catch(e){setError(e instanceof Error?e.message:String(e))}
@@ -682,25 +683,40 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       setBrandEditing(null);await loadMetadata();setNotice('来源简称及图标已更新')
     }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(null)}
   }
+  const openFullOriginal=async()=>{
+    if(!active?.cloud_archive_path||fullLoading)return
+    const id=active.id,job=++fullJob.current
+    setFullLoading(true)
+    try{
+      const r=await callFunction('mail-translate',{action:'read_body',message_id:id})
+      if(job!==fullJob.current)return
+      if(!r.document||typeof r.document.text!=='string')throw Error('无法读取完整原文')
+      const text=r.document.text.slice(0,500000)
+      const links=(Array.isArray(r.document.links)?r.document.links:[]).slice(0,100).flatMap((item:any)=>{
+        const safe=typeof item?.href==='string'?safeMailUrl(item.href):null;return safe?[safe]:[]
+      })
+      const blocks=Array.isArray(r.document.blocks)?r.document.blocks.slice(0,20000).flatMap((b:any)=>typeof b?.text==='string'&&['paragraph','heading','list'].includes(b.kind)?[{kind:b.kind,text:b.text.slice(0,500000)}]:[]):[]
+      stopTranslation();setFullOriginal({id,view:{text,parts:mailLinkParts(text),blocks:blocks.length?blocks:readableMailView(text).blocks,links}})
+    }catch(e){if(job===fullJob.current)setError(e instanceof Error?e.message:'无法读取完整原文')}
+    finally{if(job===fullJob.current)setFullLoading(false)}
+  }
   const runTranslation=async()=>{
-    if(!active||bodyLoading||!displayBody||translationLoading||isSecurityMail)return
+    if(!active||bodyLoading||!displayBody||translationLoading||isSecurityMail||sameLanguage)return
     const job=++translationJob.current
     const id=active.id,lang=translationLang
     setTranslationLoading(true)
     setTranslationProgress(null)
     try{
-      const stored=String(activeBody||active.snippet||'')
-      if(stored.length>=59000||/@(?:media|font-face|keyframes)\b|<(?:!doctype\b|html\b|head\b|(?:\w+)(?:\s[^<>]*)?\/?>)/i.test(stored)){
-        try{
-          const capabilities=await callFunction('mail-translate',{action:'capabilities'})
-          if(capabilities.body_format!=='mail-visible-v1'||capabilities.sensitive_mail_gate!==true)throw Error()
-        }catch{throw Error('服务端正文保护尚未生效，这封邮件未提交翻译')}
-      }
+      // Require the versioned server-side URL/alt/CSS privacy gate for *all* requests.
+      try{
+        const capabilities=await callFunction('mail-translate',{action:'capabilities'})
+        if(capabilities.body_format!=='mail-visible-v2'||capabilities.sensitive_mail_gate!==true)throw Error()
+      }catch{throw Error('服务端正文保护尚未生效，这封邮件未提交翻译')}
       let index=0
       for(let attempts=0;attempts<1000;attempts++){
         if(job!==translationJob.current)return
         const r=await callFunction('mail-translate',{
-          message_id:id,target_language:lang,chunk_index:index
+          message_id:id,target_language:lang,chunk_index:index,use_original:fullOriginal?.id===id
         })
         if(job!==translationJob.current)return
         setTranslationProgress({done:r.completed??index+1,total:r.chunk_total??1})
@@ -725,6 +741,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   }
     const downloadOriginal=async()=>{
     if(!active?.cloud_archive_path)return
+    const prefix=userId+'/'+active.account_id+'/'
+    if(!active.cloud_archive_path.startsWith(prefix)||!/^[a-f0-9]{64}\.eml$/i.test(active.cloud_archive_path.slice(prefix.length))||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(active.account_id)){setError('邮件归档地址无效');return}
     setBusy('download')
     try{
       const {data,error:downloadError}=await supabase.storage.from('mail-originals')
@@ -926,20 +944,21 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         <aside className="am-list-pane">
           <div className="am-list-heading"><span>邮件列表 <small>{total.toLocaleString('zh-CN')} 封匹配</small></span><span>{page+1} / {Math.max(1,Math.ceil(total/PAGE_SIZE))} 页</span></div>
           <div className="am-message-list" aria-busy={loading}>
-            {loading&&<div className="am-empty"><RefreshCw size={20}/>正在读取邮件索引…</div>}
+            {loading&&!messages.length&&<div className="am-empty"><RefreshCw size={20}/>正在读取邮件索引…</div>}
             {!loading&&!messages.length&&<div className="am-empty"><Inbox size={27}/><strong>没有匹配的邮件</strong><span>可以更换筛选条件或先同步邮箱</span></div>}
-            {!loading&&messages.map(m=><button type="button" key={m.id} aria-pressed={selected===m.id} className={'am-message '+(selected===m.id?'selected':'')} data-category={m.category} data-spam={isSpam(m)?'true':'false'} onClick={()=>{setSelected(m.id);setMobileDetail(true)}}>
+            {messages.map(m=><button type="button" key={m.id} aria-pressed={selected===m.id} className={'am-message '+(selected===m.id?'selected':'')} data-category={m.category} data-spam={isSpam(m)?'true':'false'} onClick={()=>{setActive(m);setMobileDetail(true)}}>
               <div className="am-msg-from"><div className="am-from-group">
                 {accounts.find(a=>a.id===m.account_id)&&<span className="am-source-badge"
                   title={accounts.find(a=>a.id===m.account_id)?.address}>
                   <AccountLogo account={accounts.find(a=>a.id===m.account_id)}/>
                   </span>}
+                {accounts.find(a=>a.id===m.account_id)?.short_label&&<span className="am-list-account-name" title={accounts.find(a=>a.id===m.account_id)?.address}>{accounts.find(a=>a.id===m.account_id)?.short_label}</span>}
                 <strong>{m.sender_name||m.sender_address||'未知发件人'}</strong>
                 </div><time>{shortDate(m.received_at)}</time></div>
               <div className="am-msg-subject">{m.subject||'（无主题）'}</div>
-              <p>{readableMailText(m.ai_summary||m.snippet)||'暂无预览'}</p>
-              <div className="am-msg-labels"><span className={'am-chip am-cat-'+m.category}>{categories[m.category]||'其他'}</span>{(m.ai_priority??m.importance)>=2&&<span className="am-chip">重要</span>}{isSpam(m)&&<span className="am-chip am-spam">垃圾箱来源</span>}{m.deadline&&<span className="am-chip am-deadline"><Clock3 size={11}/>{m.deadline}</span>}{m.ai_category&&m.ai_category!=='other'&&m.ai_category!==m.category&&<span className="am-chip am-ai-label">AI：{categories[m.ai_category]||m.ai_category}</span>}
-              <span className="am-chip am-source-name" title={accounts.find(a=>a.id===m.account_id)?.address}>{logoLabel(accounts.find(a=>a.id===m.account_id)||{address:'?',display_name:'',short_label:''} as Account)}</span>
+              <p>{modelMailText(readableMailText(m.ai_summary||m.snippet))||'暂无预览'}</p>
+              <div className="am-msg-labels">{m.category!=='other'&&!m.virtual_folder_id&&categories[m.category]&&<span className={'am-chip am-cat-'+m.category}>{categories[m.category]}</span>}{(m.ai_priority??m.importance)>=2&&<span className="am-chip">重要</span>}{isSpam(m)&&<span className="am-chip am-spam">垃圾箱来源</span>}{m.deadline&&<span className="am-chip am-deadline"><Clock3 size={11}/>{m.deadline}</span>}{m.ai_category&&m.ai_category!=='other'&&m.ai_category!==m.category&&!m.virtual_folder_id&&<span className="am-chip am-ai-label">AI：{categories[m.ai_category]||m.ai_category}</span>}
+              
               {m.virtual_folder_id&&folders.find(f=>f.id===m.virtual_folder_id)&&<span className="am-chip am-folder-chip"><Folder size={10}/>{folders.find(f=>f.id===m.virtual_folder_id)?.name}</span>}
               {(m.user_labels||[]).slice(0,3).map(tag=><span key={tag} className="am-chip am-user-tag">{tag}</span>)}
               {m.user_note&&<span className="am-chip am-note-icon" title="有备注"><StickyNote size={11}/></span>}</div>
@@ -957,7 +976,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
             <div className="am-reader-top">
               <div className="am-reader-heading-row">
                 <div className="am-reader-subtype">
-                  <span className={'am-chip am-cat-'+active.category}>{categories[active.category]||'其他'}</span>
+                  {active.category!=='other'&&categories[active.category]&&<span className={'am-chip am-cat-'+active.category}>{categories[active.category]}</span>}
                   {isSpam(active)&&<span className="am-chip am-spam">原垃圾箱邮件</span>}
                 </div>
                 <button type="button" className="am-reader-focus-toggle"
@@ -991,23 +1010,24 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
               <div className="am-reader-actions" aria-label="阅读操作">
                 <button type="button" aria-pressed={translationVisible} onClick={()=>{stopTranslation();setTranslationVisible(v=>!v);setTranslationOnly(false)}}><Languages size={14}/>对照</button>
                 {translationVisible&&<><label className="am-lang-label"><select aria-label="译文语言" value={translationLang} onChange={e=>{stopTranslation();setTranslationLang(e.target.value as 'zh'|'en')}}><option value="zh">中文</option><option value="en">English</option></select></label>
-                <button type="button" disabled={translationLoading||bodyLoading||!displayBody||isSecurityMail} onClick={()=>void runTranslation()}>{translationLoading?'翻译中…':translation?'重新获取':isSecurityMail?'安全邮件不发送':'翻译此邮件'}</button>
+                <button type="button" disabled={translationLoading||bodyLoading||!displayBody||isSecurityMail||sameLanguage} onClick={()=>void runTranslation()}>{translationLoading?'翻译中…':translation?'重新获取':isSecurityMail?'安全邮件不发送':sameLanguage?'原文已是中文':'翻译此邮件'}</button>
                 {translation&&<button type="button" aria-pressed={translationOnly} onClick={()=>setTranslationOnly(v=>!v)}>{translationOnly?'双栏':'只看译文'}</button>}</>}
                 <button type="button" disabled={!active.sender_address} onClick={()=>compose(true)}>回复</button>
+                {active.cloud_archive_path&&<button type="button" disabled={fullLoading||fullOriginal?.id===active.id} onClick={()=>void openFullOriginal()}>{fullLoading?'读取中…':fullOriginal?.id===active.id?'完整原文':'查看完整原文'}</button>}
                 {active.cloud_archive_path&&<button type="button" disabled={busy==='download'} onClick={()=>void downloadOriginal()}><Download size={14}/> EML</button>}
               </div></div>
               {translationVisible&&isSecurityMail&&!translation&&<p className="am-privacy-hint">含验证码或安全提示的邮件不会发送给翻译服务。</p>}
               {translationVisible&&translationLoading&&translationProgress&&<small role="status">已完成 {translationProgress.done}/{translationProgress.total} 段</small>}
               <div ref={innerRef} style={translationVisible?{'--am-original-width':(translationRatio*100).toFixed(2)+'%'} as CSSProperties:undefined}
                 className={translationVisible?'am-parallel-text'+(translationOnly?' am-translation-only':''):'am-single-text'}>
-                <div className="am-original-col"><strong>原文</strong><pre>{bodyLoading?'正在读取邮件正文…':(displayBody||'无可读取的正文')}</pre></div>
+                <div className="am-original-col"><strong>原文</strong>{bodyLoading?<p className="am-document-placeholder" role="status">正在读取邮件正文…</p>:displayBody?<MailDocument blocks={displayView.blocks}/>:<p>无可读取的正文</p>}{displayView.links.length>0&&<details className="am-document-links"><summary>原邮件链接 · {displayView.links.length}</summary>{displayView.links.map((l,i)=><a key={i} href={l.href} target="_blank" rel="noopener noreferrer nofollow">{l.label} ↗</a>)}</details>}</div>
                 {translationVisible&&<div className="am-parallel-divider" role="separator" tabIndex={0}
                    aria-label="调整原文与译文宽度" aria-orientation="vertical"
                    aria-valuemin={25} aria-valuemax={70} aria-valuenow={Math.round(translationRatio*100)}
                    onPointerDown={e=>pointerStart('inner',e)} onPointerMove={e=>pointerMove('inner',e)}
                    onPointerUp={pointerStop} onPointerCancel={pointerStop} onKeyDown={e=>dividerKey('inner',e)}/>}
                  {translationVisible&&<div className="am-translation-col"><strong>译文 · {translationLang==='zh'?'中文':'English'} {translation?.model_name?'· '+translation.model_name:''}</strong>
-                  <pre>{translation?.translated_text?readableMailText(translation.translated_text):translationLoading?'正在翻译邮件…':'点「翻译此邮件」获取译文。'}</pre></div>}
+                  {translation?.translated_text?<MailDocument blocks={readableMailView(modelMailText(readableMailText(translation.translated_text))).blocks}/>:<p>{sameLanguage?'原文已是中文，无需翻译':translationLoading?'正在翻译邮件…':'点「翻译此邮件」获取译文。'}</p>}</div>}
               </div>
             </div>
             <details key={'tools-'+active.id} className="am-supporting"><summary><Folder size={14}/> 整理、备注与关联投稿</summary>
@@ -1084,7 +1104,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
             {(syncReceipt[a.id]||a.last_error)&&<small className="am-account-receipt" role="status">
               {syncReceipt[a.id]||mailProblem(a.last_error).message}
               {a.next_attempt_at&&!activeMailLease(a)&&a.consecutive_failures>0?' · 下次尝试 '+niceDate(a.next_attempt_at):''}</small>}
-            <span className={'am-account-state '+(a.cloud_state==='ready'?'ready':a.cloud_state==='error'?'error':'')}>{describeStatus(a)}</span>
+            {(a.cloud_state!=='ready'||!a.enabled)&&<span className={'am-account-state '+(a.cloud_state==='error'?'error':'')}>{describeStatus(a)}</span>}
             {home&&<a href={home} target="_blank" rel="noopener noreferrer" title="在邮箱服务商官方网站查看原始邮件">原邮箱 <ExternalLink size={13}/></a>}
             <button type="button" className="am-account-open" onClick={()=>{setDetailAccountId(a.id);setSetupId(null);setOauthPanelId(null);setBrandEditing(null);setConnectionResults({})}}><Settings2 size={14}/> 设置</button>
            </div>
@@ -1100,7 +1120,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         {accounts.filter(a=>a.id===detailAccountId).map(a=><section key={a.id} className="am-account-card" data-provider={a.provider}>
           <div className="am-account-heading"><div className="am-account-mark am-brand-mark"><AccountLogo account={a}/></div>
              <div className="am-account-name"><strong>{logoLabel(a)}</strong><small>{a.address} · {providerLabels[a.provider]||a.provider}</small></div>
-             <span className={'am-account-state '+(a.cloud_state==='ready'?'ready':a.cloud_state==='error'?'error':'')}>{describeStatus(a)}</span></div>
+             {(a.cloud_state!=='ready'||!a.enabled)&&<span className={'am-account-state '+(a.cloud_state==='error'?'error':'')}>{describeStatus(a)}</span>}</div>
           <div className="am-account-data">
               <div><span>上次成功检查</span><strong>{niceDate(a.last_sync_at)}</strong></div>
               <div><span>最近检查 / 本次新增</span><strong>{niceDate(a.last_checked_at)} · 新增 {a.last_processed||0} 封</strong></div>

@@ -132,11 +132,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true
     let revision = 0
+    let currentIdentity:string|null=null
 
     const applySessionUser = async (authUser: AuthUserLike, currentRevision: number) => {
       if (!active || revision !== currentRevision) return
       // Switch the visible identity before any asynchronous profile read.
       // Guest data and a real session are never represented as the same user.
+      currentIdentity=authUser.id
       setIsDemo(false)
       setUser(current => current?.id === authUser.id ? current : fallbackProfile(authUser))
       setExperiencePreferences(readExperiencePreferences(authUser.user_metadata))
@@ -173,7 +175,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     void loadSession()
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if(session?.user&&session.user.id===currentIdentity&&(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'||event==='INITIAL_SESSION'))return
+      currentIdentity=session?.user?.id??null
       const currentRevision = ++revision
       // Clear the prior identity immediately on sign-out or account change.
       if (!session?.user) {

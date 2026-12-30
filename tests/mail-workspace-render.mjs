@@ -27,7 +27,7 @@ try{for(const [name,w,h,theme,large] of [['desktop',1440,900,'light',false],['da
  if(w<701)await page.locator('.am-message').first().click()
  await page.getByText('编辑老师：',{exact:false}).first().waitFor()
  await page.waitForTimeout(220);const geom=await page.evaluate(()=>{const n=q=>document.querySelector(q),rect=q=>{const r=n(q).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}},full=document.documentElement
-  return {body:rect('.am-original-col pre'),row:rect('.am-message'),reader:rect('.am-reader'),viewport:full.clientWidth,overflow:full.scrollWidth-full.clientWidth,visibleFilters:!!n('#am-extra-filters'),sends:window.mockCalls.length}})
+  return {body:rect('.am-original-col .am-document-body'),row:rect('.am-message'),reader:rect('.am-reader'),viewport:full.clientWidth,overflow:full.scrollWidth-full.clientWidth,visibleFilters:!!n('#am-extra-filters'),sends:window.mockCalls.length}})
  console.log(name,JSON.stringify(geom));assert.ok(geom.reader.h>150,name+' reader height: '+geom.reader.h);assert.equal(geom.sends,0);assert.ok(geom.body.y<h-60,name+' body starts at '+geom.body.y);assert.ok(geom.overflow<=1,name+' horizontal document overflow '+geom.overflow);assert.equal(geom.visibleFilters,false)
  await page.screenshot({timeout:30000,animations:'disabled',path:join(out,name+'-source.png')})
  const compare=page.getByRole('button',{name:'对照',exact:true});await compare.focus();assert.equal(await compare.evaluate(e=>document.activeElement===e),true);await compare.press('Enter')
@@ -36,7 +36,7 @@ try{for(const [name,w,h,theme,large] of [['desktop',1440,900,'light',false],['da
  await page.getByText('This is a synthetic translated paragraph.').waitFor()
  assert.equal(await page.evaluate(()=>window.mockCalls.length),1)
  assert.equal(await page.evaluate(()=>window.capabilityChecks),1)
- const source=await page.locator('.am-original-col pre').innerText();assert.doesNotMatch(source,/@media/)
+ const source=await page.locator('.am-original-col .am-document-body').innerText();assert.doesNotMatch(source,/@media/)
  await page.screenshot({timeout:30000,animations:'disabled',path:join(out,name+'-comparison.png')})
  if(w<701)await page.getByRole('button',{name:'返回列表'}).click()
  await page.locator('.am-message').nth(1).click()

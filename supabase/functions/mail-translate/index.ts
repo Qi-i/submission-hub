@@ -1,4 +1,4 @@
-import {BODY_FORMAT,sensitiveMail} from '../_shared/mail-readable.mjs'
+import {BODY_FORMAT,sensitiveMail,modelMailText,isChineseMail} from '../_shared/mail-readable.mjs'
 import {mailReader} from '../_shared/mail-visible.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import PostalMime from 'npm:postal-mime@4.0.7'
@@ -57,10 +57,12 @@ Deno.serve(async req=>{
  const uid=auth.data.user.id
  let payload:Record<string,unknown>
  try{payload=await req.json()}catch{return response({error:'请求格式不正确'},400)}
- if(payload.action==='capabilities')return response({body_format:BODY_FORMAT,sensitive_mail_gate:true})
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))return response({error:'请求格式不正确'},400)
+ if(payload.action==='capabilities')return response({body_format:BODY_FORMAT,sensitive_mail_gate:true,archive_read:true})
+ const readBody=payload.action==='read_body'
  const id=String(payload.message_id||''),lang=String(payload.target_language||'')
  const chunkIndex=Number(payload.chunk_index??0)
- if(!/^[a-f0-9-]{36}$/i.test(id)||!['zh','en'].includes(lang)||
+ if(!/^[a-f0-9-]{36}$/i.test(id)||(!readBody&&!['zh','en'].includes(lang))||
     !Number.isSafeInteger(chunkIndex)||chunkIndex<0||chunkIndex>=1000)
   return response({error:'邮件、目标语言或段落编号无效'},422)
  const [mail,prefResult]=await Promise.all([
@@ -69,13 +71,14 @@ Deno.serve(async req=>{
  ])
  if(mail.error||!mail.data)return response({error:'邮件不存在或无权访问'},404)
  const pref=prefResult.data
- if(!pref)return response({error:'尚未配置翻译模型'},422)
- let source=mailReader.read(mail.data.body_text||mail.data.snippet)
+ if(!readBody&&!pref)return response({error:'尚未配置翻译模型'},422)
+ const body=mail.data.body_text||mail.data.snippet
+ let source=mailReader.read(body),document=mailReader.view(body)
  // The index caps full-archive text at 60,000 characters. When reached,
  // recover the whole body from the owner's existing private MIME archive.
- if(String(mail.data.body_text||'').length>=59000&&mail.data.cloud_archive_path){
+ if((readBody||payload.use_original===true||String(mail.data.body_text||'').length>=59000)&&mail.data.cloud_archive_path){
   const path=String(mail.data.cloud_archive_path),prefix=uid+'/'+mail.data.account_id+'/'
-  if(!path.startsWith(prefix)||!/\/[a-f0-9]{64}\.eml$/i.test(path))
+  if(!path.startsWith(prefix)||!/^[a-f0-9]{64}\.eml$/i.test(path.slice(prefix.length))||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(mail.data.account_id)))
    return response({error:'原文归档路径验证失败'},422)
   const original=await db.storage.from('mail-originals').download(path)
   if(original.error||!original.data)return response({error:'完整原文暂时无法读取'},503)
@@ -85,10 +88,15 @@ Deno.serve(async req=>{
    const parsed=await PostalMime.parse(bytes)
    const whole=mailReader.mime(parsed)
    if(whole)source=whole
+   if(readBody)document=parsed.html?mailReader.view(parsed.html):mailReader.view(whole)
   }catch{return response({error:'原始邮件解析失败'},422)}
  }
+ if(readBody){if(document.text.length>500000)return response({error:'原文过长，请下载原始邮件'},413);return response({document:{text:document.text,blocks:document.blocks,links:document.links}})}
  if(!source)return response({error:'原邮件没有可翻译的正文'},422)
  if(sensitiveMail(mail.data.subject,source))return response({error:'安全邮件不提交翻译'},422)
+ source=modelMailText(source)
+ if(!source)return response({error:'没有可翻译的文字内容'},422)
+ if(lang==='zh'&&isChineseMail(source))return response({ok:true,complete:true,translation:source,model:'无需翻译（中文原文）',completed:0,chunk_total:0})
  const chunks=chunksOf(source)
  if(chunks.length>1000)return response({error:'邮件正文超过当前支持的分段数量'},413)
  if(chunkIndex>=chunks.length)return response({error:'段落编号超出邮件长度'},422)
@@ -187,7 +195,8 @@ Deno.serve(async req=>{
     break
    }
    const data=await r.json()
-   const translated=extractAiText(route.protocol,data)
+   const extracted=extractAiText(route.protocol,data)
+   const translated=typeof extracted==='string'?modelMailText(extracted):extracted
    if(typeof translated!=='string'||!translated.trim()){failure='模型没有返回译文';continue}
    if(translated.length>24000)return response({error:'译文段落超出存储限制，需要缩小分段'},422)
    const saved=await db.from('mail_translation_chunks').upsert({
