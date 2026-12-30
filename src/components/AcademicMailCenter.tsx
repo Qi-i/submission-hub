@@ -11,6 +11,7 @@ import MailToast, {type MailToastKind} from './MailToast'
 import {sameRoutingValue} from './mailAiRouting'
 import './AcademicMailCenter.css'
 import './mail-workspace.css'
+import './MailSettingsCompact.css'
 import {readableMailText,readableMailView,stripMailDisplayArtifacts} from '../lib/mail-visible'
 import {sensitiveMail,isChineseMail,modelMailText,mailLinkParts,safeMailUrl} from '../../supabase/functions/_shared/mail-readable.mjs'
 
@@ -861,6 +862,16 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         {([{kind:'all',title:'全部邮件',count:counts.all},{kind:'important',title:'重要',count:counts.important},{kind:'submission_update',title:'投稿',count:counts.submission},{kind:'spam',title:'垃圾',count:counts.spam}] as {kind:Scope;title:string;count:number}[]).map(view=>
           <button type="button" key={view.kind} title={savedViews.find(v=>v.kind===view.kind)?.title||view.title} aria-pressed={scope===view.kind} className={scope===view.kind?'active':''} onClick={()=>pickScope(view.kind)}><span>{view.title}</span><strong>{view.count}</strong></button>)}
       </nav>}
+      {workspace==='inbox'&&<div className={"am-filterbar"+(pref?.workspace?.show_statistics===false?" no-views":"")}>
+      <div className="am-controls">
+        <label className="am-search"><Search size={17}/><input aria-label="跨邮箱全文检索" placeholder="搜索稿件编号、期刊、主题、发件人或正文…" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="清空搜索"><X size={14}/></button>}</label>
+        <select aria-label="选择邮箱" value={accountFilter} onChange={e=>setAccountFilter(e.target.value)}>
+          <option value="all">所有邮箱</option>
+          {accounts.map(a=><option key={a.id} value={a.id}>{a.address}</option>)}
+        </select>
+        <button className="am-filter-toggle" type="button" aria-expanded={moreFilters} aria-controls="am-extra-filters" onClick={()=>setMoreFilters(v=>!v)}><Settings2 size={14}/>筛选{filtering>0?' · '+filtering:''}</button>
+      </div>
+      </div>}
       <div className="am-header-actions">
         <div className="am-command-status" aria-label="邮件服务状态">
           <span className="am-status-account" title="已连接并启用自动采集的邮箱"><span className="am-status-dot"/>邮箱 {cloudReady}/{accounts.length}</span>
@@ -874,16 +885,6 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     {!showCompose&&!(workspace==='accounts'&&(showAdd||detailAccountId))&&feedback}
 
     {workspace==='inbox'?<>
-      <div className={"am-filterbar"+(pref?.workspace?.show_statistics===false?" no-views":"")}>
-      <div className="am-controls">
-        <label className="am-search"><Search size={17}/><input aria-label="跨邮箱全文检索" placeholder="搜索稿件编号、期刊、主题、发件人或正文…" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="清空搜索"><X size={14}/></button>}</label>
-        <select aria-label="选择邮箱" value={accountFilter} onChange={e=>setAccountFilter(e.target.value)}>
-          <option value="all">所有邮箱</option>
-          {accounts.map(a=><option key={a.id} value={a.id}>{a.address}</option>)}
-        </select>
-        <button className="am-filter-toggle" type="button" aria-expanded={moreFilters} aria-controls="am-extra-filters" onClick={()=>setMoreFilters(v=>!v)}><Settings2 size={14}/>筛选{filtering>0?' · '+filtering:''}</button>
-      </div>
-      </div>
       {moreFilters&&<div id="am-extra-filters" className="am-organizer-bar" aria-label="跨邮箱虚拟文件夹与标签">
         <select aria-label="筛选视图" value={scope} onChange={e=>pickScope(e.target.value as Scope)}>
           {(Object.entries(MAIL_VIEW_KINDS) as [MailViewKind,string][]).map(([kind,label])=><option key={kind} value={kind}>{savedViews.find(v=>v.kind===kind)?.title||label}</option>)}
@@ -972,17 +973,13 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           {!active?<div className="am-reader-empty"><FileText size={28}/><strong>选择一封邮件</strong><span>查看正文、来源邮箱、审稿状态及投稿关联</span></div>:<>
             <button type="button" className="am-back" onClick={()=>setMobileDetail(false)}><ArrowLeft size={15}/> 返回列表</button>
             <div className="am-reader-top">
-              <div className="am-reader-heading-row">
+              {(active.category!=='other'&&categories[active.category]||isSpam(active))&&<div className="am-reader-heading-row">
                 <div className="am-reader-subtype">
                   {active.category!=='other'&&categories[active.category]&&<span className={'am-chip am-cat-'+active.category}>{categories[active.category]}</span>}
                   {isSpam(active)&&<span className="am-chip am-spam">原垃圾箱邮件</span>}
                 </div>
-                <button type="button" className="am-reader-focus-toggle"
-                  aria-pressed={readerFocus} onClick={()=>setReaderFocus(value=>!value)}
-                  title={readerFocus?'恢复邮件列表':'展开阅读区，便于直接截图'}>
-                  {readerFocus?'返回分栏':'专注阅读'}
-                </button>
-              </div>
+
+              </div>}
               <h3>{active.subject||'（无主题）'}</h3>
             </div>
             <div className="am-reader-byline"><b>{active.sender_name||active.sender_address||'未知发件人'}</b><time>{niceDate(active.received_at)}</time>
@@ -992,6 +989,20 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                 <div><dt>保存方式</dt><dd>{active.storage_tier==='index'?'仅索引':active.storage_tier==='text'?'正文 · 不存附件':active.cloud_archive_path?'完整原文归档':'正文记录'}</dd></div>
               </dl></details>
               {selectedAccount&&messageSourceUrl(selectedAccount,active)&&<a className="am-source-webmail" href={messageSourceUrl(selectedAccount,active)||undefined} target="_blank" rel="noopener noreferrer"><ExternalLink size={13}/> 原邮箱</a>}
+                          <div className="am-reader-actions" aria-label="阅读操作">
+                <button type="button" className="am-reader-focus-toggle"
+                  aria-pressed={readerFocus} onClick={()=>setReaderFocus(value=>!value)}
+                  title={readerFocus?'恢复邮件列表':'展开阅读区，便于直接截图'}>
+                  {readerFocus?'返回分栏':'专注阅读'}
+                </button>
+                <button type="button" aria-pressed={translationVisible} onClick={()=>{stopTranslation();setTranslationVisible(v=>!v);setTranslationOnly(false)}}><Languages size={14}/>对照</button>
+                {translationVisible&&<><label className="am-lang-label"><select aria-label="译文语言" value={translationLang} onChange={e=>{stopTranslation();setTranslationLang(e.target.value as 'zh'|'en')}}><option value="zh">中文</option><option value="en">English</option></select></label>
+                <button type="button" disabled={translationLoading||bodyLoading||!displayBody||sameLanguage} onClick={()=>void runTranslation()}>{translationLoading?'翻译中…':translation?'重新获取':sameLanguage?'原文已是中文':isSecurityMail?'遮蔽后翻译':'翻译此邮件'}</button>
+                {translation&&<button type="button" aria-pressed={translationOnly} onClick={()=>setTranslationOnly(v=>!v)}>{translationOnly?'双栏':'只看译文'}</button>}</>}
+                <button type="button" disabled={!active.sender_address} onClick={()=>compose(true)}>回复</button>
+                {active.cloud_archive_path&&<button type="button" disabled={fullLoading||fullOriginal?.id===active.id} onClick={()=>void openFullOriginal()}>{fullLoading?'读取中…':fullOriginal?.id===active.id?'完整原文':'查看完整原文'}</button>}
+                {active.cloud_archive_path&&<button type="button" disabled={busy==='download'} onClick={()=>void downloadOriginal()}><Download size={14}/> EML</button>}
+              </div>
             </div>
             {active.deadline&&<div className="am-deadline-note"><Clock3 size={17}/> 相关截止日期：<strong>{active.deadline}</strong></div>}
             {(active.ai_category||active.ai_summary)&&<details className="am-supporting" key={'ai-'+active.id}><summary><Sparkles size={14}/>邮件分析</summary>
@@ -1004,17 +1015,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
               <button type="button" disabled={busy==='message'} onClick={()=>void saveMessage({paper_id:suggestedPaper.id})}>确认关联</button>
             </div>}
 
-            <div className="am-reader-content"><div className="am-reader-content-head">
-              <div className="am-reader-actions" aria-label="阅读操作">
-                <button type="button" aria-pressed={translationVisible} onClick={()=>{stopTranslation();setTranslationVisible(v=>!v);setTranslationOnly(false)}}><Languages size={14}/>对照</button>
-                {translationVisible&&<><label className="am-lang-label"><select aria-label="译文语言" value={translationLang} onChange={e=>{stopTranslation();setTranslationLang(e.target.value as 'zh'|'en')}}><option value="zh">中文</option><option value="en">English</option></select></label>
-                <button type="button" disabled={translationLoading||bodyLoading||!displayBody||sameLanguage} onClick={()=>void runTranslation()}>{translationLoading?'翻译中…':translation?'重新获取':sameLanguage?'原文已是中文':isSecurityMail?'遮蔽后翻译':'翻译此邮件'}</button>
-                {translation&&<button type="button" aria-pressed={translationOnly} onClick={()=>setTranslationOnly(v=>!v)}>{translationOnly?'双栏':'只看译文'}</button>}</>}
-                <button type="button" disabled={!active.sender_address} onClick={()=>compose(true)}>回复</button>
-                {active.cloud_archive_path&&<button type="button" disabled={fullLoading||fullOriginal?.id===active.id} onClick={()=>void openFullOriginal()}>{fullLoading?'读取中…':fullOriginal?.id===active.id?'完整原文':'查看完整原文'}</button>}
-                {active.cloud_archive_path&&<button type="button" disabled={busy==='download'} onClick={()=>void downloadOriginal()}><Download size={14}/> EML</button>}
-              </div></div>
-              {translationVisible&&isSecurityMail&&!translation&&<p className="am-privacy-hint">检测到敏感内容；点击后将先检查服务端是否支持遮蔽。</p>}
+            <div className="am-reader-content">
               {translationVisible&&translationLoading&&translationProgress&&<small role="status">已完成 {translationProgress.done}/{translationProgress.total} 段</small>}
               <div ref={innerRef} style={translationVisible?{'--am-original-width':(translationRatio*100).toFixed(2)+'%'} as CSSProperties:undefined}
                 className={translationVisible?'am-parallel-text'+(translationOnly?' am-translation-only':''):'am-single-text'}>
@@ -1060,8 +1061,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           </>}
         </article>
       </section>
-    </>:workspace==='accounts'?<>
-      <div className="am-settings-heading"><div><h3>邮箱连接与同步</h3></div><button type="button" className="am-main-button" onClick={()=>setShowAdd(true)}><Plus size={15}/> 添加邮箱</button></div>
+    </>:workspace==='accounts'?<section className="mail-settings-shell ms-account-settings">
+      <header className="mail-settings-top"><h3>邮箱连接与同步</h3><button type="button" className="ms-control ms-control-primary" onClick={()=>setShowAdd(true)}><Plus size={15}/> 添加邮箱</button></header>
       {showAdd&&<div className="am-account-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&busy===null)setShowAdd(false)}}>
         <div className="am-account-dialog am-account-add-dialog" role="dialog" aria-modal="true" aria-label="添加邮箱">
         {feedback}
@@ -1071,44 +1072,44 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         <label>服务商<select value={newProvider} onChange={e=>setNewProvider(e.target.value)}><option value="coremail">Coremail（新疆大学 / CUGB）</option><option value="qq">QQ 邮箱</option><option value="126">126 邮箱</option><option value="gmail">Gmail（应用专用密码）</option><option value="outlook">Outlook / Hotmail（Microsoft OAuth2）</option><option value="other">其他邮箱（自定义 IMAP/SMTP）</option></select></label>
         <button type="button" className="am-main-button" disabled={busy!==null} onClick={()=>void addAccount()}>保存账户</button><button type="button" className="am-quiet-button" onClick={()=>setShowAdd(false)}>取消</button>
       </div></div></div></div>}
-      <div className="am-account-overview" aria-label="多邮箱连接概览">
+      <div className="am-account-overview ms-account-list" aria-label="多邮箱连接概览">
         {accounts.length===0&&<div className="am-empty"><Mail size={24}/>尚未添加任何邮箱</div>}
         {accounts.map(a=>{
           const stats=accountProgress[a.id]
           const home=webmailHome(a)
-          return <article key={a.id} className="am-account-summary" data-state={!a.enabled?'paused':a.cloud_state}>
-           <div className="am-account-mark am-brand-mark"><AccountLogo account={a}/></div>
-           <div className="am-account-summary-main">
-            <strong>{logoLabel(a)}</strong><small title={a.address}>{a.address}</small>
-            <div className="am-account-metrics">
-             <span>归档 <b>{stats?.archived_count??0}</b> 封</span>
-             <span>完整 {stats?.full_count??0}</span>
-             <span>轻量 {(stats?.text_count??0)+(stats?.index_count??0)}</span>
-            </div>
-            <span>上次新增 {stats?.last_added_at?niceDate(stats.last_added_at)+' · '+stats.last_added_count+' 封':'暂无记录'}</span>
-            <span>成功同步 {niceDate(a.last_sync_at)}{a.cloud_state==='error'?' · 最近检查失败':''}</span>
-            <span>{a.provider==='outlook'&&a.cloud_state==='not_configured'&&a.last_sync_at
-             ?'ChatGPT 已手动整理；网站自动同步尚未授权'
-             :stats?.history_complete?'历史归档已完成':
-              '历史归档进行中 · 已记录 '+(stats?.scanned_folders??0)+'/'+(a.last_scanned_folders||0)+' 个文件夹'}</span>
+          const status=describeStatus(a)
+          const showState=(!a.enabled||a.cloud_state!=='ready'||activeMailLease(a)||!!(a.next_attempt_at&&a.last_error))
+          const manualOutlook=a.provider==='outlook'&&a.cloud_state==='not_configured'&&!!a.last_sync_at
+          return <article key={a.id} className="am-account-summary ms-account" data-state={!a.enabled?'paused':a.cloud_state}>
+           <div className="ms-account-identity">
+            <AccountLogo account={a}/>
+            <div><strong className="ms-account-title">{logoLabel(a)}</strong><small className="ms-account-address">{a.address}</small></div>
            </div>
-           <div className="am-account-summary-actions">
-            {canCollect(a) &&
-              <button type="button" disabled={busy!==null} onClick={()=>void manualSync(a.id)}>
-                <RefreshCw size={14}/>{busy==='sync-'+a.id?'正在检查…':a.cloud_state==='error'?'重连并收取':'立即收取'}</button>}
-            {(a.provider==='outlook'&&['error','not_configured'].includes(a.cloud_state))&&
-              <button type="button" disabled={busy!==null} onClick={()=>openConnection(a)}>
-                <KeyRound size={14}/>Microsoft 授权</button>}
-            {(syncReceipt[a.id]||a.last_error)&&<small className="am-account-receipt" role="status">
+           <div className="ms-account-activity">
+            {showState&&<span className="ms-account-status">{status}</span>}
+            <span>归档 <b>{stats?.archived_count??0}</b> 封 <span>（完整 {stats?.full_count??0} · 轻量 {(stats?.text_count??0)+(stats?.index_count??0)}）</span></span>
+            {a.last_sync_at&&<span>{manualOutlook?'上次归档 ':'成功同步 '}<time dateTime={a.last_sync_at}>{niceDate(a.last_sync_at)}</time></span>}
+            {stats?.last_added_at&&<span>上次新增 {stats.last_added_count} 封 · <time dateTime={stats.last_added_at}>{niceDate(stats.last_added_at)}</time></span>}
+            {manualOutlook&&<small className="ms-account-note">ChatGPT 手动归档；网站自动同步尚未授权</small>}
+            {!manualOutlook&&stats&&!stats.history_complete&&!!(stats.scanned_folders||a.last_scanned_folders)&&
+             <small className="ms-account-note">历史归档进行中 · 已记录 {stats.scanned_folders}/{a.last_scanned_folders||0} 个文件夹</small>}
+            {(syncReceipt[a.id]||a.last_error)&&<small className="ms-account-note" role="status">
               {syncReceipt[a.id]||mailProblem(a.last_error).message}
               {a.next_attempt_at&&!activeMailLease(a)&&a.consecutive_failures>0?' · 下次尝试 '+niceDate(a.next_attempt_at):''}</small>}
-            {(a.cloud_state!=='ready'||!a.enabled)&&<span className={'am-account-state '+(a.cloud_state==='error'?'error':'')}>{describeStatus(a)}</span>}
-            {home&&<a href={home} target="_blank" rel="noopener noreferrer" title="在邮箱服务商官方网站查看原始邮件">原邮箱 <ExternalLink size={13}/></a>}
-            <button type="button" className="am-account-open" onClick={()=>{setDetailAccountId(a.id);setSetupId(null);setOauthPanelId(null);setBrandEditing(null);setConnectionResults({})}}><Settings2 size={14}/> 设置</button>
+           </div>
+           <div className="ms-account-actions">
+            {canCollect(a)&&<button type="button" className="ms-control ms-control-primary" disabled={busy!==null} onClick={()=>void manualSync(a.id)}>
+              <RefreshCw size={14}/>{busy==='sync-'+a.id?'正在检查…':a.cloud_state==='error'?'重连并收取':'立即收取'}</button>}
+            {a.provider==='outlook'&&['error','not_configured'].includes(a.cloud_state)&&
+             <button type="button" className="ms-control ms-control-primary" disabled={busy!==null} onClick={()=>openConnection(a)}>
+              <KeyRound size={14}/>Microsoft 授权</button>}
+            {home&&<a className="ms-control" href={home} target="_blank" rel="noopener noreferrer" title="在邮箱服务商官方网站查看原始邮件">原邮箱 <ExternalLink size={13}/></a>}
+            <button type="button" className="ms-control" onClick={()=>{setDetailAccountId(a.id);setSetupId(null);setOauthPanelId(null);setBrandEditing(null);setConnectionResults({})}}><Settings2 size={14}/> 设置</button>
            </div>
           </article>
         })}
       </div>
+
       {detailAccountId&&<div className="am-account-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&busy===null)setDetailAccountId(null)}}>
        <div className="am-account-dialog" role="dialog" aria-modal="true" aria-label="邮箱详情与设置">
         {feedback}
@@ -1232,7 +1233,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           </div>}
         </section>)}
         </div></div></div>}
-    </>:<MailPersonalization key={userId} userId={userId} settings={pref?.user_id===userId?pref:null} busy={busy!==null} onUpdate={savePref} onSaveKey={saveAIKey} onToast={showToast} onRefresh={loadMetadata}/>}
+    </section>:<MailPersonalization key={userId} userId={userId} settings={pref?.user_id===userId?pref:null} busy={busy!==null} onUpdate={savePref} onSaveKey={saveAIKey} onToast={showToast} onRefresh={loadMetadata}/>}
     {showCompose&&<div className="am-compose-backdrop" role="dialog" aria-modal="true" aria-label="撰写邮件">
       <div className="am-compose">
         {feedback}

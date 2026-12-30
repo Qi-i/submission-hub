@@ -220,11 +220,11 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
  }
  const glmVisible=libraryFilter!=='vision'&&(libraryFilter==='all'||(libraryFilter==='text'?availableRoutes.some(r=>r.kind==='glm'&&r.keyReady&&r.tested):availableRoutes.some(r=>r.kind==='glm'&&(!r.keyReady||!r.tested))))&&availableRoutes.some(r=>r.kind==='glm'&&[r.label,r.model,r.provider].join(' ').toLowerCase().includes(libraryQuery.toLowerCase().trim()))
  const filteredEndpoints=endpoints.filter(e=>[e.label,e.model,e.api_url].join(' ').toLowerCase().includes(libraryQuery.toLowerCase().trim())&&(libraryFilter==='all'||(libraryFilter==='text'?e.key_ready&&e.last_test_status==='ok':libraryFilter==='vision'?e.key_ready&&e.vision_test_status==='ok':!e.key_ready||e.last_test_status!=='ok'||e.vision_test_status!=='ok')))
- return <section className="am-personalization">
-  <header><h3>邮件与 AI 工作台设置</h3></header>
+ return <section className="am-personalization mail-settings-shell ms-ai-settings">
+  <header className="mail-settings-top"><h3>邮件与 AI 工作台设置</h3></header>
   <MailAiRoutingWorkspace key={userId} pref={settings||{}} options={availableRoutes} disabled={busy||saving||!!testing} onUpdate={updateTask} onReload={async()=>{await reload();await onRefresh()}} manageModels={manageModels}/>
   <section className="am-personal-section ma-shared" aria-label="公共方案">
-   <header className="ma-board-head"><div><h4><Settings2 size={18}/> 公共方案</h4><p>仅供继承的业务使用；切换单线保留原备用顺序，并暂停后台分析。</p></div></header>
+   <header className="ma-board-head"><div><h4><Settings2 size={18}/> 公共方案</h4></div></header>
    <div className="ma-shared-summary"><div><span className="ma-summary-label">{settings?.ai_shared_disabled?'已暂停':sharedPolicy.policy.fallback?'免费备用链':'单一模型'}</span><strong>{sharedPolicy.effective?.route?.label||'暂无可用模型'}</strong><small>{sharedPolicy.effective?.state.reason||sharedPolicy.indexed[0]?.state.reason||'未配置公共线路'}{sharedPolicy.backupCount?' · 备用 '+sharedPolicy.backupCount+' 项':''}{sharedPolicy.unavailableCount?' · '+sharedPolicy.unavailableCount+' 项不可用':''}</small></div><button type="button" className="ma-primary" disabled={busy||saving} aria-expanded={sharedPicker} onClick={()=>setSharedPicker(x=>!x)}>更换公共单线</button><button type="button" className="ma-secondary" disabled={busy||saving||settings?.ai_shared_disabled} onClick={()=>void onUpdate({ai_shared_disabled:true,ai_enabled:false})}>暂停公共方案</button></div>
    {sharedPicker&&<RoutePicker task="ledger_text" mode="shared" options={availableRoutes} current={sharedPolicy.policy.routes} disabled={busy||saving} onSelect={r=>void setShared(r)} onClose={()=>setSharedPicker(false)} manageModels={manageModels}/>}
    <details className="ma-subsection"><summary>内建 GLM 接口 · {settings?.ai_key_ready?'已授权':'未授权'}</summary>
@@ -233,9 +233,9 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
    </details>
   </section>
   <section ref={libraryRef} className="am-personal-section ma-library" aria-label="共享 AI 模型库">
-   <header className="ma-library-head"><div><h4><Sparkles size={18}/> 共享 AI 模型库</h4><p>服务只配置一次；文字、视觉验证及计费许可按模型分别保存。</p></div><button type="button" className="ma-primary" disabled={busy||saving} onClick={()=>{resetDraft();setShowApiEditor(true)}}><Plus size={15}/> 新增接口</button></header>
-   <label className="ma-search"><input ref={librarySearch} type="search" aria-label="搜索模型库" placeholder="搜索服务、模型 ID 或提供商" value={libraryQuery} onChange={e=>setLibraryQuery(e.target.value)}/></label>
-   <div className="ma-filters"><div role="group" aria-label="模型库能力筛选">{(['all','text','vision','pending'] as const).map(x=><button type="button" key={x} aria-pressed={libraryFilter===x} onClick={()=>setLibraryFilter(x)}>{x==='all'?'全部':x==='text'?'文本已验证':x==='vision'?'视觉已验证':'待验证'}</button>)}</div><button type="button" className="ma-secondary" onClick={fillGarden} disabled={busy||saving}>预填 MagicZotero 翻译 API</button></div>
+   <header className="ma-library-head"><div><h4><Sparkles size={18}/> 共享 AI 模型库</h4></div><button type="button" className="ma-primary" disabled={busy||saving} onClick={()=>{resetDraft();setShowApiEditor(true)}}><Plus size={15}/> 新增接口</button></header>
+   <div className="ms-library-toolbar"><label className="ma-search"><input ref={librarySearch} type="search" aria-label="搜索模型库" placeholder="搜索服务、模型 ID 或提供商" value={libraryQuery} onChange={e=>setLibraryQuery(e.target.value)}/></label>
+   <div className="ma-filters"><div role="group" aria-label="模型库能力筛选">{(['all','text','vision','pending'] as const).map(x=><button type="button" key={x} aria-pressed={libraryFilter===x} onClick={()=>setLibraryFilter(x)}>{x==='all'?'全部':x==='text'?'文本已验证':x==='vision'?'视觉已验证':'待验证'}</button>)}</div><button type="button" className="ma-secondary" onClick={fillGarden} disabled={busy||saving}>预填 MagicZotero 翻译 API</button></div></div>
    <div className="ma-library-list">
     {glmVisible&&<div className="ma-library-row"><div className="ma-library-name"><strong>{settings?.ai_glm_platform==='bigmodel'?'智谱 BigModel':'Z.AI'} · GLM Flash</strong><small>GLM-4.7 / 4.5 · 内建文字模型</small></div><div className="ma-library-state">{settings?.ai_key_ready?'已授权':'未授权'} · 免费标记<br/>不接收账单图片</div><div className="ma-library-actions">{availableRoutes.filter(r=>r.kind==='glm').map(r=><button type="button" className="ma-secondary" key={r.id} disabled={busy||!!testing||!r.keyReady} onClick={()=>void test(null,false,r.model)}>{r.label} 测速</button>)}</div></div>}
     {filteredEndpoints.map(e=><div key={e.id} className="ma-library-row">
@@ -286,7 +286,7 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
    <div className="ma-config-row"><CompactChoice label="每次模型请求最长等待" value={settings?.ai_max_wait_seconds??65} disabled={busy} options={[30,45,65,90].map(x=>({value:x,label:x+' 秒'}))} onChange={x=>void onUpdate({ai_max_wait_seconds:x})}/></div>
   </details>
   <details className="am-personal-section am-analysis-settings ma-library">
-   <summary>分析指令与调用额度</summary><p>可按已配置的分析线路主动处理待分析邮件，定时模型分析保持关闭。</p>
+   <summary>分析指令与调用额度</summary><p>这里管理手动分析及原有分析线路设置。</p>
    <div className="ma-config-row"><CompactChoice label="分析每日请求额度" value={settings?.ai_daily_limit??20} disabled={busy||analyzing} onChange={v=>void onUpdate({ai_daily_limit:v})} options={[0,5,10,20,30,50].map(n=>({value:n,label:n+' 次'}))}/><button type="button" className="ma-primary" disabled={analyzing||busy||settings?.ai_daily_limit===0} onClick={()=>void analyzePending()}>{analyzing?'分析中…':'立即分析待处理邮件'}</button></div>
    <label className="am-choice-label">分析系统指令<textarea rows={5} maxLength={6000} value={prompt} onChange={e=>setPrompt(e.target.value)} /></label><div className="ma-detail-actions"><button type="button" className="ma-primary" disabled={!prompt.trim()||busy||prompt===settings?.ai_system_prompt} onClick={()=>void onUpdate({ai_system_prompt:prompt.trim()})}>保存分析指令</button><button type="button" className="ma-secondary" onClick={()=>setPrompt(DEFAULT_PROMPT)}>恢复默认文本</button></div>
    {paidWarning&&<label className="ma-check"><input type="checkbox" checked={!!settings?.ai_allow_paid} disabled={busy} onChange={e=>void onUpdate({ai_allow_paid:e.target.checked,ai_enabled:false})}/> 明确允许公共单一模型进行付费分析调用（不会自动开启后台）</label>}

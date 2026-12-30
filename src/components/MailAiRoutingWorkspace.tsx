@@ -1,5 +1,5 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react'
-import {ArrowDown,ArrowUp,Check,ChevronDown,Image,Mail,MessageSquare,ReceiptText,Search,Settings2,X} from 'lucide-react'
+import {ArrowDown,ArrowUp,ChevronDown,Image,Mail,MessageSquare,ReceiptText,Search,Settings2,X} from 'lucide-react'
 import {AI_TASKS,taskPolicy,type AiTask,type AiTaskPolicy} from '../../supabase/functions/_shared/ai-task-policy.mjs'
 import {appendBackup,candidateState,changePrimary,filterRoutes,reorderRoutes,routeState,sameRoutingValue,summarizeTask,taskKinds,taskLabels,type RouteOption} from './mailAiRouting'
 import './MailAiRoutingWorkspace.css'
@@ -54,7 +54,7 @@ export function MailAiRoutingWorkspace({pref,options,disabled,onUpdate,onReload,
   finally{lock.current=false;if(mounted.current)setPending(null)}
  }
  return <section className="am-personal-section ma-board" aria-labelledby={uid}>
-  <header className="ma-board-head"><div><h4 id={uid}><Settings2 size={18}/> 按业务分配模型</h4><p>直接指定首选，备用按需展开。文字测试仅代表连通性；截图需独立视觉验证。更改邮件分析/公共线路将暂停后台，不会调用模型。</p></div><span className="ma-board-count">{AI_TASKS.length} 项业务</span></header>
+  <header className="ma-board-head"><div><h4 id={uid}><Settings2 size={18}/> 按业务分配模型</h4></div></header>
   <div className="ma-task-list">
    {AI_TASKS.map(task=>{const summary=summarizeTask(pref,task,options),{policy,effective,indexed,backupCount,unavailableCount}=summary,Icon=icons[task],isOpen=picker?.task===task
    const currentPaid=policy.routes.length===1&&!!indexed[0]?.route&&!indexed[0].route!.free
@@ -62,7 +62,7 @@ export function MailAiRoutingWorkspace({pref,options,disabled,onUpdate,onReload,
    const paidAction=paidAvailable&&(!policy.allowPaid||policy.fallback)
    return <article key={task} className={'ma-task '+(isOpen?'is-open':'')} data-task={task}>
     <div className="ma-task-row">
-     <div className="ma-task-identity"><span className="ma-task-icon"><Icon size={18}/></span><div><strong>{taskLabels[task]}</strong><small>{taskKinds[task]}{task==='mail_analysis'?(pref.ai_enabled?' · 后台已启用':' · 后台已关闭'):''}</small></div></div>
+     <div className="ma-task-identity"><span className="ma-task-icon"><Icon size={18}/></span><div><strong>{taskLabels[task]}</strong><small>{taskKinds[task]}</small></div></div>
      <div className="ma-task-current"><div><span className={'ma-mode '+(policy.inherit?'inherit':'custom')}>{policy.inherit?'继承公共':policy.routes.length?'独立配置':'已停用'}</span>{effective?<strong>{effective.route?.label||effective.id}</strong>:<strong className="ma-unready">{!policy.routes.length?'未配置模型':task==='ledger_vision'?'暂无可用视觉模型':'暂无可用模型'}</strong>}</div>
       <small>{effective?(effective.route?.model&&effective.route.model!==effective.route.label?effective.route.model+' · ':'')+effective.state.reason.replace('文本连通性已验证','文本已验证'):policy.routes.length?((indexed[0]?.route?.label?'已配 '+indexed[0].route.label+' · ':'')+indexed[0]?.state.reason):policy.inherit?'公共方案未启用':'本任务不会请求模型'}{effective&&effective.index>0?' · 跳过不可用前置':''}{unavailableCount>0&&effective?' · '+unavailableCount+' 项不可用':''}</small>
       {paidAction&&<div className="ma-inline-paid"><button type="button" className="ma-text-button" aria-label={taskLabels[task]+'允许此任务手动付费'} disabled={blocked} onClick={()=>void save(task,changePrimary(task,policy,indexed[0].route!,true))}>确认本任务付费单线</button><small>{policy.inherit?'仅为此任务建立独立配置 · ':''}价格未配置 · {task==='mail_analysis'?'手工分析需确认':'每次执行仍需确认'}</small></div>}
@@ -86,7 +86,7 @@ export function MailAiRoutingWorkspace({pref,options,disabled,onUpdate,onReload,
     {isOpen&&<RoutePicker key={task+picker.mode} task={task} options={options} mode={picker.mode} current={policy.routes} disabled={blocked} onClose={closePicker} manageModels={manageModels} onSelect={(r,consent)=>{try{void save(task,picker.mode==='primary'?changePrimary(task,policy,r,consent===true):appendBackup(task,policy,r))}catch(e){setNotice(e instanceof Error?e.message:'无法更改线路')}}}/>}
    </article>})}
   </div>
-  <div className="ma-board-footer"><span><Check size={15}/> 保留原设置；仅明确确认的单一任务可使用付费线路。</span>{notice&&<span role={failed?'alert':'status'} className={failed?'ma-error':'ma-success'}>{notice}</span>}</div>
+  {notice&&<div className="ma-board-footer"><span role={failed?'alert':'status'} className={failed?'ma-error':'ma-success'}>{notice}</span></div>}
   {failed&&<div className="ma-failed"><div><strong>保留未保存的草稿 · {taskLabels[failed.task]}</strong><small>{failed.policy===null?'恢复继承':failed.policy.routes.length?failed.policy.routes.map(id=>options.find(r=>r.id===id)?.label||'已移除模型').join(' → '):'停用此任务'}{failed.policy?.allowPaid?' · 明确付费许可':failed.policy?.routes.some(id=>options.find(r=>r.id===id)?.free===false)?' · 付费许可默认关闭':''}</small><small>请先处理此草稿，再编辑其它业务；原配置未被覆盖。</small></div><button ref={failedFocus} type="button" className="ma-secondary" disabled={writeBusy} onClick={()=>void onReload()}>重新载入</button><button type="button" className="ma-primary" disabled={writeBusy} onClick={()=>void save(failed.task,failed.policy,true)}>核对后保存草稿</button><button type="button" className="ma-text-button" disabled={writeBusy} onClick={()=>{setFailed(null);setNotice('')}}>放弃草稿</button></div>}
  </section>
 }

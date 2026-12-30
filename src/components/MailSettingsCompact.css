@@ -1,0 +1,292 @@
+/* Settings share the mail shell's rhythm; these selectors never style the reader or its header. */
+html[data-ui] body .academic-mail-center .mail-settings-shell {
+  --ms-height: var(--mail-control-height, 2.1333rem);
+  --ms-font: var(--mail-control-font, .8rem);
+  --ms-radius: var(--mail-control-radius, .47rem);
+  --ms-accent: var(--am-blue, #3374d9);
+  --ms-tint: color-mix(in srgb, var(--am-line) 24%, var(--am-surface));
+  --ms-error: color-mix(in srgb, #ba3e3e 82%, var(--am-ink));
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  align-items: start;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  gap: .65rem;
+}
+.academic-mail-center .mail-settings-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: .45rem;
+  flex-wrap: wrap;
+}
+html[data-ui] body .academic-mail-center .mail-settings-shell > .mail-settings-top {
+  padding: .1rem 0;
+  margin: 0;
+  width: auto;
+}
+.academic-mail-center .mail-settings-top h3 {
+  color: var(--am-ink);
+  font-size: 1.07rem;
+  line-height: 1.35;
+  margin: 0;
+}
+html[data-ui] body .academic-mail-center .mail-settings-shell .am-personal-section {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: .65rem .85rem;
+  border: 1px solid var(--am-line);
+  border-radius: .55rem;
+  background: var(--am-surface);
+  box-shadow: none;
+  backdrop-filter: none;
+  overflow: visible;
+}
+.academic-mail-center .mail-settings-shell .am-personal-section::before { content: none; }
+html[data-ui] body .academic-mail-center .mail-settings-shell .ma-board-head,
+html[data-ui] body .academic-mail-center .mail-settings-shell .ma-library-head {
+  align-items: center;
+  margin: 0 0 .35rem;
+}
+html[data-ui] body .academic-mail-center .mail-settings-shell .am-personal-section h4 {
+  font-size: .93rem;
+  margin: 0;
+  gap: .38rem;
+  line-height: 1.25;
+}
+html[data-ui] body .academic-mail-center .mail-settings-shell .am-personal-section h4 > svg {
+  color: var(--ms-accent);
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  background: none;
+}
+.academic-mail-center .mail-settings-shell :is(.ma-primary, .ma-secondary, .ma-icon, .ma-text-button, .ma-filters button, .ma-choices button, .ms-control) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .27rem;
+  padding: 0 .56rem;
+  min-height: var(--ms-height);
+  height: var(--ms-height);
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--ms-radius);
+  border: 1px solid var(--am-line);
+  background: var(--am-surface);
+  color: var(--am-ink);
+  font-family: inherit;
+  font-size: var(--ms-font);
+  font-weight: 600;
+  line-height: 1.16;
+  white-space: nowrap;
+  appearance: none;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.academic-mail-center .mail-settings-shell :is(.ma-primary,.ms-control-primary) {
+  color: var(--ms-accent);
+  background: color-mix(in srgb, var(--ms-accent) 10%, var(--am-surface));
+  border-color: color-mix(in srgb, var(--ms-accent) 58%, var(--am-line));
+}
+.academic-mail-center .mail-settings-shell .ma-icon { width: var(--ms-height); min-width: var(--ms-height); padding: 0; }
+.academic-mail-center .mail-settings-shell .ma-text-button { border-color: transparent; background: none; color: var(--ms-accent); }
+.academic-mail-center .mail-settings-shell .ms-control:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
+.academic-mail-center .mail-settings-shell .ms-control:hover:not(:disabled) { border-color: var(--ms-accent); }
+.academic-mail-center .mail-settings-shell .ms-control:disabled { opacity: .55; cursor: not-allowed; }
+.academic-mail-center .mail-settings-shell :is(.ma-task-row,.ma-library-row) {
+  grid-template-columns: minmax(9.6rem, .7fr) minmax(11rem, 1fr) auto;
+  gap: .35rem .8rem;
+  min-height: 0;
+  padding: .42rem .1rem;
+}
+.academic-mail-center .mail-settings-shell .ma-task-row { min-height: 3rem; }
+.academic-mail-center .mail-settings-shell .ma-task-identity { gap: .42rem; }
+.academic-mail-center .mail-settings-shell .ma-task-icon {
+  height: 1.7rem;
+  width: 1.7rem;
+  border-radius: .35rem;
+}
+.academic-mail-center .mail-settings-shell .ma-task-icon svg { width: .95rem; height: .95rem; }
+.academic-mail-center .mail-settings-shell .ma-task-current small,
+.academic-mail-center .mail-settings-shell .ma-task-identity small,
+.academic-mail-center .mail-settings-shell .ma-library-name small { margin-top: .1rem; }
+.academic-mail-center .mail-settings-shell .ma-task-actions { justify-content: flex-end; gap: .3rem; }
+.academic-mail-center .mail-settings-shell .ma-mode {
+  border-radius: .28rem;
+  color: var(--am-muted);
+  background: var(--ms-tint);
+}
+.academic-mail-center .mail-settings-shell .ma-shared-summary {
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.academic-mail-center .mail-settings-shell .ma-shared-summary > div {
+  display: flex;
+  align-items: baseline;
+  gap: .25rem .45rem;
+  flex-wrap: wrap;
+  min-width: min(14rem,100%);
+}
+.academic-mail-center .mail-settings-shell .ma-shared-summary strong { margin: 0; font-size: .92rem; }
+.academic-mail-center .mail-settings-shell .ma-shared-summary small { min-width: 0; }
+.academic-mail-center .mail-settings-shell .ma-subsection { margin-top: .42rem; padding-top: .35rem; }
+.academic-mail-center .mail-settings-shell .ms-library-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem .45rem;
+  margin: .45rem 0;
+}
+.academic-mail-center .mail-settings-shell .ms-library-toolbar .ma-search {
+  flex: 1 1 13rem;
+  min-width: min(100%, 11rem);
+  height: var(--ms-height);
+  margin: 0;
+  padding: 0 .55rem;
+  border-radius: var(--ms-radius);
+}
+.academic-mail-center .mail-settings-shell .ms-library-toolbar .ma-filters {
+  align-items: center;
+  margin: 0;
+  gap: .3rem;
+}
+.academic-mail-center .mail-settings-shell .ma-library-list { margin-block: .3rem; }
+.academic-mail-center .mail-settings-shell .ma-board-footer { padding: .3rem 0 0; }
+.academic-mail-center .mail-settings-shell .ms-account-list {
+  min-width: 0;
+  border: 1px solid var(--am-line);
+  border-radius: .55rem;
+  background: var(--am-surface);
+}
+.academic-mail-center .mail-settings-shell .ms-account {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(12rem, .9fr) minmax(17rem, 1.2fr) minmax(13rem, auto);
+  align-items: center;
+  gap: .35rem .85rem;
+  min-width: 0;
+  padding: .48rem .7rem;
+}
+.academic-mail-center .mail-settings-shell .ms-account + .ms-account { border-top: 1px solid var(--am-line); }
+.academic-mail-center .mail-settings-shell .ms-account:hover { background: var(--ms-tint); }
+.academic-mail-center .mail-settings-shell .ms-account-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+}
+.academic-mail-center .mail-settings-shell .ms-account-identity .am-local-logo {
+  display: grid;
+  place-items: center;
+  min-width: 2.1rem;
+  height: 1.7rem;
+  padding-inline: .3rem;
+  border: 1px solid color-mix(in srgb, var(--ms-accent) 29%, var(--am-line));
+  border-radius: .37rem;
+  background: color-mix(in srgb, var(--ms-accent) 10%, var(--am-surface));
+  color: var(--ms-accent);
+}
+.academic-mail-center .mail-settings-shell .ms-account-title {
+  display: block;
+  color: var(--am-ink);
+  font-size: .93rem;
+  font-weight: 680;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+.academic-mail-center .mail-settings-shell .ms-account-address {
+  display: block;
+  font-size: .77rem;
+  line-height: 1.35;
+  color: var(--ms-accent);
+  overflow-wrap: anywhere;
+}
+.academic-mail-center .mail-settings-shell .ms-account-activity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .14rem .65rem;
+  color: var(--am-muted);
+  min-width: 0;
+  font-size: .78rem;
+  line-height: 1.42;
+}
+.academic-mail-center .mail-settings-shell .ms-account-activity b { color: var(--am-ink); font-weight: 680; }
+.academic-mail-center .mail-settings-shell .ms-account-status {
+  color: var(--ms-accent);
+  font-weight: 630;
+}
+.academic-mail-center .mail-settings-shell .ms-account[data-state="error"] .ms-account-status { color: var(--ms-error); }
+.academic-mail-center .mail-settings-shell .ms-account-note {
+  color: var(--am-muted);
+  overflow-wrap: anywhere;
+  flex-basis: 100%;
+}
+.academic-mail-center .mail-settings-shell .ms-account-note[role="status"] { color: var(--ms-accent); }
+.academic-mail-center .mail-settings-shell .ms-account[data-state="error"] .ms-account-note[role="status"] { color: var(--ms-error); }
+.academic-mail-center .mail-settings-shell .ms-account-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .3rem;
+  flex-wrap: wrap;
+}
+@media (min-width: 1140px) {
+  html[data-ui] body .academic-mail-center .ms-ai-settings {
+    grid-template-columns: minmax(0,1fr) minmax(15rem,.38fr);
+  }
+  .academic-mail-center .ms-ai-settings > :is(.mail-settings-top,.ma-library) { grid-column: 1 / -1; }
+}
+@media (max-width: 820px) {
+  .academic-mail-center .mail-settings-shell .ms-account { grid-template-columns: minmax(0,1fr) auto; }
+  .academic-mail-center .mail-settings-shell .ms-account-activity { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 690px) {
+  html[data-ui] body .academic-mail-center .mail-settings-shell .am-personal-section { padding-inline: .5rem; }
+  .academic-mail-center .mail-settings-shell :is(.ma-task-row,.ma-library-row) {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .academic-mail-center .mail-settings-shell :is(.ma-task-actions,.ma-library-actions) { justify-content: flex-start; }
+  .academic-mail-center .mail-settings-shell .ms-account { grid-template-columns: minmax(0,1fr); }
+  .academic-mail-center .mail-settings-shell .ms-account-actions { justify-content: flex-start; }
+}
+
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .mail-settings-shell .ms-account-list {
+  display: block;
+  gap: 0;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .mail-settings-shell .ms-account {
+  min-height: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  align-items: center;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .mail-settings-shell .ms-account:hover { background: var(--ms-tint); }
+@media (min-width: 821px) {
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .mail-settings-shell .ms-account {
+  grid-template-columns: minmax(12rem,.9fr) minmax(17rem,1.2fr) minmax(13rem,auto);
+ }
+}
+@media (max-width: 820px) {
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .mail-settings-shell .ms-account {
+  grid-template-columns: minmax(0,1fr) auto;
+ }
+}
+@media (max-width: 690px) {
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .mail-settings-shell .ms-account {
+  grid-template-columns: minmax(0,1fr);
+ }
+}
