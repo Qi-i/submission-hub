@@ -355,3 +355,15 @@ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document
  html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-search{flex:1 1 0!important}
  html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls select{max-width:33%!important;min-width:0!important}
 }
+
+@media(max-width:360px){
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls{
+ flex-wrap:wrap!important
+ }
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-search{
+ flex:1 0 100%!important;order:-1
+ }
+ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls select{
+ flex:1 1 auto!important;max-width:none!important
+ }
+}
