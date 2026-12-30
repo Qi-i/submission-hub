@@ -583,27 +583,36 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setBusy(null)}
   }
+  // One serial pass per explicit action; one failure never hides the others.
   const manualSync=async(accountId:string)=>{
-    const account=accounts.find(a=>a.id===accountId)
-    if(syncLock.current||!account||!canCollect(account))return
     const owner=userId
-    const receipt=(message:string)=>{if(owner===activeOwner.current)setSyncReceipt(v=>({...v,[accountId]:message}))}
-    syncLock.current=true;setBusy('sync-'+accountId);receipt('正在用已保存的授权连接并收取…')
+    if(syncLock.current||busy!==null)return
+    const selected=accountId==='all'?accounts:accounts.filter(a=>a.id===accountId)
+    const targets=selected.filter(canCollect)
+    const skipped=selected.length-targets.length
+    if(!targets.length){setRefreshResult('没有可收取的邮箱；请核对连接或暂停状态。');return}
+    syncLock.current=true;setBusy('sync-'+accountId)
+    let done=0,failed=0,deferred=0,added=0
+    for(const account of targets){
+      if(owner!==activeOwner.current)break
+      const receipt=(message:string)=>{if(owner===activeOwner.current)setSyncReceipt(v=>({...v,[account.id]:message}))}
+      setRefreshResult('正在收取 '+(done+failed+deferred+1)+'/'+targets.length+' 个邮箱…')
+      receipt('正在用已保存的授权连接并收取…')
+      try{
+        const result=await callFunction('mail-cloud-collector',{account_id:account.id})
+        if(owner!==activeOwner.current)break
+        if(result.in_progress||result.recently_checked){deferred++;receipt('邮箱正在检查或刚完成；稍后刷新状态。')}
+        else if(!result.checked){deferred++;receipt('未执行检查：请查看账户是否启用及授权状态。')}
+        else if(result.state_write_failed){failed++;receipt('收信扫描已结束，状态写入未核实；请刷新。')}
+        else{done++;added+=Number(result.processed||0);receipt('已收取：新增 '+Number(result.processed||0)+' 封，检查 '+Number(result.folders||0)+' 个文件夹。')}
+      }catch(e){failed++;receipt('未完成：'+mailProblem(e).message)}
+    }
     try{
-      const result=await callFunction('mail-cloud-collector',{account_id:accountId})
-      if(owner!==activeOwner.current)return
-      if(result.in_progress)receipt('已有检查正在进行，稍后刷新状态。')
-      else if(!result.checked)receipt('未执行检查：请查看账户是否启用及授权状态。')
-      else receipt('已收取：新增 '+Number(result.processed||0)+' 封，检查 '+Number(result.folders||0)+' 个文件夹。')
-    }catch(e){
-      receipt('未完成：'+mailProblem(e).message)
-    }finally{
       if(owner===activeOwner.current){
         const reread=await Promise.allSettled([loadMetadata(true),...(workspace==='inbox'?[loadMessages(true)]:[])])
-        if(reread.some(r=>r.status==='rejected'))setRefreshResult('最新状态未能读回，请刷新。')
+        if(owner===activeOwner.current)setRefreshResult('收取 '+done+'/'+targets.length+' · 新增 '+added+' 封'+(failed?' · 失败 '+failed:'')+(deferred?' · 未执行 '+deferred:'')+(skipped?' · 未连接/暂停 '+skipped:'')+(reread.some(r=>r.status==='rejected')?' · 状态需刷新':''))
       }
-      syncLock.current=false;setBusy(null)
-    }
+    }finally{syncLock.current=false;setBusy(null)}
   }
   const saveMessage=async(changes:Record<string,unknown>)=>{
     if(!active)return
@@ -831,7 +840,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const dismissWarning=useCallback(()=>setWarning(''),[])
     const goToAccounts=()=>{setWorkspace('accounts');setNotice('');setError('')}
   const refresh=async()=>{
-    if(refreshLock.current)return
+    if(refreshLock.current||syncLock.current)return
     const owner=userId,at=workspace
     refreshLock.current=true;setRefreshing(true);setRefreshResult('')
     try{
@@ -877,7 +886,11 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           <span className="am-status-account" title="已连接并启用自动采集的邮箱"><span className="am-status-dot"/>邮箱 {cloudReady}/{accounts.length}</span>
         </div>
         <span className="am-mail-refresh-status" role="status">{refreshing?'正在刷新…':refreshResult}</span>
-        <button type="button" className="am-icon-button" disabled={refreshing} aria-busy={refreshing} onClick={()=>void refresh()} title={workspace==='inbox'?'刷新归档列表（不收取邮件）':'刷新状态（不收取邮件）'} aria-label="刷新数据"><RefreshCw size={17}/></button>
+        <button type="button" className="am-icon-button" disabled={refreshing||busy?.startsWith('sync-')} aria-busy={refreshing} onClick={()=>void refresh()} title={workspace==='inbox'?'刷新归档列表（不收取邮件）':'刷新状态（不收取邮件）'} aria-label="刷新数据"><RefreshCw size={17}/></button>
+        {workspace!=='personalize'&&<>
+          <button type="button" className="am-main-button" disabled={busy!==null||refreshing||!accounts.some(canCollect)} aria-busy={busy==='sync-all'} onClick={()=>void manualSync('all')} title="依次收取所有已连接并启用的邮箱"><MailCheck size={15}/> 全部收取</button>
+          {workspace==='inbox'&&accountFilter!=='all'&&<button type="button" className="am-main-button" disabled={busy!==null||refreshing||!accounts.some(a=>a.id===accountFilter&&canCollect(a))} aria-busy={busy==='sync-'+accountFilter} onClick={()=>void manualSync(accountFilter)}><MailCheck size={15}/> 收取选中邮箱</button>}
+        </>}
         <button type="button" className="am-main-button" onClick={()=>compose(false)}><Plus size={15}/> 写邮件</button>
       </div>
     </header>
