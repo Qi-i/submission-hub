@@ -17,5 +17,5 @@ export const readableMailView=(input?:unknown)=>{
  const original=reader.view(input)
  const collapsed=original.links.length===0?collapseRepeatedLegacyLogoHeader(original.text):original.text
  const source=collapsed===original.text?original:reader.view(collapsed)
- return {...source,text:stripMailDisplayArtifacts(source.text).trim(),parts:source.parts.map(p=>({...p,text:stripMailDisplayArtifacts(p.text)})).filter(p=>p.text),blocks:source.blocks.map(b=>({...b,text:stripMailDisplayArtifacts(b.text).trim()})).filter(b=>b.text)}
+ return {...original,text:stripMailDisplayArtifacts(original.text).trim(),parts:original.parts.map(p=>({...p,text:stripMailDisplayArtifacts(p.text)})).filter(p=>p.text),blocks:source.blocks.map(b=>({...b,text:stripMailDisplayArtifacts(b.text).trim()})).filter(b=>b.text)}
 }
