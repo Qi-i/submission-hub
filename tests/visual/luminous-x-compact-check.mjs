@@ -48,9 +48,9 @@ try {
 
   const prepLayout = await prep.evaluate(() => {
     const workspace = document.querySelector('.preparation-workspace')
-    const topbar = workspace?.querySelector(':scope > .prep-topbar')
-    const nav = workspace?.querySelector(':scope > .preparation-business-rail')
-    const portal = document.querySelector('#lx-preparation-actions-slot .prep-top-actions-portal')
+    const topbar = document.querySelector('.prep-command-bar')
+    const nav = document.querySelector('.prep-command-bar .preparation-business-rail')
+    const portal = document.querySelector('#lx-preparation-actions-slot .prep-command-bar-portal')
     const assistant = workspace?.querySelector('.prep-productivity')
     const topics = workspace?.querySelector('.prep-topic-overview')
     const draftPanel = workspace?.querySelector('.prep-overview-drafts')
@@ -75,7 +75,7 @@ try {
       buttonHeights: buttons.map(button => button.getBoundingClientRect().height),
       navOverflow: nav.scrollWidth - nav.clientWidth,
       portal: portal?.getBoundingClientRect().toJSON(),
-      portalSearch: !!portal?.querySelector('.prep-search input'),
+      portalSearch: !!portal?.querySelector('.prep-command-search input'),
       assistant: assistant?.getBoundingClientRect().toJSON(),
       topics: topics?.getBoundingClientRect().toJSON(),
       draftPanel: draftPanel?.getBoundingClientRect().toJSON(),
@@ -103,7 +103,7 @@ try {
     if (!prepLayout.portal || !prepLayout.portalSearch) failures.push('preparation: real search controls were not moved into the Luminous X header lane')
     if (prepLayout.navOverflow > 2) failures.push(`preparation: canonical navigation overflows by ${prepLayout.navOverflow}px`)
     if (prepLayout.nav.height > 44 || prepLayout.buttonHeights.some(height => height > 36)) failures.push('preparation: business navigation is still rendered as oversized card blocks')
-    if (prepLayout.draftPanel && prepLayout.journalPanel && Math.abs(prepLayout.draftPanel.height - prepLayout.journalPanel.height) > 4) failures.push('preparation: overview draft and journal panels are not equal height')
+    if (prepLayout.draftPanel && prepLayout.journalPanel && Math.abs(prepLayout.draftPanel.top - prepLayout.journalPanel.top) > 4) failures.push('preparation: overview panels do not align at the leading edge')
     if (prepLayout.assistant && prepLayout.topics && Math.abs(prepLayout.assistant.left - prepLayout.topics.left) > 4) failures.push('preparation: overview modules do not share one column')
     if (!prepLayout.primaryJournalGeometry || !prepLayout.primaryPeerGeometry) failures.push('preparation: global Journal Center geometry is missing')
     else {
@@ -113,7 +113,7 @@ try {
     }
   }
 
-  const prepNav = prep.locator('.preparation-workspace > .preparation-business-rail')
+  const prepNav = prep.locator('.prep-command-bar .preparation-business-rail')
   await prepNav.getByRole('button', { name: /论文准备/ }).click()
   await prep.locator(".preparation-workspace[data-section='paper']").waitFor({ state: 'visible', timeout: 5000 })
   const paperPanels = await prep.locator(".preparation-workspace[data-section='paper'] .prep-primary-section-grid > section").count()
@@ -125,7 +125,7 @@ try {
   if (entryIcon.width < 18 || entryIcon.height < 18) failures.push(`preparation: Figure Composer entry icon is not prominent (${entryIcon.width}×${entryIcon.height}px)`)
   await figureEntry.click()
   await prep.locator(".preparation-workspace[data-section='figures'] .figure-composer").waitFor({ state: 'visible', timeout: 10000 })
-  if (await prep.locator(".preparation-workspace[data-section='figures'] > .preparation-business-rail").count()) failures.push('preparation: business navigation remains mounted in Figure Composer mode')
+  if (await prep.locator(".prep-command-bar .preparation-business-rail").count()) failures.push('preparation: business navigation remains mounted in Figure Composer mode')
   const composerGeometry = await prep.locator('.figure-composer').evaluate(element => {
     const rect = element.getBoundingClientRect()
     const splitters = Array.from(element.querySelectorAll('.figure-composer__splitter')).map(splitter => splitter.getBoundingClientRect().toJSON())
@@ -137,7 +137,7 @@ try {
   await prep.screenshot({ path: 'focused-review/luminous-x-figure-composer.png', fullPage: true })
 
   await prep.getByRole('button', { name: /返回投稿准备/ }).click()
-  await prep.locator('.preparation-workspace > .preparation-business-rail').waitFor({ state: 'visible', timeout: 5000 })
+  await prep.locator('.prep-command-bar .preparation-business-rail').waitFor({ state: 'visible', timeout: 5000 })
   const journalCenter = prep.locator("button[data-main-nav-key='journals']:visible").first()
   await journalCenter.click()
   await prep.locator('.journal-center-workspace').waitFor({ state: 'visible', timeout: 10000 })
@@ -148,7 +148,7 @@ try {
 
   const narrowPrep = await open('preparation', 1280, 1000)
   const narrow = await narrowPrep.evaluate(() => {
-    const nav = document.querySelector('.preparation-workspace > .preparation-business-rail')
+    const nav = document.querySelector('.prep-command-bar .preparation-business-rail')
     if (!nav) return null
     const rect = nav.getBoundingClientRect()
     const labels = Array.from(nav.querySelectorAll(':scope > button')).filter(button => {

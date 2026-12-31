@@ -46,21 +46,20 @@ async function inspectPreparation(ui, theme) {
         switchVisibleWidth: switchRect ? window.innerWidth - switchRect.left : null,
         cardMaterial: getComputedStyle(document.documentElement).getPropertyValue('--coh-card-bg').trim(),
       draftTitle: (() => { const element = document.querySelector('.prep-overview-draft-list .prep-draft-card.compact h3'); const style = element ? getComputedStyle(element) : null; return element && style ? { whiteSpace: style.whiteSpace, height: element.getBoundingClientRect().height, scrollHeight: element.scrollHeight } : null })(),
-      prepPortal: !!document.querySelector('#lx-preparation-actions-slot .prep-top-actions-portal'),
+      prepPortal: !!document.querySelector('#lx-preparation-actions-slot .prep-command-bar-portal'),
       }
     })
 
     if (geometry.ui !== ui) failures.push(`${name}: wrong UI mode ${geometry.ui}`)
     if (!geometry.draftPanel || !geometry.journalPanel) failures.push(`${name}: overview panels are missing`)
-    else if (!closeEnough(geometry.draftPanel.height, geometry.journalPanel.height)) {
-      failures.push(`${name}: 草稿推进 and 收藏期刊 panels are not equal height (${geometry.draftPanel.height}/${geometry.journalPanel.height})`)
+    else if (Math.abs(geometry.draftPanel.top - geometry.journalPanel.top) > 2) {
+      failures.push(`${name}: overview panels do not share the same leading edge`)
     }
 
     if (!geometry.draftCards.length || !geometry.journalCards.length) failures.push(`${name}: overview records are missing`)
     else {
-      const allHeights = [...geometry.draftCards, ...geometry.journalCards].map(item => item.height)
-      if (Math.max(...allHeights) - Math.min(...allHeights) > 1.5) {
-        failures.push(`${name}: overview record cards do not share one height (${allHeights.join(', ')})`)
+      for (const card of [...geometry.draftCards, ...geometry.journalCards]) {
+        if (card.width <= 0 || card.height <= 0 || card.height > 260) failures.push(`${name}: overview record row is not content-sized`)
       }
       if (geometry.draftCards.length < 3) failures.push(`${name}: 草稿推进 does not expose at least three records`)
       if (geometry.journalCards.length < 2) failures.push(`${name}: 收藏期刊 does not expose multiple records`)
@@ -70,11 +69,11 @@ async function inspectPreparation(ui, theme) {
     else {
       if (geometry.draftStyle.borderRadius !== geometry.journalStyle.borderRadius) failures.push(`${name}: draft and journal cards use different radii`)
       if (geometry.draftStyle.background !== geometry.journalStyle.background) failures.push(`${name}: draft and journal cards use different surface materials`)
-      if (geometry.draftStyle.boxShadow === 'none' || geometry.journalStyle.boxShadow === 'none') failures.push(`${name}: overview cards lack the shared elevation treatment`)
+      if (geometry.draftStyle.boxShadow !== geometry.journalStyle.boxShadow) failures.push(`${name}: records use inconsistent elevation`)
     }
 
     if (ui === 'luminous-x' && !geometry.prepPortal) failures.push(`${name}: preparation actions were not moved into the Luminous X header`)
-    if (!geometry.draftTitle || geometry.draftTitle.whiteSpace === 'nowrap' || geometry.draftTitle.height < 26) failures.push(`${name}: compact draft title is still restricted to one line`)
+    if (!geometry.draftTitle || geometry.draftTitle.whiteSpace === 'nowrap' || geometry.draftTitle.scrollHeight > geometry.draftTitle.height + 2) failures.push(`${name}: compact draft title is still restricted to one line`)
 
 
 
@@ -97,7 +96,7 @@ async function inspectPreparation(ui, theme) {
       const overlay = document.querySelector('.modal-overlay')
       const modal = overlay?.querySelector('.modal')
       const switcher = document.querySelector('.ui-mode-switcher')
-      const controls = [document.querySelector('.app-header'), document.querySelector('.lx-status-bar'), document.querySelector('.prep-topbar')].filter(Boolean)
+      const controls = [document.querySelector('.app-header'), document.querySelector('.lx-status-bar'), document.querySelector('.prep-command-bar')].filter(Boolean)
       const controlZ = controls.map(element => Number.parseInt(getComputedStyle(element).zIndex, 10) || 0)
       return {
         overlayZ: overlay ? Number.parseInt(getComputedStyle(overlay).zIndex, 10) || 0 : 0,

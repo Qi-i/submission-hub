@@ -76,7 +76,7 @@ for (const ui of ['luminous', 'luminous-x']) {
         const preparationButton = mainNavButtons.find(button => button.dataset.mainNavKey === 'preparation')
         const journalStyle = journalCenter ? getComputedStyle(journalCenter) : null
         const preparationStyle = preparationButton ? getComputedStyle(preparationButton) : null
-        const prepNav = document.querySelector('.preparation-workspace[data-section="overview"] > .preparation-business-rail')
+        const prepNav = document.querySelector('.prep-command-bar .preparation-business-rail')
         const prepButtons = prepNav ? Array.from(prepNav.querySelectorAll(':scope > button')).filter(visible) : []
         return {
           header: rect(header),
@@ -93,7 +93,7 @@ for (const ui of ['luminous', 'luminous-x']) {
             heights: prepButtons.map(button => button.getBoundingClientRect().height),
             idleGradients: prepButtons.filter(button => !button.classList.contains('active')).map(button => getComputedStyle(button).backgroundImage),
             overflow: prepNav.scrollWidth - prepNav.clientWidth,
-            topbar: rect(document.querySelector('.preparation-workspace[data-section="overview"] > .prep-topbar')),
+            topbar: rect(document.querySelector('.prep-command-bar')),
           } : null,
           overviewJournalPanel: !!Array.from(document.querySelectorAll('.prep-overview-journals')).find(visible),
         }

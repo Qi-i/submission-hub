@@ -35,9 +35,9 @@ for (const ui of ['luminous', 'luminous-x']) {
         return style.display !== 'none' && style.visibility !== 'hidden' && !element.hidden && rect.width > 0 && rect.height > 0
       }
       const workspace = document.querySelector('.preparation-workspace[data-section="overview"]')
-      const nav = workspace?.querySelector(':scope > .preparation-business-rail')
+      const nav = document.querySelector('.prep-command-bar .preparation-business-rail')
       const buttons = Array.from(nav?.querySelectorAll(':scope > button') || []).filter(visible)
-      const topbar = workspace?.querySelector(':scope > .prep-topbar')
+      const topbar = document.querySelector('.prep-command-bar')
       return {
         labels: buttons.map(button => (button.textContent || '').replace(/\s+/g, ' ').trim()),
         navOverflow: nav ? nav.scrollWidth - nav.clientWidth : 999,
@@ -56,7 +56,7 @@ for (const ui of ['luminous', 'luminous-x']) {
     if (preparation.buttonHeights.some(height => height > 36)) fail(`${ui}: 投稿准备子菜单按钮过高（${preparation.buttonHeights.join(', ')}）`)
     if (ui === 'luminous' && preparation.topbarHeight > 76) fail(`${ui}: 投稿准备标题栏仍过高（${preparation.topbarHeight}px）`)
 
-    const matchButton = page.locator('.preparation-workspace > .preparation-business-rail').getByRole('button', { name: /期刊匹配/ })
+    const matchButton = page.locator('.prep-command-bar .preparation-business-rail').getByRole('button', { name: /期刊匹配/ })
     await matchButton.click()
     await page.locator('.preparation-workspace[data-section="match"] .journal-match-workspace').waitFor({ state: 'visible', timeout: 10000 })
     if (await page.locator('.preparation-workspace[data-section="match"] .journal-grid').count()) fail(`${ui}: 期刊匹配仍复制期刊中心目录网格`)
