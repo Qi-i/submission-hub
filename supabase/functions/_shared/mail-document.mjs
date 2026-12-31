@@ -66,7 +66,7 @@ export async function documentFromMime(parse,parsed,fallback=''){
 // This path accepts no caller-supplied DOM. Only the authenticated server-built
 // document is used to generate safe, opaque ID->plain-text batches.
 // A verified v11 redactor must be passed: fail closed if missing.
-export function translationBatches(document,lang,redact){
+export function translationBatches(document,lang,redact,{skipChineseNodes=true}={}){
  if(typeof redact!=='function'||!['zh','en'].includes(lang))throw Error('translation_policy_required')
  const out=[];let batch=[],len=0
  const visit=items=>{for(const n of items){
@@ -74,7 +74,7 @@ export function translationBatches(document,lang,redact){
    const source=modelMailText(n.text)
    const text=redact(source)
    if(typeof text!=='string'||text.length>source.length*2+100)throw Error('invalid_redactor_result')
-   if(!text.trim()||!/[\p{L}\p{N}]/u.test(text)||(lang==='zh'&&isChineseMail(text)))continue
+   if(!text.trim()||!/[\p{L}\p{N}]/u.test(text)||(skipChineseNodes&&lang==='zh'&&isChineseMail(text)))continue
    if(text.length>4000)throw Error('translation_node_too_large')
    if(len+text.length>4000||batch.length>=40){out.push(batch);batch=[];len=0}
    batch.push({id:n.id,text});len+=text.length
@@ -112,6 +112,6 @@ export function prepareDocumentTranslation(document,subject,lang,redact,unchange
  const texts=[all.join('\n'),all.join('')]
  if(texts.some(s=>{const r=redact(subject,s);return r.guarded||r.redacted||r.omitted_segments>0}))return {mode:'legacy',reason:'credential_context'}
  if(unchanged(texts[0],lang))return {mode:'unchanged',batches:[]}
- const batches=translationBatches(document,lang,s=>{const r=redact(subject,s);if(r.guarded||r.redacted||r.omitted_segments>0)throw Error('unexpected_node_sensitive');return r.text})
+ const batches=translationBatches(document,lang,s=>{const r=redact(subject,s);if(r.guarded||r.redacted||r.omitted_segments>0)throw Error('unexpected_node_sensitive');return r.text},{skipChineseNodes:false})
  return {mode:'structured',batches}
 }
