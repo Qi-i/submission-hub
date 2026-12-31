@@ -42,7 +42,7 @@ export function createInlinePngResolver(attachments) {
     const dimensions = header(bytes);
     if (!dimensions || pixelsUsed + dimensions.width*dimensions.height > MAX_TOTAL_PIXELS) return null;
     const key = 'img' + images.length;
-    images.push({key, mimeType:'image/png', ...dimensions, bytes:bytes.slice()});
+    images.push({key, mimeType:'image/png', ...dimensions, bytes:new Uint8Array(bytes)});
     bytesUsed += bytes.length; pixelsUsed += dimensions.width*dimensions.height;
     chosen.set(id,key); return key;
   }
