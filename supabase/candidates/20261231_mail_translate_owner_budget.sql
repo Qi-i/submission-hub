@@ -56,11 +56,17 @@ begin
   values(p_owner,p_message,p_target,p_hash,p_part,'working',token,case when p_manual then 'manual' else 'auto' end) on conflict do nothing;
  end if;
  if not found then return null;end if;
+ -- All real requests (including explicit manual ones) use the existing global
+ -- user-configured quota; only background claims additionally use 2/day and 6h.
+ select least(coalesce(ai_daily_limit,0),50) into lim from public.mail_preferences where user_id=p_owner;
+ if coalesce(lim,0)<1 or not public.mail_claim_ai_slot(p_owner,lim) then
+  if p_retry then
+   update public.mail_auto_translation_parts set state='retry_required' where user_id=p_owner and message_id=p_message and target=p_target and source_hash=p_hash and part=p_part and lease=token;
+  else
+   delete from public.mail_auto_translation_parts where user_id=p_owner and message_id=p_message and target=p_target and source_hash=p_hash and part=p_part and lease=token;
+  end if;return null;
+ end if;
  if not p_manual then
-  select least(coalesce(ai_daily_limit,0),50) into lim from public.mail_preferences where user_id=p_owner;
-  if coalesce(lim,0)<1 or not public.mail_claim_ai_slot(p_owner,lim) then
-   delete from public.mail_auto_translation_parts where user_id=p_owner and message_id=p_message and target=p_target and source_hash=p_hash and part=p_part and lease=token; return null;
-  end if;
   update public.mail_bg_policy set budget_day=d,budget_spent=case when budget_day=d then budget_spent+1 else 1 end,last_ai_at=t where user_id=p_owner;
  end if;return token;
 end $$;
