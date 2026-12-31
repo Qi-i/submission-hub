@@ -9,8 +9,8 @@ create table public.mail_auto_translation_optin (
 create table public.mail_auto_translation_parts (
  user_id uuid not null references auth.users on delete cascade,message_id uuid not null references public.mail_messages(id) on delete cascade,
  target text not null check(target in ('zh','en')),source_hash text not null check (source_hash ~ '^[a-f0-9]{64}$'),
- part integer not null check(part between 0 and 999), state text not null check(state in ('working','done')), 
- lease uuid not null, mode text not null check(mode in ('auto','manual')), mapping jsonb,
+ part integer not null check(part between 0 and 999), state text not null check(state in ('working','done','retry_required','needs_review')), 
+ lease uuid not null, dispatch_started boolean not null default false, mode text not null check(mode in ('auto','manual')), mapping jsonb,
  created_at timestamptz not null default now(),primary key(user_id,message_id,target,source_hash,part)
 );
 alter table public.mail_auto_translation_optin enable row level security;
@@ -35,19 +35,26 @@ create function public.mail_atx_context(p_owner uuid,p_message uuid) returns tab
  left join public.mail_triage_results j on j.user_id=m.user_id and j.message_id=m.id
  where m.user_id=p_owner and m.id=p_message
 $$;
-create function public.mail_atx_claim(p_owner uuid,p_message uuid,p_snapshot text,p_endpoint uuid,p_revision uuid,p_target text,p_hash text,p_part int,p_manual boolean)
+create function public.mail_atx_claim(p_owner uuid,p_message uuid,p_snapshot text,p_endpoint uuid,p_revision uuid,p_target text,p_hash text,p_part int,p_manual boolean,p_retry boolean default false)
 returns uuid language plpgsql security invoker set search_path='' as $$
 declare pol public.mail_bg_policy%rowtype; c record; t timestamptz:=clock_timestamp(); d date:=(t at time zone 'UTC')::date; lim int; token uuid:=gen_random_uuid();
 begin
- if p_manual is null then return null; end if;
+ if p_manual is null or p_retry is null or (p_retry and not p_manual) then return null; end if;
  if not p_manual then
   select * into pol from public.mail_bg_policy where user_id=p_owner and enabled and bg_ai_opt_in for update;
   if not found or p_target<>'zh' or coalesce(pol.ai_daily_cap,0)<=0 or coalesce(pol.last_ai_at>t-interval '6 hours',false) or (pol.budget_day=d and pol.budget_spent>=least(2,pol.ai_daily_cap)) then return null;end if;
  end if;
  select * into c from public.mail_atx_context(p_owner,p_message);
  if not found or (c.snapshot,c.ep,c.rev) is distinct from (p_snapshot,p_endpoint,p_revision) or (not p_manual and not (c.opted and c.important)) then return null; end if;
- insert into public.mail_auto_translation_parts(user_id,message_id,target,source_hash,part,state,lease,mode)
- values(p_owner,p_message,p_target,p_hash,p_part,'working',token,case when p_manual then 'manual' else 'auto' end) on conflict do nothing;
+ if p_retry then
+  -- Expired pre-dispatch lease can be replaced only by explicit owner action. Mark/claim are fenced by old lease and row lock.
+  update public.mail_auto_translation_parts set state='working',lease=token,mode='manual',created_at=t,mapping=null,dispatch_started=false
+  where user_id=p_owner and message_id=p_message and target=p_target and source_hash=p_hash and part=p_part and not dispatch_started
+  and (state='retry_required' or (state='working' and created_at<=t-interval '5 minutes'));
+ else
+  insert into public.mail_auto_translation_parts(user_id,message_id,target,source_hash,part,state,lease,mode)
+  values(p_owner,p_message,p_target,p_hash,p_part,'working',token,case when p_manual then 'manual' else 'auto' end) on conflict do nothing;
+ end if;
  if not found then return null;end if;
  if not p_manual then
   select least(coalesce(ai_daily_limit,0),50) into lim from public.mail_preferences where user_id=p_owner;
@@ -64,8 +71,33 @@ returns boolean language sql stable security invoker set search_path='' as $$
  where c.snapshot=p_snapshot and c.ep=p_endpoint and c.rev=p_revision and s.target=p_target and s.source_hash=p_hash and s.part=p_part and s.lease=p_lease and s.state='working'
  and (s.mode='manual' or (c.opted and c.important)) and s.created_at>now()-interval '5 minutes')
 $$;
-revoke execute on function public.mail_atx_context(uuid,uuid),public.mail_atx_claim(uuid,uuid,text,uuid,uuid,text,text,int,boolean),public.mail_atx_dispatch(uuid,uuid,text,uuid,uuid,text,text,int,uuid) from public,anon,authenticated;
-grant execute on function public.mail_atx_context(uuid,uuid),public.mail_atx_claim(uuid,uuid,text,uuid,uuid,text,text,int,boolean),public.mail_atx_dispatch(uuid,uuid,text,uuid,uuid,text,text,int,uuid) to service_role;
+revoke execute on function public.mail_atx_context(uuid,uuid),public.mail_atx_claim(uuid,uuid,text,uuid,uuid,text,text,int,boolean,boolean),public.mail_atx_dispatch(uuid,uuid,text,uuid,uuid,text,text,int,uuid) from public,anon,authenticated;
+grant execute on function public.mail_atx_context(uuid,uuid),public.mail_atx_claim(uuid,uuid,text,uuid,uuid,text,text,int,boolean,boolean),public.mail_atx_dispatch(uuid,uuid,text,uuid,uuid,text,text,int,uuid) to service_role;
+-- Fenced durable boundary, immediately before HTTP write. If it committed but its
+-- response was lost, the state is UNKNOWN, never proven undelivered.
+create function public.mail_atx_begin_dispatch(p_owner uuid,p_message uuid,p_snapshot text,p_endpoint uuid,p_revision uuid,p_target text,p_hash text,p_part int,p_lease uuid)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+ update public.mail_auto_translation_parts set dispatch_started=true
+ where user_id=p_owner and message_id=p_message and target=p_target and source_hash=p_hash and part=p_part and lease=p_lease and state='working' and not dispatch_started
+ and public.mail_atx_dispatch(p_owner,p_message,p_snapshot,p_endpoint,p_revision,p_target,p_hash,p_part,p_lease);
+ return found;
+end $$;
+-- Failure path does not release an already-used token. The locked row decides
+-- status; a client cannot claim it was undelivered, and stale leases cannot update.
+create function public.mail_atx_fail(p_owner uuid,p_message uuid,p_target text,p_hash text,p_part int,p_lease uuid)
+returns text language plpgsql security invoker set search_path='' as $$
+declare v text;
+begin
+ update public.mail_auto_translation_parts set state=case when dispatch_started then 'needs_review' else 'retry_required' end
+ where user_id=p_owner and message_id=p_message and target=p_target and source_hash=p_hash and part=p_part and lease=p_lease and state='working'
+ returning state into v;
+ if found then return v;end if;
+ select state into v from public.mail_auto_translation_parts where user_id=p_owner and message_id=p_message and target=p_target and source_hash=p_hash and part=p_part and lease=p_lease and state='done';
+ return coalesce(v,'needs_review');
+end $$;
+revoke execute on function public.mail_atx_begin_dispatch(uuid,uuid,text,uuid,uuid,text,text,int,uuid),public.mail_atx_fail(uuid,uuid,text,text,int,uuid) from public,anon,authenticated;
+grant execute on function public.mail_atx_begin_dispatch(uuid,uuid,text,uuid,uuid,text,text,int,uuid),public.mail_atx_fail(uuid,uuid,text,text,int,uuid) to service_role;
 -- Only future owner-opted-in changes are enqueued. No historical sweep and no cron by default.
 create table public.mail_atx_queue (
  user_id uuid not null references auth.users on delete cascade,

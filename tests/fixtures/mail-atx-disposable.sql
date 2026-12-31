@@ -36,6 +36,17 @@ declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); a uuid:=gen_random
  update public.mail_bg_policy set last_ai_at=now()-interval '7 hours',budget_spent=2 where user_id=u;
  if public.mail_atx_claim(u,m,x.snapshot,e,rev,'zh',h,1,false) is not null then raise exception 'shared global cap';end if;
  if (select count(*) from public.test_global_slots)<>1 then raise exception 'budget claims not unique';end if;
+ -- Initial dispatched part cannot be reclaimed after an unknown result.
+ if not public.mail_atx_begin_dispatch(u,m,x.snapshot,e,rev,'zh',h,0,l) then raise exception 'durable mark';end if;
+ if public.mail_atx_begin_dispatch(u,m,x.snapshot,e,rev,'zh',h,0,l) then raise exception 'duplicate send mark';end if;
+ -- Proven no-dispatch failure stays retryable; explicit retry rotates lease without spending background quota.
+ other:=public.mail_atx_claim(u,m,x.snapshot,e,rev,'zh',h,1,true);
+ if other is null or public.mail_atx_fail(u,m,'zh',h,1,other)<>'retry_required' then raise exception 'proven failure';end if;
+ if public.mail_atx_claim(u,m,x.snapshot,e,rev,'zh',h,1,true) is not null then raise exception 'silent manual replay';end if;
+ if public.mail_atx_claim(u,m,x.snapshot,e,rev,'zh',h,1,true,true) is null then raise exception 'explicit safe retry denied';end if;
+ if public.mail_atx_begin_dispatch(u,m,x.snapshot,e,rev,'zh',h,1,other) then raise exception 'stale lease dispatched';end if;
+ if public.mail_atx_fail(u,m,'zh',h,0,l)<>'needs_review' or public.mail_atx_claim(u,m,x.snapshot,e,rev,'zh',h,0,true,true) is not null then raise exception 'ambiguous replay';end if;
+
  update public.mail_messages set subject='changed' where id=m;
  if public.mail_atx_dispatch(u,m,x.snapshot,e,rev,'zh',h,0,l) then raise exception 'stale original';end if;
  if has_function_privilege('authenticated','public.mail_atx_due()','EXECUTE') or has_table_privilege('authenticated','public.mail_auto_translation_parts','SELECT') then raise exception 'RLS grants';end if;
