@@ -39,3 +39,21 @@ export async function sanitizeInlinePng(asset){
  return join([bytes.subarray(0,8),chunk('IHDR',ihdr),chunk('IDAT',zipped),chunk('IEND',new Uint8Array(0))]);
  }catch{return null}
 }
+
+// JPEG decode is supplied by a pinned server-only decoder. Output is a
+// freshly generated PNG, never original metadata/EXIF/comment segments.
+export async function transcodeInlineJpeg(asset,decode){
+ if(typeof decode!=='function'||asset.mimeType!=='image/jpeg'||!(asset.bytes instanceof Uint8Array)||asset.bytes.length>1048576)return null
+ const {width,height}=asset
+ if(width<2||height<2||Math.max(width,height)>4096||width*height>4000000)return null
+ try{
+ const pixels=decode(asset.bytes,{useTArray:true,formatAsRGBA:true,tolerantDecoding:false,maxResolutionInMP:4,maxMemoryUsageInMB:48})
+ if(!pixels||pixels.width!==width||pixels.height!==height||!(pixels.data instanceof Uint8Array)||pixels.data.length!==width*height*4)return null
+ const row=width*3+1,raw=new Uint8Array(row*height);let pos=0
+ for(let y=0;y<height;y++){const offset=y*row;for(let x=0;x<width;x++){const i=offset+1+x*3;raw[i]=pixels.data[pos];raw[i+1]=pixels.data[pos+1];raw[i+2]=pixels.data[pos+2];pos+=4}}
+ const data=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
+ if(data.length>1048500)return null
+ const ihdr=new Uint8Array(13),h=new DataView(ihdr.buffer);h.setUint32(0,width);h.setUint32(4,height);ihdr[8]=8;ihdr[9]=2
+ return join([new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('IDAT',data),chunk('IEND',new Uint8Array(0))])
+ }catch{return null}
+}
