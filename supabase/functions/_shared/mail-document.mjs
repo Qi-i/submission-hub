@@ -11,7 +11,7 @@ const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromChar
 // Root can never contain raw HTML, CSS, event handlers, original cid IDs or remote src.
 export async function documentFromMime(parse,parsed,fallback='',decodeJpeg=null){
   const resolver=createInlinePngResolver(parsed?.attachments,{allowJpeg:typeof decodeJpeg==='function'}), hiddenClasses=new Set(),hiddenIds=new Set()
-  let textCount=0,nodeCount=0,id=0
+  let textCount=0,nodeCount=0,id=0,omittedImages=0
   const count=()=>{if(++nodeCount>MAX_NODES)throw Error('document_node_limit')}
   const textNodes=(value,inLink=false)=>{
     textCount+=value.length;if(textCount>MAX_TEXT)throw Error('document_text_limit')
@@ -40,7 +40,7 @@ export async function documentFromMime(parse,parsed,fallback='',decodeJpeg=null)
     const t=n.tagName,a=attrs(n)
     if(omitted.has(t)||(n.namespaceURI&&n.namespaceURI!=='http://www.w3.org/1999/xhtml')||'hidden'in a||a['aria-hidden']==='true'||hide.test(a.style||'')||hiddenIds.has(a.id)||(a.class||'').split(/\s+/).some(x=>hiddenClasses.has(x)))return []
     if(n.nodeName==='#text')return textNodes(n.value,inLink)
-    if(t==='img'){const key=resolver.resolve(a.src);return key?[{kind:'image',asset_id:key}]:[]}
+    if(t==='img'){const key=resolver.resolve(a.src);if(!key)omittedImages++;return key?[{kind:'image',asset_id:key}]:[]}
     const u=t==='a'?safeMailUrl(a.href||''):null
     const children=(n.childNodes||[]).flatMap(c=>walk(c,depth+1,inLink||Boolean(u)))
     if(u)return [{kind:'link',href:u.href,children}]
@@ -53,7 +53,7 @@ export async function documentFromMime(parse,parsed,fallback='',decodeJpeg=null)
    }
    nodes=walk(root,0);origin='mime'
   }catch{nodes=null}
-  if(!nodes){id=0;textCount=0;nodeCount=0;nodes=asText(parsed?.text||fallback)}
+  if(!nodes){id=0;textCount=0;nodeCount=0;omittedImages=0;nodes=asText(parsed?.text||fallback)}
   const assets=[]
   let imageBytes=0
   if(origin==='mime')for(const a of resolver.assets()){
@@ -61,8 +61,9 @@ export async function documentFromMime(parse,parsed,fallback='',decodeJpeg=null)
     if(safe&&imageBytes+safe.length<=2*1024*1024){imageBytes+=safe.length;assets.push({id:a.key,mime_type:'image/png',base64:b64(safe),width:a.width,height:a.height})}
   }
   const byId=new Map(assets.map(a=>[a.id,a]))
-  function resolveNodes(items){return items.flatMap(n=>n.kind==='image'?(byId.has(n.asset_id)?[{...n,width:byId.get(n.asset_id).width,height:byId.get(n.asset_id).height}]:[]):[n.children?{...n,children:resolveNodes(n.children)}:n])}
-  return {version:DOCUMENT_VERSION,origin,nodes:resolveNodes(nodes),assets}
+  function resolveNodes(items){return items.flatMap(n=>{if(n.kind==='image'){if(!byId.has(n.asset_id)){omittedImages++;return []}return [{...n,width:byId.get(n.asset_id).width,height:byId.get(n.asset_id).height}]}return [n.children?{...n,children:resolveNodes(n.children)}:n]})}
+  const rendered=resolveNodes(nodes)
+  return {version:DOCUMENT_VERSION,origin,nodes:rendered,assets,omitted_images:omittedImages}
 }
 // This path accepts no caller-supplied DOM. Only the authenticated server-built
 // document is used to generate safe, opaque ID->plain-text batches.
