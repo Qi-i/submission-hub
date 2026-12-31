@@ -46,6 +46,10 @@ declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); a uuid:=gen_random
  if public.mail_atx_claim(u,m,x.snapshot,e,rev,'zh',h,1,true,true) is null then raise exception 'explicit safe retry denied';end if;
  if public.mail_atx_begin_dispatch(u,m,x.snapshot,e,rev,'zh',h,1,other) then raise exception 'stale lease dispatched';end if;
  if public.mail_atx_fail(u,m,'zh',h,0,l)<>'needs_review' or public.mail_atx_claim(u,m,x.snapshot,e,rev,'zh',h,0,true,true) is not null then raise exception 'ambiguous replay';end if;
+ if (select count(*) from public.test_global_slots)<>3 then raise exception 'manual global budget not reserved';end if;
+ update public.mail_preferences set ai_daily_limit=null where user_id=u;
+ if public.mail_atx_claim(u,m,x.snapshot,e,rev,'zh',h,2,true) is not null or exists(select from public.mail_auto_translation_parts where user_id=u and part=2) then raise exception 'missing manual cap';end if;
+ update public.mail_preferences set ai_daily_limit=50 where user_id=u;
 
  update public.mail_messages set subject='changed' where id=m;
  if public.mail_atx_dispatch(u,m,x.snapshot,e,rev,'zh',h,0,l) then raise exception 'stale original';end if;
