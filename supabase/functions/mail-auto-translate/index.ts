@@ -1,7 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4';
 import PostalMime from 'npm:postal-mime@4.0.7';
-import {parse} from 'npm:parse5@7.3.0';
-import {documentFromMime,prepareDocumentTranslation,validateTranslatedBatch,fingerprintDocument} from '../_shared/mail-document.mjs';
+import {buildMailDocument} from '../_shared/mail-document-runtime.ts';
+import {prepareDocumentTranslation,validateTranslatedBatch,fingerprintDocument} from '../_shared/mail-document.mjs';
 import {ownerArchivePath} from '../_shared/mail-document-owner.mjs';
 import {redactTranslationMail,unchangedMailLanguage,TRANSLATION_FORMAT} from '../mail-translate/redaction.mjs';
 import {mailReader} from '../_shared/mail-visible.ts';
@@ -66,7 +66,7 @@ Deno.serve(async req=>{
   if(!path.endsWith('/'+digest+'.eml'))return sendResult({status:'unavailable',complete:false});
   parsed=await PostalMime.parse(bytes);
  }
- const doc=await documentFromMime(parse,parsed,fallback),plain=onlyText(doc.nodes).join('\n'),lang=languageOf(plain);
+ const doc=await buildMailDocument(parsed,fallback),plain=onlyText(doc.nodes).join('\n'),lang=languageOf(plain);
  const same=(t:string,l:string)=>l==='zh'&&languageOf(t)==='ja'?false:unchangedMailLanguage(t,l);
  const prep=prepareDocumentTranslation(doc,mail.subject,p.target_language,redactTranslationMail,same);
  if(prep.mode==='unchanged')return sendResult({status:'ineligible',complete:false,unchanged_language:p.target_language});
