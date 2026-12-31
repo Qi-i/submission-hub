@@ -14,6 +14,7 @@ import './mail-workspace.css'
 import './MailSettingsCompact.css'
 import {readableMailText,readableMailView,stripMailDisplayArtifacts} from '../lib/mail-visible'
 import {messageSourceUrl,webmailHome} from '../lib/mail-source-link'
+import {mailAccountShortcuts} from '../lib/mail-account-shortcuts'
 import MailStructuredDocument,{parseSemanticMailDocument,semanticMailText,safeMappedMailText,type SemanticMailDocument} from './MailStructuredDocument'
 import {sensitiveMail,isChineseMail,modelMailText,mailLinkParts,safeMailUrl} from '../../supabase/functions/_shared/mail-readable.mjs'
 
@@ -135,7 +136,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const prefSaveScope=useRef(userId),prefSaveSequence=useRef(0),prefSaveLock=useRef<string|null>(null)
   prefSaveScope.current=userId
   useEffect(()=>()=>{prefSaveSequence.current++},[userId])
-  const [accounts, setAccounts] = useState<Account[]>([])
+  const [accountSnapshot,setAccountSnapshot]=useState<{owner:string;rows:Account[]}>({owner:userId,rows:[]})
+  const accounts=useMemo(()=>accountSnapshot.owner===userId?accountSnapshot.rows:[],[accountSnapshot,userId])
   const [accountProgress,setAccountProgress]=useState<Record<string,AccountProgress>>({})
   const [folders,setFolders] = useState<MailFolder[]>([])
   const [labels,setLabels] = useState<MailLabel[]>([])
@@ -176,6 +178,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [counts, setCounts] = useState<CountSummary>({all:0,review:0,pending:0,important:0,spam:0,submission:0})
   const [scope, setScope] = useState<Scope>('all')
   const [accountFilter, setAccountFilter] = useState('all')
+  useEffect(()=>setAccountFilter('all'),[userId])
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -300,10 +303,12 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
        (supabase.from('mail_labels') as any).select('id,name,color').eq('user_id',userId).order('name'),
        (supabase as any).rpc('mail_account_progress'),
     ])
-    if (sequence !== metadataSequence.current) {if(strict)throw Error('另一项更新正在刷新状态');return}
+    if (sequence !== metadataSequence.current || activeOwner.current!==userId) {if(strict)throw Error('另一项更新正在刷新状态');return}
     const failed = [a,p,all,review,pending,important,spam,submission,prefResult,folderResult,labelResult,progressResult].find(x=>x.error)
     if (failed?.error) {if(strict)throw Error('邮箱状态读取失败，请重试');setError(failed.error.message); return}
-    setAccounts(a.data||[])
+    const accountRows=(a.data||[]) as Account[]
+    setAccountSnapshot({owner:userId,rows:accountRows})
+    setAccountFilter(old=>old==='all'||accountRows.some(row=>row.id===old)?old:'all')
     setAccountProgress(Object.fromEntries(((progressResult.data||[]) as AccountProgress[]).map(v=>[v.account_id,v])))
     setFolders(old=>JSON.stringify(old)===JSON.stringify(folderResult.data||[])?old:folderResult.data||[])
     setLabels(labelResult.data||[])
@@ -998,6 +1003,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const feedback=<MailToast error={error} notice={notice} warning={warning}
       onDismissError={dismissError} onDismissNotice={dismissNotice} onDismissWarning={dismissWarning}/>
   const filtering=Number(folderFilter!=='all')+Number(labelFilter!=='all')+Number(!!typeFilter.length)
+  const accountShortcuts=useMemo(()=>mailAccountShortcuts(accounts),[accounts])
   return <main className={'academic-mail-center mail-desk am-mode-'+workspace}>
     <header className="am-header am-command-header">
       <div className="am-header-copy">
@@ -1015,10 +1021,10 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       {workspace==='inbox'&&<div className={"am-filterbar"+(pref?.workspace?.show_statistics===false?" no-views":"")}>
       <div className="am-controls">
         <label className="am-search"><Search size={17}/><input aria-label="跨邮箱全文检索" placeholder="搜索邮件…" title="可搜索稿件编号、期刊、主题、发件人及正文" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="清空搜索"><X size={14}/></button>}</label>
-        <select aria-label="选择邮箱" value={accountFilter} onChange={e=>setAccountFilter(e.target.value)}>
-          <option value="all">所有邮箱</option>
-          {accounts.map(a=><option key={a.id} value={a.id}>{a.address}</option>)}
-        </select>
+        <div className="am-account-shortcuts" role="group" aria-label="按邮箱筛选">
+          <button type="button" aria-label="所有邮箱" aria-pressed={accountFilter==='all'} title="所有邮箱" onClick={()=>setAccountFilter('all')}>全部</button>
+          {accountShortcuts.map(a=><button type="button" key={a.id} aria-label={a.title} title={a.title} aria-pressed={accountFilter===a.id} onClick={()=>setAccountFilter(a.id)}>{a.label}</button>)}
+        </div>
         <button className="am-filter-toggle" type="button" aria-expanded={moreFilters} aria-controls="am-extra-filters" onClick={()=>setMoreFilters(v=>!v)}><Settings2 size={14}/>筛选{filtering>0?' · '+filtering:''}</button>
       </div>
       </div>}
