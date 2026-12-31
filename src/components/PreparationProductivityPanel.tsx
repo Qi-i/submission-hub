@@ -109,7 +109,7 @@ export default function PreparationProductivityPanel({ snapshot, loading, onSave
     <div className="prep-productivity-head">
       <div className="prep-productivity-title">
         <span className="prep-productivity-icon"><Sparkles size={18} /></span>
-        <div><b>论文准备助手</b><small>自动整理待办、生成提纲、推荐期刊并建议草稿阶段</small></div>
+        <div><b>论文准备助手</b></div>
       </div>
       <div className="prep-productivity-actions">
         {reorderControls}
@@ -129,7 +129,7 @@ export default function PreparationProductivityPanel({ snapshot, loading, onSave
 
       <div className="prep-productivity-grid">
         <div className="prep-productivity-card prep-action-card">
-          <div className="prep-productivity-card-head"><div><b>优先行动</b><small>按逾期、阻碍、期刊与阶段建议排序</small></div><span>{actions.length}</span></div>
+          <div className="prep-productivity-card-head"><div><b>优先行动</b></div><span>{actions.length}</span></div>
           <div className="prep-action-list">
             {actions.slice(0, 7).map(item => <div key={item.id} className="prep-action-item" data-tone={item.tone}>
               <span className="prep-action-dot" />
@@ -143,7 +143,7 @@ export default function PreparationProductivityPanel({ snapshot, loading, onSave
         </div>
 
         <div className="prep-productivity-card prep-match-card">
-          <div className="prep-productivity-card-head"><div><b>期刊匹配建议</b><small>基于题名、关键词、范围、收录、风险和审稿周期</small></div><Target size={16} /></div>
+          <div className="prep-productivity-card-head"><div><b>期刊匹配建议</b></div><Target size={16} /></div>
           <div className="prep-match-list">
             {unassignedDrafts.slice(0, 4).map(draft => {
               const matches = recommendJournals(draft, snapshot.journals, 2)

@@ -22,6 +22,7 @@ import PreparationNavigation, { type PreparationSection } from './preparation/Pr
 import PreparationOverviewModules from './preparation/PreparationOverviewModules'
 import JournalMatchWorkspace from './preparation/JournalMatchWorkspace'
 import PreparationProductivityPanel from './PreparationProductivityPanel'
+import '../styles/preparation-dense-workbench.css'
 
 const FigureComposer = lazy(() => import('./figure-composer/FigureComposer'))
 
@@ -289,27 +290,20 @@ export default function PreparationWorkspace({
     </div>
   </div>
 
-  return <div className="preparation-workspace" data-section={primarySection}>
-    {section !== 'figures' && <div className="prep-topbar">
-      <div className="prep-heading">
-        <h1>投稿准备</h1>
-      </div>
-      {(uiMode === 'luminous-x' && canPortalActions && luminousXActionSlot ? createPortal(
-        <div className="prep-top-actions prep-top-actions-portal">
-          {allowFigures && figureToolEntry}
-          <div className="prep-search"><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索选题、草稿或期刊..." /></div>
-          <button className="btn btn-journal-primary btn-sm" onClick={() => setEditor({ type: 'journal', value: 'new' })}><Star size={14} /> 收藏期刊</button>
-          {!['journals', 'compare', 'match'].includes(section) && <button className="btn btn-context-new btn-sm" onClick={openContextNew}><Plus size={14} /> {section === 'topics' ? '新增选题' : '新建草稿'}</button>}
-        </div>, luminousXActionSlot,
-      ) : <div className="prep-top-actions">
-        {allowFigures && figureToolEntry}
-        <div className="prep-search"><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索选题、草稿或期刊..." /></div>
-        <button className="btn btn-journal-primary btn-sm" onClick={() => setEditor({ type: 'journal', value: 'new' })}><Star size={14} /> 收藏期刊</button>
-        {!['journals', 'compare', 'match'].includes(section) && <button className="btn btn-context-new btn-sm" onClick={openContextNew}><Plus size={14} /> {section === 'topics' ? '新增选题' : '新建草稿'}</button>}
-      </div>)}
-    </div>}
+  const portalCommandBar = uiMode === 'luminous-x' && canPortalActions && luminousXActionSlot
+  const commandBar = <div className={`prep-command-bar${portalCommandBar ? ' prep-command-bar-portal' : ''}`} aria-label="投稿准备页面工具">
+    {!portalCommandBar && <h1>投稿准备</h1>}
+    <PreparationNavigation section={primarySection} draftCount={normalized.drafts.length} journalCount={normalized.journals.length} onChange={next => setSection(next)} />
+    <div className="prep-command-actions">
+      <label className="prep-command-search"><Search size={15} aria-hidden="true" /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索选题、草稿、期刊" aria-label="搜索选题、草稿、期刊" /></label>
+      {allowFigures && figureToolEntry}
+      <button type="button" className="prep-command-secondary" onClick={() => setEditor({ type: 'journal', value: 'new' })}><Star size={15} /> 收藏期刊</button>
+      {!['journals', 'compare', 'match'].includes(section) && <button type="button" className="prep-command-primary" onClick={openContextNew}><Plus size={15} /> {section === 'topics' ? '新增选题' : '新建草稿'}</button>}
+    </div>
+  </div>
 
-    {section !== 'figures' && <PreparationNavigation section={primarySection} draftCount={normalized.drafts.length} journalCount={normalized.journals.length} onChange={next => setSection(next)} />}
+  return <div className="preparation-workspace prep-dense-v2" data-section={primarySection}>
+    {section !== 'figures' && (portalCommandBar ? createPortal(commandBar, portalCommandBar) : commandBar)}
 
     {section === 'overview' && <>
       <section className="prep-dashboard">
@@ -317,7 +311,7 @@ export default function PreparationWorkspace({
           <div>
             <h2>当前准备状态</h2>
           </div>
-          <button onClick={() => setSection('drafts')}>查看全部草稿 <ArrowRight size={13} /></button>
+          <button className="prep-inline-action" onClick={() => setSection('drafts')}>全部草稿 <ArrowRight size={13} /></button>
         </div>
 
         <div className="prep-dashboard-grid">
@@ -338,13 +332,13 @@ export default function PreparationWorkspace({
           <div className="prep-dashboard-attention-card">
             <div className="prep-dashboard-card-title">
               <span><CircleAlert size={15} /> 需要处理</span>
-              <b>{blockedDrafts + dueSoonDrafts + overdueDrafts + missingJournalDrafts}</b>
+              <small>按待处理类型</small>
             </div>
             <div className="prep-attention-grid">
-              <button data-tone="blocked" data-sh-tone={blockedDrafts ? 'warning' : undefined} onClick={() => setSection('drafts')}><b>{blockedDrafts}</b><span>存在阻碍项</span></button>
-              <button data-tone="due" data-sh-tone={dueSoonDrafts ? 'important' : undefined} onClick={() => setSection('drafts')}><b>{dueSoonDrafts}</b><span>14天内截止</span></button>
-              <button data-tone="overdue" data-sh-tone={overdueDrafts ? 'danger' : undefined} onClick={() => setSection('drafts')}><b>{overdueDrafts}</b><span>计划已逾期</span></button>
-              <button data-tone="journal" onClick={() => setSection('drafts')}><b>{missingJournalDrafts}</b><span>未选主投期刊</span></button>
+              <button data-active={blockedDrafts > 0} data-tone="blocked" data-sh-tone={blockedDrafts ? 'warning' : undefined} onClick={() => setSection('drafts')}><b>{blockedDrafts}</b><span>存在阻碍项</span></button>
+              <button data-active={dueSoonDrafts > 0} data-tone="due" data-sh-tone={dueSoonDrafts ? 'important' : undefined} onClick={() => setSection('drafts')}><b>{dueSoonDrafts}</b><span>14天内截止</span></button>
+              <button data-active={overdueDrafts > 0} data-tone="overdue" data-sh-tone={overdueDrafts ? 'danger' : undefined} onClick={() => setSection('drafts')}><b>{overdueDrafts}</b><span>计划已逾期</span></button>
+              <button data-active={missingJournalDrafts > 0} data-tone="journal" onClick={() => setSection('drafts')}><b>{missingJournalDrafts}</b><span>未选主投期刊</span></button>
             </div>
           </div>
 
@@ -354,9 +348,7 @@ export default function PreparationWorkspace({
             <p>{nextMove.detail}</p>
             <button className="prep-next-primary" onClick={nextMove.action}>{nextMove.label} <ArrowRight size={13} /></button>
             <div className="prep-quick-actions">
-              <button onClick={() => setEditor({ type: 'topic', value: 'new' })}><Lightbulb size={13} /> 新建选题</button>
-              <button onClick={() => setEditor({ type: 'draft', value: 'new' })}><FilePenLine size={13} /> 新建草稿</button>
-              <button onClick={() => setEditor({ type: 'journal', value: 'new' })}><Star size={13} /> 收藏期刊</button>
+              {normalized.topics.length > 0 && <button onClick={() => setEditor({ type: 'topic', value: 'new' })}><Lightbulb size={13} /> 新建选题</button>}
               <button onClick={() => setSection('compare')}><Scale size={13} /> 期刊比较</button>
             </div>
           </div>
@@ -393,8 +385,8 @@ export default function PreparationWorkspace({
 
       <PreparationOverviewModules
         assistant={<PreparationProductivityPanel snapshot={normalized} loading={loading} onSaveDraft={onSaveDraft} />}
+        onOpenTopics={() => setSection('topics')}
         topics={<section className="prep-panel prep-panel-topic prep-topic-overview">
-          <PanelHead title="选题推进" onClick={() => setSection('topics')} />
           <div className="prep-topic-strip">
             {orderedTopics.slice(0, 5).map(topic => <TopicCard
               key={topic.id}
@@ -417,7 +409,7 @@ export default function PreparationWorkspace({
 
     {allowFigures && section === 'figures' && <div className="prep-figure-bridge prep-figure-secondary-workspace"><Suspense fallback={<div className="prep-loading"><div className="prep-loading-shell"><LoaderCircle className="prep-loading-icon" size={22} /><div className="prep-loading-copy"><strong>正在加载科研组图工作区</strong></div></div></div>}><FigureComposer key={figureStorageScope} storageScope={figureStorageScope} drafts={normalized.drafts} onDraftFigureCountChange={onDraftFigureCountChange} onBack={() => setSection(lastBusinessSection.current)} /></Suspense></div>}
 
-    {section === 'materials' && <><div className="prep-primary-section-head"><div><h2>投稿材料</h2></div><button className="btn btn-primary btn-sm" onClick={() => setEditor({ type: 'draft', value: 'new' })}><Plus size={13} /> 新建草稿</button></div><div className="prep-draft-list">{orderedDrafts.map(draft => <DraftCard key={draft.id} draft={draft} topic={draft.topic_id ? topicMap.get(draft.topic_id) : undefined} journals={draft.target_journal_ids.map(id => journalMap.get(id)).filter(Boolean) as JournalProfile[]} primaryJournal={draft.primary_journal_id ? journalMap.get(draft.primary_journal_id) : undefined} onEdit={() => setEditor({ type: 'draft', value: draft })} onPromote={onPromoteDraft ? () => promote(draft) : undefined} promoting={promotingId === draft.id} />)}{!orderedDrafts.length && <Empty text="尚无可整理投稿材料的草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></>}
+    {section === 'materials' && <><div className="prep-primary-section-head"><div><h2>投稿材料</h2></div><span className="prep-section-count">{orderedDrafts.length} 篇草稿</span></div><div className="prep-draft-list">{orderedDrafts.map(draft => <DraftCard key={draft.id} draft={draft} topic={draft.topic_id ? topicMap.get(draft.topic_id) : undefined} journals={draft.target_journal_ids.map(id => journalMap.get(id)).filter(Boolean) as JournalProfile[]} primaryJournal={draft.primary_journal_id ? journalMap.get(draft.primary_journal_id) : undefined} onEdit={() => setEditor({ type: 'draft', value: draft })} onPromote={onPromoteDraft ? () => promote(draft) : undefined} promoting={promotingId === draft.id} />)}{!orderedDrafts.length && <Empty text="尚无可整理投稿材料的草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></>}
 
     {section === 'match' && <JournalMatchWorkspace
       drafts={orderedDrafts}
@@ -427,7 +419,21 @@ export default function PreparationWorkspace({
       onOpenJournalCenter={onOpenJournalCenter || (() => {})}
     />}
 
-    {section === 'check' && <><div className="prep-primary-section-head"><div><h2>投稿前检查</h2></div>{allowFigures && <button className="btn btn-ghost btn-sm" onClick={() => setSection('figures')}><Images size={13} /> 检查科研图件</button>}</div><div className="prep-check-grid">{orderedDrafts.map(draft => { const readiness = draftReadiness(draft); return <article key={draft.id} className="prep-check-card"><h3>{draft.title}</h3><b>{readiness.score}%</b><p>必需项完成度 {checklistProgress(draft.checklist)}%</p>{(readiness.blockers[0] || readiness.warnings[0]) && <p data-sh-tone={readiness.blockers[0] ? 'danger' : 'warning'}>{readiness.blockers[0] || readiness.warnings[0]}</p>}<button className="btn btn-ghost btn-sm" onClick={() => setEditor({ type: 'draft', value: draft })}>打开草稿检查</button></article> })}{!orderedDrafts.length && <Empty text="尚无可检查的论文草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></>}
+    {section === 'check' && <>
+      <div className="prep-primary-section-head"><div><h2>投稿前检查</h2></div><span className="prep-section-count">{orderedDrafts.length} 篇草稿</span></div>
+      <div className="prep-check-grid">{orderedDrafts.map(draft => {
+        const readiness = draftReadiness(draft)
+        const required = checklistProgress(draft.checklist)
+        return <article key={draft.id} className="prep-check-card">
+          <header><h3>{draft.title}</h3><button type="button" className="prep-inline-action" onClick={() => setEditor({ type: 'draft', value: draft })}>打开检查 <ArrowRight size={13} /></button></header>
+          <div className="prep-check-metrics"><strong>{readiness.score}%</strong><span>就绪度</span><strong>{required}%</strong><span>必需项</span></div>
+          {(readiness.blockers.length > 0 || readiness.warnings.length > 0) && <ul className="prep-check-issues">
+            {readiness.blockers.map((item, i) => <li data-sh-tone="danger" key={`b-${i}`}>{item}</li>)}
+            {readiness.warnings.map((item, i) => <li data-sh-tone="warning" key={`w-${i}`}>{item}</li>)}
+          </ul>}
+        </article>
+      })}{!orderedDrafts.length && <Empty text="尚无可检查的论文草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div>
+    </>}
 
     {section === 'topics' && <div className="prep-card-grid">
       {orderedTopics.map(topic => <TopicCard
@@ -510,14 +516,13 @@ function TopicCard({
   return <article className={`prep-topic-card ${compact ? 'compact' : ''}`}>
     <button className="prep-topic-main" onClick={onClick}>
       <div className="prep-card-top">
-        <span className={`prep-priority ${topic.priority}`}>{PRIORITY_OPTIONS.find(item => item.key === topic.priority)?.label || topic.priority}</span>
-        <b>{score}</b>
+        <span className="prep-topic-status">{status}{(topic.priority === 'critical' || topic.priority === 'high') && <em className={`prep-priority ${topic.priority}`}>{PRIORITY_OPTIONS.find(item => item.key === topic.priority)?.label || topic.priority}</em>}</span>
+        <b aria-label={`综合评分 ${score}`}>{score}</b>
       </div>
       <h3>{topic.title}</h3>
       {!compact && topic.research_question && <p>{topic.research_question}</p>}
       <div className="prep-tags">{topic.keywords.slice(0, 4).map(tag => <span key={tag}>{tag}</span>)}</div>
       <div className="prep-card-foot">
-        <span>{status}</span>
         {days !== null && <span className={days < 0 ? 'danger' : days <= 14 ? 'warn' : ''}>{days < 0 ? `逾期 ${-days} 天` : `${days} 天`}</span>}
       </div>
     </button>
@@ -551,7 +556,6 @@ function DraftCard({
       <h3 title={draft.title}>{draft.title}</h3>
       <div className="prep-progress"><span style={{ width: `${readiness.score}%` }} /></div>
       <div className="prep-draft-meta">
-        {!compact && <span>就绪度 {readiness.score}%</span>}
         <span>必需检查 {checkProgress}%</span>
         {draft.target_word_count
           ? <span>写作 {draft.current_word_count}/{draft.target_word_count}（{wordProgress}%）</span>
@@ -559,7 +563,7 @@ function DraftCard({
         <span>图 {draft.figure_count} · 表 {draft.table_count} · 文献 {draft.reference_count}</span>
       </div>
       <div className={`prep-readiness-note ${readiness.blockers.length ? 'blocked' : readiness.score >= 90 ? 'ready' : ''}`}>
-        <strong>{readiness.nextAction}</strong>{readiness.blockers[0] && <span>{readiness.blockers[0]}</span>}
+        <strong>{readiness.nextAction}</strong>{readiness.blockers[0] && readiness.blockers[0] !== readiness.nextAction && <span>{readiness.blockers[0]}</span>}
       </div>
       <div className="prep-draft-foot">
         <span>{primaryJournal ? `主投：${primaryJournal.name}` : journals.length ? `备选 ${journals.length} 本` : '未选期刊'}</span>
@@ -582,21 +586,21 @@ function RankBlocks({ journal, limit = 6, className = '' }: { journal: JournalPr
 
 function JournalRow({ journal, onClick }: { journal: JournalProfile; onClick: () => void }) {
   const oa = OA_OPTIONS.find(item => item.key === journal.oa_type)?.label || '未确认'
-  const indexing = journal.indexing.slice(0, 3).join('、') || '收录未记录'
+  const indexing = journal.indexing.slice(0, 3).join('、')
   return <button className="prep-journal-overview-card" onClick={onClick}>
     <div className="prep-overview-journal-head">
       <div className="prep-overview-journal-title">
-        <span className="prep-journal-star">{journal.is_favorite ? '★' : '☆'}</span>
-        <span className="prep-overview-journal-copy"><b>{journal.name}</b>{(journal.name_zh || (journal.official_abbreviation && journal.official_abbreviation.toLocaleLowerCase() !== journal.name.toLocaleLowerCase())) && <span className="prep-journal-local-identity">{journal.name_zh && <strong>{journal.name_zh}</strong>}{journal.official_abbreviation && journal.official_abbreviation.toLocaleLowerCase() !== journal.name.toLocaleLowerCase() && <em>{journal.official_abbreviation}</em>}</span>}<small>{journal.publisher || journal.scope_zh || journal.scope || '未填写出版社或期刊范围'}</small></span>
+        {journal.is_favorite && <span className="prep-journal-star" aria-label="已收藏">★</span>}
+        <span className="prep-overview-journal-copy"><b>{journal.name}</b>{(journal.name_zh || (journal.official_abbreviation && journal.official_abbreviation.toLocaleLowerCase() !== journal.name.toLocaleLowerCase())) && <span className="prep-journal-local-identity">{journal.name_zh && <strong>{journal.name_zh}</strong>}{journal.official_abbreviation && journal.official_abbreviation.toLocaleLowerCase() !== journal.name.toLocaleLowerCase() && <em>{journal.official_abbreviation}</em>}</span>}{(journal.publisher || journal.scope_zh || journal.scope) && <small>{journal.publisher || journal.scope_zh || journal.scope}</small>}</span>
       </div>
-      <span className={`prep-risk ${journal.risk_level}`}>{journal.risk_level === 'warning' ? '预警' : journal.risk_level === 'watch' ? '关注' : '正常'}</span>
+      {journal.risk_level !== 'normal' && <span className={`prep-risk ${journal.risk_level}`}>{journal.risk_level === 'warning' ? '预警' : '关注'}</span>}
     </div>
     <RankBlocks journal={journal} limit={6} />
     <div className="prep-overview-journal-meta">
       <span data-tone="fit">{journalFitSummary(journal)}{journal.apc_amount != null && journal.apc_amount > 0 && !['CNY', 'RMB', 'CNH'].includes((journal.apc_currency || '').trim().toUpperCase()) && <CurrencyCny amount={journal.apc_amount} currency={journal.apc_currency || 'USD'} showOriginal={false} compact className="prep-overview-apc-cny" />}</span>
       <span data-tone="oa">{oa}</span>
       <span data-tone="speed">首轮 {journal.first_decision_days ?? '—'} 天</span>
-      <span data-tone="index">{indexing}</span>
+      {indexing && <span data-tone="index">{indexing}</span>}
     </div>
   </button>
 }
