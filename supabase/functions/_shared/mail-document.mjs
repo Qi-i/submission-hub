@@ -9,6 +9,9 @@ const attrs=n=>Object.fromEntries((n.attrs||[]).map(a=>[a.name.toLowerCase(),a.v
 const MAX_HTML=1000000,MAX_NODES=6000,MAX_TEXT=100000,MAX_DEPTH=48
 const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
 // Root can never contain raw HTML, CSS, event handlers, original cid IDs or remote src.
+/**
+ * @param {((input: Uint8Array, options: {useTArray: true, formatAsRGBA: boolean, tolerantDecoding: boolean, maxResolutionInMP: number, maxMemoryUsageInMB: number}) => {width: number, height: number, data: Uint8Array}) | null} [decodeJpeg]
+ */
 export async function documentFromMime(parse,parsed,fallback='',decodeJpeg=null){
   const resolver=createInlinePngResolver(parsed?.attachments,{allowJpeg:typeof decodeJpeg==='function'}), hiddenClasses=new Set(),hiddenIds=new Set()
   let textCount=0,nodeCount=0,id=0,omittedImages=0
