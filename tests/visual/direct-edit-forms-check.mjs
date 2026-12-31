@@ -23,7 +23,7 @@ try{
    journalUrl.searchParams.set('view','journals');journalUrl.searchParams.set('theme',theme);journalUrl.searchParams.set('ui','luminous-x')
    await page.goto(journalUrl.href)
    await page.getByRole('button',{name:'新增期刊'}).click()
-   const journal=page.getByRole('dialog',{name:'收藏期刊'})
+   const journal=page.getByRole('dialog',{name:'新增期刊档案'})
    await journal.waitFor()
    const journalMetrics=await journal.evaluate(el=>{const body=el.querySelector('.prep-modal-body'),f=el.querySelector('.prep-modal-footer'),r=el.getBoundingClientRect();return {x:r.x,right:r.right,scroll:body.scrollWidth,width:body.clientWidth,footer:f.getBoundingClientRect().bottom}})
    assert.ok(journalMetrics.x>=-1&&journalMetrics.right<=width+1&&journalMetrics.footer<=901&&journalMetrics.scroll<=journalMetrics.width+2,JSON.stringify({width,theme,journalMetrics}))

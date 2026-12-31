@@ -271,7 +271,7 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
   return <div className="modal-overlay" onClick={() => !busy && onClose()}>
     <div className="modal prep-modal journal-form-modal direct-edit-journal" role="dialog" aria-modal="true" aria-labelledby="journal-form-title" onClick={event => event.stopPropagation()}>
       <div className="prep-modal-head journal-modal-head">
-        <div><h3 id="journal-form-title">{source ? '编辑期刊档案' : '收藏期刊'}</h3></div>
+        <div><h3 id="journal-form-title">{source ? '编辑期刊档案' : '新增期刊档案'}</h3></div>
         <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} disabled={busy} aria-label="关闭期刊档案"><X size={18} /></button>
       </div>
 
