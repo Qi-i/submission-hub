@@ -1,7 +1,7 @@
 import {BODY_FORMAT,modelMailText} from '../_shared/mail-readable.mjs'
 import {TRANSLATION_FORMAT,redactTranslationMail,unchangedMailLanguage} from './redaction.mjs'
 import {mailReader} from '../_shared/mail-visible.ts'
-import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
+import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.49.4'
 import PostalMime from 'npm:postal-mime@4.0.7'
 import {chunksOf,nextMissingChunk} from './chunks.mjs'
 import {buildAiRequest,extractAiText,checkedEndpoint,routeFields} from '../_shared/ai-protocol.mjs'
@@ -46,7 +46,7 @@ const safeUpstreamCode=(v:unknown)=>{
  if(typeof v!=='number'&&typeof v!=='string')return null
  return String(v).replace(/[^a-z0-9_-]/gi,'').slice(0,28)||null
 }
-export async function standardTranslation(db:ReturnType<typeof createClient>,uid:string,payload:Record<string,unknown>){
+export async function standardTranslation(db:SupabaseClient,uid:string,payload:Record<string,unknown>){
  // Caller verified auth.uid and confirmed no personal enrollment via service-role query.
  // Preserve deployed v11 configured free routes, chunk cache, reader and redactor for other owners.
  if(payload.action==='capabilities')return response({body_format:BODY_FORMAT,sensitive_mail_gate:true,archive_read:true,sensitive_mail_redaction:true,personal_translate_only:false,dedicated_models:false,translate_only:false,plain_recovery:false})
@@ -136,6 +136,7 @@ export async function standardTranslation(db:ReturnType<typeof createClient>,uid
      chunk_index:chunkIndex,next_index:done.next_index??chunkIndex+1})
   }catch{return response({error:'分段译文合并失败'},500)}
  }
+ if(!pref)return response({error:'尚未配置翻译模型'},422)
  const policy=taskPolicy(pref,'mail_translation')
  const choices=policy.routes
  const possible:Route[]=[]
@@ -147,7 +148,7 @@ export async function standardTranslation(db:ReturnType<typeof createClient>,uid
  for(const rid of choices){
   if(rid.startsWith('glm:')&&pref.ai_key_ready&&['glm-4.7-flash','glm-4.5-flash'].includes(rid.slice(4))){
    const secret=await db.rpc('mail_read_ai_key',{p_user_id:uid})
-   if(secret.data)possible.push({model:rid.slice(4),name:rid.slice(4),url:glm(pref.ai_glm_platform),key:secret.data})
+   if(typeof secret.data==='string'&&secret.data)possible.push({model:rid.slice(4),name:rid.slice(4),url:glm(typeof pref.ai_glm_platform==='string'?pref.ai_glm_platform:''),key:secret.data})
   }else if(rid.startsWith('endpoint:')){
    const ep=customList.find(e=>'endpoint:'+e.id===rid)
    // Translation deliberately never accesses paid endpoints, even if user enabled AI paid analysis.
@@ -155,7 +156,7 @@ export async function standardTranslation(db:ReturnType<typeof createClient>,uid
    let endpoint:string,config:ReturnType<typeof routeFields>
    try{config=routeFields(ep);endpoint=await checkedEndpoint(ep.api_url,config.protocol,ep.model,Deno.resolveDns?.bind(Deno))}catch{continue}
    const secret=await db.rpc('mail_read_endpoint_key_for_config',{p_endpoint_id:ep.id,p_revision:ep.config_revision})
-   if(secret.data)possible.push({model:ep.model,name:ep.label||ep.model,url:endpoint,key:secret.data,...config})
+   if(typeof secret.data==='string'&&secret.data)possible.push({model:ep.model,name:ep.label||ep.model,url:endpoint,key:secret.data,...config})
   }
  }
  if(!possible.length)return response({error:'请先配置有效的 GLM Flash 或已测试的免费自定义模型（翻译不会调用收费模型）'},422)

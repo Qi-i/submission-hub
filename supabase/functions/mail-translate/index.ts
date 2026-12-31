@@ -28,7 +28,7 @@ Deno.serve(async req=>{
  try{payload=await req.json()}catch{return response({error:'请求格式不正确'},400)}
  if(!payload||typeof payload!=='object'||Array.isArray(payload))return response({error:'请求格式不正确'},400)
  const enrollment=await db.from('mail_auto_translation_optin').select('user_id').eq('user_id',uid).maybeSingle();
- const mode=ownerPolicyMode(uid,enrollment.data,enrollment.error);
+ const mode=ownerPolicyMode(uid,enrollment.data,!!enrollment.error);
  if(mode==='unavailable')return response({error:'翻译设置暂不可用'},503);
  if(mode==='standard')return standardTranslation(db,uid,payload);
  if(payload.action==='capabilities')return response({body_format:BODY_FORMAT,sensitive_mail_gate:true,archive_read:true,sensitive_mail_redaction:true,translate_only:true,personal_translate_only:true,dedicated_models:true,plain_recovery:true})

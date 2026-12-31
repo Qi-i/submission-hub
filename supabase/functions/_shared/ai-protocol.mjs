@@ -1,3 +1,4 @@
+// @ts-self-types="./ai-protocol.d.mts"
 // Shared by all source-side mail AI operations. Never runs in the phone.
 export const PROTOCOLS = Object.freeze({
   chat: '/chat/completions',

@@ -59,7 +59,7 @@ Deno.serve(async req=>{
  const prefs=await db.from('mail_preferences').select('*').eq('user_id',uid).maybeSingle()
  if(prefs.error||!prefs.data)return reply({error:'请先在 Web 配置共享 AI 线路'},422)
  const enrollment=await db.from('mail_auto_translation_optin').select('user_id').eq('user_id',uid).maybeSingle()
- const mode=ownerPolicyMode(uid,enrollment.data,enrollment.error)
+ const mode=ownerPolicyMode(uid,enrollment.data,!!enrollment.error)
  if(mode==='unavailable')return reply({error:'线路配置暂不可用'},503)
  const personal=mode==='personal'
  const policy=taskPolicy(prefs.data,task)

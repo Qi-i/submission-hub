@@ -78,7 +78,7 @@ Deno.serve(async req=>{
   if(pref.ai_retry_after&&new Date(pref.ai_retry_after).getTime()>Date.now())continue
   // Explicit off by default; route order is user-editable and strictly owner-scoped.
   const enrollment=await admin.from('mail_auto_translation_optin').select('user_id').eq('user_id',pref.user_id).maybeSingle()
-  const mode=ownerPolicyMode(pref.user_id,enrollment.data,enrollment.error)
+  const mode=ownerPolicyMode(pref.user_id,enrollment.data,!!enrollment.error)
   if(mode==='unavailable')continue
   const personal=mode==='personal'
   const policy=taskPolicy(pref,'mail_analysis')

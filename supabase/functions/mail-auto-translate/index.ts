@@ -41,7 +41,7 @@ Deno.serve(async req=>{
  const args=(c:any,i:number)=>({p_owner:uid,p_message:p.message_id,p_target:p.target_language,p_hash:c.key,p_part:i,p_snapshot:c.sql.snapshot,p_endpoint:c.route.id,p_revision:c.route.config_revision});
  try{
  const enrollment=await db.from('mail_auto_translation_optin').select('user_id').eq('user_id',uid).maybeSingle();
- const mode=ownerPolicyMode(uid,enrollment.data,enrollment.error);
+ const mode=ownerPolicyMode(uid,enrollment.data,!!enrollment.error);
  if(mode==='unavailable')return sendResult({status:'unavailable',complete:false},503);
  if(mode==='standard'){
   if(p.action==='capabilities')return resp({schema:1,cache_lookup:false,auto_important:false,manual_document:false,retry_document:false,translate_only:false,personal_translate_only:false,dedicated_models:false});
