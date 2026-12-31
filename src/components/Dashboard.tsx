@@ -1,3 +1,4 @@
+import '../styles/other-workspace-density.css'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import './DashboardCompact.css'
@@ -494,7 +495,7 @@ export default function Dashboard() {
           <button type="button" className="btn btn-primary" disabled={transferring} onClick={()=>void restoreBackup()}>{transferring?'正在恢复':backupNotice?.error?'重试恢复':'确认恢复'}</button>
         </footer>
       </dialog>}
-      {uiMode === 'luminous-x' && tab !== 'journals' && tab !== 'mail' && <LuminousXStatusBar
+      {uiMode === 'luminous-x' && (tab === 'dashboard' || tab === 'preparation') && <LuminousXStatusBar
         modeLabel={TAB_LABELS[tab]}
         subtitle={TAB_SUBTITLES[tab]}
         recordCount={isDemo || didReadPapers.current ? papers.length : null}
@@ -520,8 +521,8 @@ export default function Dashboard() {
       {!isDemo && !didReadPapers.current && !paperLoadError && (tab === 'dashboard' || tab === 'stats') && <p role="status">正在读取投稿记录…</p>}
       {tab === 'dashboard' && (isDemo || didReadPapers.current) && <>
         <div className="metric-grid dashboard-metrics dashboard-intrinsic-metrics">
-          {stats.map(status => <MetricCard key={status.key} icon={status.emoji} value={status.count} label={status.label} helper="点击筛选" color={status.color} tone={`${status.color}18`} active={statusFilter === status.key} onClick={() => setStatusFilter(statusFilter === status.key ? 'all' : status.key)} />)}
-          <MetricCard icon="📊" value={papers.length} label="总计" helper="全部记录" color="var(--text-primary)" tone="var(--bg-elevated)" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
+          {stats.map(status => <MetricCard key={status.key} icon={status.emoji} value={status.count} label={status.label} density="compact" color={status.color} tone={`${status.color}18`} active={statusFilter === status.key} onClick={() => setStatusFilter(statusFilter === status.key ? 'all' : status.key)} />)}
+          <MetricCard icon="📊" value={papers.length} label="总计" density="compact" color="var(--text-primary)" tone="var(--bg-elevated)" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
         </div>
         <ActionCenter papers={papers} onOpen={isDemo ? undefined : openPaperForm} />
         {(!paperLoadError || didReadPapers.current || isDemo) && paperCollection}

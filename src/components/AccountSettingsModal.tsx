@@ -254,7 +254,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
         <div className="modal-header">
           <div>
             <h3 className="modal-title" id="account-settings-title">个人设置</h3>
-            <div className="account-settings-subtitle">管理外显资料、论文署名和账户登录方式</div>
+            
           </div>
           <button type="button" className="btn btn-ghost btn-icon" onClick={close} disabled={busy} autoFocus aria-label="关闭个人设置"><X size={18} /></button>
         </div>
@@ -300,7 +300,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
                 />
                 <span className="account-settings-help">用于页面展示，不改变论文作者识别规则。</span>
                 <button type="button" className="btn btn-primary btn-sm account-settings-save-button" onClick={() => void saveProfile()} disabled={busy || !displayName.trim() || (!avatarFile && !removeAvatar && displayName.trim()===(user?.display_name || user?.username || '').trim())}>
-                  {activeAction === 'profile' && <LoaderCircle size={14} className="account-settings-spinner" />} 保存外显资料
+                  {activeAction === 'profile' && <LoaderCircle size={14} className="account-settings-spinner" />} 保存资料
                 </button>
               </div>
             </div>

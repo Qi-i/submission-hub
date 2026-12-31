@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import type { Paper } from '../lib/types'
 import { daysSinceDate, daysUntilDate, getStatus, getWorkflowSignal } from '../lib/types'
 
@@ -20,8 +19,6 @@ type ActionItem = {
   deadlineDays: number | null
   ageDays: number | null
 }
-
-const STORAGE_KEY = 'submission-hub-action-center-open'
 
 const levelMeta: Record<ActionLevel, { label: string; icon: string }> = {
   urgent: { label: '紧急', icon: '🔴' },
@@ -59,24 +56,9 @@ function buildItems(papers: Paper[]): ActionItem[] {
   }).sort((left, right) => right.score - left.score)
 }
 
-function initialOpen(items: ActionItem[]) {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved !== null) return saved === 'true'
-  } catch {
-    // Ignore unavailable local storage.
-  }
-  return items.some(item => item.level === 'urgent')
-}
-
 export default function ActionCenter({ papers, onOpen, limit = 5 }: Props) {
-  const items = buildItems(papers)
-  const [open, setOpen] = useState(() => initialOpen(items))
+  const items = useMemo(() => buildItems(papers), [papers])
   const [showAll, setShowAll] = useState(false)
-
-  useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, String(open)) } catch { /* ignore */ }
-  }, [open])
 
   if (!items.length) return null
 
@@ -88,21 +70,20 @@ export default function ActionCenter({ papers, onOpen, limit = 5 }: Props) {
   }
 
   return (
-    <section className={`action-center ${open ? 'open' : 'collapsed'}`} aria-label="需处理事项">
-      <button type="button" className="action-center-toggle" onClick={() => setOpen(value => !value)} aria-expanded={open}>
+    <section className="action-center open action-center-direct" aria-label="需处理事项">
+      <div className="action-center-toggle">
         <span className="action-center-title">
           <span className="action-center-symbol">!</span>
-          <span><strong>需处理</strong><small>仅显示截止、逾期和主动标记事项</small></span>
+          <span><strong>需处理</strong></span>
         </span>
         <span className="action-center-summary">
           {counts.urgent > 0 && <em data-level="urgent">{counts.urgent} 紧急</em>}
           {counts.warn > 0 && <em data-level="warn">{counts.warn} 建议</em>}
           {counts.watch > 0 && <em data-level="watch">{counts.watch} 关注</em>}
-          <ChevronDown size={16} className="action-center-chevron" />
         </span>
-      </button>
+      </div>
 
-      {open && <div className="action-center-body">
+      <div className="action-center-body">
         <div className="action-center-list">
           {visible.map(item => {
             const status = getStatus(item.paper.status)
@@ -129,7 +110,7 @@ export default function ActionCenter({ papers, onOpen, limit = 5 }: Props) {
             {showAll ? "收起其余事项" : `查看其余 ${items.length - limit} 条事项`}
           </button>
         </div>}
-      </div>}
+      </div>
     </section>
   )
 }

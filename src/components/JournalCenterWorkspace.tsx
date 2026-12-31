@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSourceRefresh } from '../lib/use-source-refresh'
 import { readRecentAcademicRows } from '../lib/academic-account-data'
-import { Search, Star } from 'lucide-react'
+import { Search, Star, Plus } from 'lucide-react'
 import { guestPreparationStore } from '../lib/local-preparation-store'
 import { supabase } from '../lib/supabase'
-import { useTheme } from '../lib/theme'
 import type { Paper } from '../lib/types'
 import type { JournalProfile } from '../lib/preparation'
 import { deriveAutomaticJournalProfiles } from '../lib/journal-auto-catalog'
 import { lookupJournalRanks } from '../lib/journal-rank-client'
 import JournalFormEnhanced from './JournalFormEnhanced'
 import JournalCatalogCard from './JournalCatalogCard'
-import LuminousXStatusBar from './LuminousXStatusBar'
 
 interface Props {
   userId: string
@@ -41,7 +39,6 @@ function legacyAutomaticJournalPayload(journal: JournalProfile) {
   return { ...legacy, notes: journal.notes || '系统根据投稿历史自动建立的简易期刊档案。' }
 }
 export default function JournalCenterWorkspace({ userId, guest = false, onChanged }: Props) {
-  const { uiMode } = useTheme()
   const [journals, setJournals] = useState<JournalProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [readError, setReadError] = useState(false)
@@ -119,23 +116,17 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
   }
 
   return <section className="journal-center-workspace" aria-label="期刊中心">
-    {uiMode === 'luminous-x' && <LuminousXStatusBar
-      modeLabel="期刊中心"
-      subtitle="集中管理期刊档案、投稿入口、评价指标、费用与横向比较。"
-      recordCount={didRead.current ? journals.length : null}
-    />}
-
     <header className="journal-center-toolbar">
-      <div className="journal-center-toolbar__title"><h1>期刊中心</h1></div>
+      <div className="journal-center-toolbar__title"><h1>期刊中心</h1>{didRead.current && <span className="journal-center-count">{journals.length} 本</span>}</div>
       <div className="journal-center-toolbar__actions">
-        <label className="journal-center-search"><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索期刊、缩写、出版商或标签" /></label>
-        <button type="button" className={favoritesOnly ? 'active' : ''} onClick={() => setFavoritesOnly(value => !value)}><Star size={14} fill={favoritesOnly ? 'currentColor' : 'none'} /> 收藏</button>
-        <button type="button" className="primary" onClick={() => setEditor('new')}><Star size={14} /> 新增期刊</button>
+        <label className="journal-center-search"><Search size={15} /><input aria-label="搜索期刊" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索期刊、缩写、出版商或标签" /></label>
+        <button type="button" aria-pressed={favoritesOnly} className={favoritesOnly ? 'active' : ''} onClick={() => setFavoritesOnly(value => !value)}><Star size={14} fill={favoritesOnly ? 'currentColor' : 'none'} /> 收藏</button>
+        <button type="button" className="primary" onClick={() => setEditor('new')}><Plus size={14} /> 新增期刊</button>
       </div>
     </header>
 
     {readError && !loading && <div className="prep-load-error" role="alert"><span>{journals.length ? '期刊档案刷新失败，保留上次读取的记录。' : '未能读取期刊档案。'}</span> <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>重新读取</button></div>}
-    {loading ? <div className="journal-center-loading">正在加载期刊档案…</div> : <div className="journal-center-grid paper-grid journal-catalog-grid">
+    {loading && !didRead.current ? <div className="journal-center-grid journal-center-skeleton" role="status" aria-label="正在加载期刊档案">{Array.from({length: 6},(_,i)=><div key={i} className="journal-center-placeholder" aria-hidden="true"><i/><i/><i/></div>)}</div> : <div className="journal-center-grid paper-grid journal-catalog-grid">
       {visible.map(journal => <JournalCatalogCard key={journal.id} journal={journal} onClick={() => setEditor(journal)} standalone thirdPartyLinkLimit={journal.third_party_links.length} />)}
       {!readError && !visible.length && <div className="journal-center-empty">{search || favoritesOnly ? '没有符合当前条件的期刊。' : '暂无期刊档案。'}</div>}
     </div>}

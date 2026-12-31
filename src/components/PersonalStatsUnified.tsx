@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useMemo, useState } from 'react'
 import type { Paper } from '../lib/types'
 import { STATUSES } from '../lib/types'
 import StatsTrendChart from './StatsTrendChart'
-import { useTheme } from '../lib/theme'
 
 interface Props {
   papers: Paper[]
@@ -14,11 +12,8 @@ interface Props {
 type Scale = 'month' | 'quarter' | 'year'
 type Range = 'all' | '1y' | '3y' | '5y'
 type TrendKey = 'cumSubmitted' | 'cumAccepted' | 'inProgress' | 'submitted' | 'accepted' | 'rejected'
-type StatsModule = 'overview' | 'process' | 'trend' | 'charts'
 type DistributionItem = { name: string; value: number; color: string; meta?: string }
 
-const moduleStorageKey = 'submission-hub-stats-modules'
-const defaultModules: Record<StatsModule, boolean> = { overview: true, process: true, trend: true, charts: true }
 const series = [
   { key: 'cumSubmitted' as TrendKey, label: '累积投稿', color: '#0891b2' },
   { key: 'cumAccepted' as TrendKey, label: '累积接收', color: '#22c55e' },
@@ -27,15 +22,6 @@ const series = [
   { key: 'accepted' as TrendKey, label: '当期接收', color: '#10b981' },
   { key: 'rejected' as TrendKey, label: '当期被拒', color: '#ef4444' },
 ]
-
-function readModulePrefs(): Record<StatsModule, boolean> {
-  try {
-    const saved = localStorage.getItem(moduleStorageKey)
-    return saved ? { ...defaultModules, ...JSON.parse(saved) } : defaultModules
-  } catch {
-    return defaultModules
-  }
-}
 
 function parseDate(value?: string | null) {
   if (!value) return null
@@ -119,10 +105,6 @@ function DistributionPanel({ title, subtitle, items }: { title: string; subtitle
 export default function PersonalStatsUnified({ papers, currentUsername, authorName }: Props) {
   const [scale, setScale] = useState<Scale>('month')
   const [range, setRange] = useState<Range>('all')
-  const [modules, setModules] = useState<Record<StatsModule, boolean>>(() => readModulePrefs())
-  const { uiMode } = useTheme()
-  const [luminousHeaderSlot, setLuminousHeaderSlot] = useState<HTMLElement | null>(null)
-  const [canPortalControls, setCanPortalControls] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 981px)').matches)
   const [visible, setVisible] = useState<Record<TrendKey, boolean>>({
     cumSubmitted: true,
     cumAccepted: true,
@@ -131,24 +113,6 @@ export default function PersonalStatsUnified({ papers, currentUsername, authorNa
     accepted: false,
     rejected: false,
   })
-
-  useEffect(() => {
-    try { localStorage.setItem(moduleStorageKey, JSON.stringify(modules)) } catch { /* optional preference */ }
-  }, [modules])
-
-  useEffect(() => {
-    setLuminousHeaderSlot(uiMode === 'luminous' ? document.getElementById('luminous-header-center-slot') : null)
-  }, [uiMode])
-
-  useEffect(() => {
-    const media = window.matchMedia('(min-width: 981px)')
-    const sync = () => setCanPortalControls(media.matches)
-    sync()
-    media.addEventListener('change', sync)
-    return () => media.removeEventListener('change', sync)
-  }, [])
-
-
 
   const summary = useMemo(() => {
     const submittedTotal = papers.filter(paper => paper.status !== 'preparing' || !!paper.submitted_date).length
@@ -271,48 +235,31 @@ export default function PersonalStatsUnified({ papers, currentUsername, authorNa
   ]
 
   return (
-    <div className="stats-panel stats-panel-unified">
-      {(uiMode === 'luminous' && canPortalControls && luminousHeaderSlot ? createPortal(
-        <div className="stats-module-controls stats-module-controls-portal">
-          <button className={modules.overview ? 'active' : ''} onClick={() => setModules(previous => ({ ...previous, overview: !previous.overview }))}>核心概览</button>
-          <button className={modules.process ? 'active' : ''} onClick={() => setModules(previous => ({ ...previous, process: !previous.process }))}>过程指标</button>
-          <button className={modules.trend ? 'active' : ''} onClick={() => setModules(previous => ({ ...previous, trend: !previous.trend }))}>趋势图</button>
-          <button className={modules.charts ? 'active' : ''} onClick={() => setModules(previous => ({ ...previous, charts: !previous.charts }))}>分布概览</button>
-          <button onClick={() => setModules(defaultModules)}>恢复默认</button>
-        </div>,
-        luminousHeaderSlot,
-      ) :
-        <div className="stats-module-controls">
-          <button className={modules.overview ? 'active' : ''} onClick={() => setModules(previous => ({ ...previous, overview: !previous.overview }))}>核心概览</button>
-          <button className={modules.process ? 'active' : ''} onClick={() => setModules(previous => ({ ...previous, process: !previous.process }))}>过程指标</button>
-          <button className={modules.trend ? 'active' : ''} onClick={() => setModules(previous => ({ ...previous, trend: !previous.trend }))}>趋势图</button>
-          <button className={modules.charts ? 'active' : ''} onClick={() => setModules(previous => ({ ...previous, charts: !previous.charts }))}>分布概览</button>
-          <button onClick={() => setModules(defaultModules)}>恢复默认</button>
-        </div>)}
-
-      {modules.overview && <div className="stats-summary-unified">
+    <div className="stats-panel stats-panel-unified stats-direct-workspace">
+      <header className="stats-direct-heading"><h2>个人统计</h2><span>{papers.length} 篇记录</span></header>
+      <div className="stats-summary-unified">
         {cards.map((card, index) => <div key={card.label} className="summary-card stats-summary-card glass-panel" data-tone={card.tone} data-secondary={card.secondary ? 'true' : 'false'}><span className="summary-icon">{card.icon}</span><div><b>{card.value}</b><span>{card.label}</span></div></div>)}
-      </div>}
+      </div>
 
-      {modules.process && <div className="process-insight-grid process-insight-grid-unified">
+      <div className="process-insight-grid process-insight-grid-unified">
         <InsightCard label="已完结平均周期" value={`${processInsights.avgResolved} 天`} hint="有首投及终审日期" tone="blue" />
         <InsightCard label="最长完结周期" value={`${processInsights.maxResolved} 天`} hint="" tone="purple" />
         <InsightCard label="进行中平均周期" value={`${processInsights.avgActive} 天`} hint="有首投日期、未完结" tone="orange" />
         <InsightCard label="90 天以上进行中" value={processInsights.longActive} hint="" tone="red" />
         <InsightCard label="修回 7 天内截止" value={processInsights.urgentRevision} hint="不含逾期" tone="red" />
-      </div>}
+      </div>
 
-      {modules.trend && trendData.length > 0 && <section className="chart-card chart-card-hero trend-card-unified glass-panel">
-        <div className="chart-header refined-chart-header"><div><h3 className="chart-title">投稿时间趋势</h3><p className="chart-subtitle">累计量用于观察长期进展，当期量用于识别投稿节奏。</p></div><div className="trend-controls"><div className="segmented-control"><button className={scale === 'month' ? 'active' : ''} onClick={() => setScale('month')}>月</button><button className={scale === 'quarter' ? 'active' : ''} onClick={() => setScale('quarter')}>季度</button><button className={scale === 'year' ? 'active' : ''} onClick={() => setScale('year')}>年</button></div><div className="segmented-control"><button className={range === 'all' ? 'active' : ''} onClick={() => setRange('all')}>全部</button><button className={range === '1y' ? 'active' : ''} onClick={() => setRange('1y')}>1 年</button><button className={range === '3y' ? 'active' : ''} onClick={() => setRange('3y')}>3 年</button><button className={range === '5y' ? 'active' : ''} onClick={() => setRange('5y')}>5 年</button></div></div></div>
-        <div className="series-toggle-row">{series.map(item => <button key={item.key} className={visible[item.key] ? 'series-chip active' : 'series-chip'} onClick={() => setVisible(previous => ({ ...previous, [item.key]: !previous[item.key] }))}><span style={{ background: item.color }} />{item.label}</button>)}</div>
+      {trendData.length > 0 && <section className="chart-card chart-card-hero trend-card-unified glass-panel">
+        <div className="chart-header refined-chart-header"><div><h3 className="chart-title">投稿时间趋势</h3></div><div className="trend-controls"><div className="segmented-control"><button aria-pressed={scale === 'month'} className={scale === 'month' ? 'active' : ''} onClick={() => setScale('month')}>月</button><button aria-pressed={scale === 'quarter'} className={scale === 'quarter' ? 'active' : ''} onClick={() => setScale('quarter')}>季度</button><button aria-pressed={scale === 'year'} className={scale === 'year' ? 'active' : ''} onClick={() => setScale('year')}>年</button></div><div className="segmented-control"><button aria-pressed={range === 'all'} className={range === 'all' ? 'active' : ''} onClick={() => setRange('all')}>全部</button><button aria-pressed={range === '1y'} className={range === '1y' ? 'active' : ''} onClick={() => setRange('1y')}>1 年</button><button aria-pressed={range === '3y'} className={range === '3y' ? 'active' : ''} onClick={() => setRange('3y')}>3 年</button><button aria-pressed={range === '5y'} className={range === '5y' ? 'active' : ''} onClick={() => setRange('5y')}>5 年</button></div></div></div>
+        <div className="series-toggle-row">{series.map(item => <button key={item.key} aria-pressed={visible[item.key]} className={visible[item.key] ? 'series-chip active' : 'series-chip'} onClick={() => setVisible(previous => ({ ...previous, [item.key]: !previous[item.key] }))}><span style={{ background: item.color }} />{item.label}</button>)}</div>
         <StatsTrendChart data={trendData} visible={visible} />
       </section>}
 
-      {modules.charts && <div className="stats-distribution-grid">
+      <div className="stats-distribution-grid">
         <DistributionPanel title="投稿状态" subtitle="全部稿件" items={statusData} />
         <DistributionPanel title="进行中周期" subtitle="按首投日期" items={riskData} />
         <DistributionPanel title="投稿期刊" subtitle={`前 ${journalData.length} 本`} items={journalData} />
-      </div>}
+      </div>
     </div>
   )
 }

@@ -33,6 +33,7 @@ export default function MetricCard({ icon, value, label, helper, color = 'var(--
       style={style}
       onClick={clickable ? onClick : undefined}
       disabled={disabled}
+      aria-pressed={active}
     >
       {content}
     </button>

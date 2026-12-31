@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { STATUSES } from '../lib/types'
@@ -26,6 +26,12 @@ export default function AdminPanel() {
   const [newPassword, setNewPassword] = useState('')
   const [resetting, setResetting] = useState(false)
   const [resetMsg, setResetMsg] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [editError, setEditError] = useState('')
+  const editDialog=useRef<HTMLDialogElement>(null)
+  const resetDialog=useRef<HTMLDialogElement>(null)
+  useEffect(() => { if (editingUser && editDialog.current && !editDialog.current.open) editDialog.current.showModal() }, [editingUser])
+  useEffect(() => { if (resetUser && resetDialog.current && !resetDialog.current.open) resetDialog.current.showModal() }, [resetUser])
 
   const authToken = async () => {
     const { data } = await supabase.auth.getSession()
@@ -55,7 +61,6 @@ export default function AdminPanel() {
     } catch (caught: any) {
       console.error('Load admin data failed:', caught)
       setError(caught?.message || '加载用户数据失败')
-      setUsers([])
     } finally {
       setLoading(false)
     }
@@ -64,12 +69,14 @@ export default function AdminPanel() {
   useEffect(() => { void loadUsers() }, [])
 
   const handleEditSave = async () => {
-    if (!editingUser) return
+    if (!editingUser || saving) return
     const username = editUsername.trim()
     if (!username) {
-      alert('用户名不能为空。')
+      setEditError('请输入用户名。')
       return
     }
+    setSaving(true)
+    setEditError('')
     try {
       const token = await authToken()
       if (!token) throw new Error('登录状态已失效')
@@ -87,8 +94,8 @@ export default function AdminPanel() {
       setEditingUser(null)
       await loadUsers()
     } catch (caught: any) {
-      alert(`更新失败：${caught?.message || '未知错误'}`)
-    }
+      setEditError(`更新失败：${caught?.message || '未知错误'}`)
+    } finally { setSaving(false) }
   }
 
   const handleResetPassword = async () => {
@@ -106,10 +113,6 @@ export default function AdminPanel() {
       if (response.data?.error) throw new Error(response.data.error)
       setResetMsg('密码已重置。请通过安全渠道通知用户。')
       setNewPassword('')
-      window.setTimeout(() => {
-        setResetUser(null)
-        setResetMsg('')
-      }, 1800)
     } catch (caught: any) {
       setResetMsg(`重置失败：${caught?.message || '未知错误'}`)
     } finally {
@@ -120,25 +123,25 @@ export default function AdminPanel() {
   const totalUsers = users.length
   const totalPapers = users.reduce((sum, item) => sum + item.paper_count, 0)
 
-  if (loading) {
+  if (loading && !users.length) {
     return <div className="admin-panel"><div className="loading-screen" style={{ minHeight: 300 }}><div className="spinner" /><span style={{ fontSize: 13 }}>加载管理数据...</span></div></div>
   }
 
   return (
-    <div className="admin-panel">
+    <div className="admin-panel admin-direct-workspace" aria-busy={loading}>
       <div className="admin-header">
-        <div><h2 className="admin-title">后台管理</h2><p className="admin-subtitle">管理员：{user?.username}</p></div>
-        <button className="btn btn-ghost btn-sm" onClick={() => void loadUsers()}><RefreshCw size={14} /> 刷新</button>
+        <div><h2 className="admin-title">后台管理</h2></div>
+        <button className="btn btn-ghost btn-sm" disabled={loading} onClick={() => void loadUsers()}><RefreshCw size={14} /> {loading ? '读取中' : '刷新'}</button>
       </div>
 
-      {error && <div className="auth-error" style={{ margin: '0 24px 16px' }}>⚠️ {error}<div style={{ fontSize: 11, marginTop: 4, opacity: 0.8 }}>请确认已部署 admin-stats Edge Function，并配置管理员 ID。</div></div>}
+      {error && <div className="auth-error admin-read-error" role="alert">{error}</div>}
 
       <div className="admin-summary">
         <div className="summary-card"><Users size={20} style={{ color: 'var(--accent)' }} /><div><div className="summary-value">{totalUsers}</div><div className="summary-label">注册用户</div></div></div>
         <div className="summary-card"><FileText size={20} style={{ color: 'var(--purple)' }} /><div><div className="summary-value">{totalPapers}</div><div className="summary-label">论文总数</div></div></div>
       </div>
 
-      <div className="admin-user-list">
+      <div className="admin-user-list" aria-label="用户列表">
         {users.length === 0 && !error && <div className="empty-state"><div className="empty-icon">👥</div><div className="empty-text">暂无用户数据</div></div>}
         {users.map(item => (
           <div key={item.id} className="admin-row">
@@ -159,28 +162,32 @@ export default function AdminPanel() {
             </div>
 
             <div className="admin-row-actions">
-              <button className="btn btn-ghost btn-sm btn-icon" title="编辑用户" onClick={() => { setEditingUser(item); setEditUsername(item.username); setEditDisplayName(item.display_name || '') }}><Edit3 size={14} /></button>
-              <button className="btn btn-ghost btn-sm btn-icon" title="重置密码" onClick={() => { setResetUser(item); setNewPassword(''); setResetMsg('') }}><Key size={14} /></button>
+              <button className="btn btn-ghost btn-sm btn-icon" aria-label={`编辑用户 ${item.display_name || item.username}`} title="编辑用户" onClick={() => { setEditError(''); setEditingUser(item); setEditUsername(item.username); setEditDisplayName(item.display_name || '') }}><Edit3 size={14} /></button>
+              <button className="btn btn-ghost btn-sm btn-icon" aria-label={`重置密码 ${item.display_name || item.username}`} title="重置密码" onClick={() => { setResetUser(item); setNewPassword(''); setResetMsg('') }}><Key size={14} /></button>
             </div>
           </div>
         ))}
       </div>
 
-      {editingUser && <div className="modal-overlay" onClick={() => setEditingUser(null)}><div className="modal" style={{ maxWidth: 440 }} onClick={event => event.stopPropagation()}>
-        <div className="modal-header"><span className="modal-title">编辑用户</span><button className="btn btn-ghost btn-sm btn-icon" onClick={() => setEditingUser(null)}><X size={16} /></button></div>
-        <div className="modal-body"><div className="field"><label className="field-label">用户名</label><input className="input" value={editUsername} onChange={event => setEditUsername(event.target.value)} maxLength={80} /></div><div className="field"><label className="field-label">显示名称</label><input className="input" value={editDisplayName} onChange={event => setEditDisplayName(event.target.value)} maxLength={120} /></div></div>
-        <div className="modal-footer"><button className="btn btn-ghost btn-sm" onClick={() => setEditingUser(null)}>取消</button><button className="btn btn-primary btn-sm" onClick={() => void handleEditSave()}><Check size={14} /> 保存</button></div>
-      </div></div>}
+      {editingUser && <dialog ref={editDialog} className="admin-edit-dialog" aria-labelledby="admin-edit-title" onCancel={event=>{event.preventDefault();if(!saving)setEditingUser(null)}} onClick={event=>{if(event.target===event.currentTarget&&!saving)setEditingUser(null)}}>
+        <div className="admin-dialog-header"><h3 id="admin-edit-title">编辑用户</h3><button type="button" className="btn btn-ghost btn-icon" aria-label="关闭编辑" disabled={saving} onClick={()=>setEditingUser(null)}><X size={16}/></button></div>
+        <form onSubmit={event=>{event.preventDefault();void handleEditSave()}}>
+          <label>用户名<input className="input" value={editUsername} autoFocus required maxLength={80} disabled={saving} onChange={event=>setEditUsername(event.target.value)}/></label>
+          <label>显示名称<input className="input" value={editDisplayName} maxLength={120} disabled={saving} onChange={event=>setEditDisplayName(event.target.value)}/></label>
+          {editError&&<p className="auth-error" role="alert">{editError}</p>}
+          <footer><button type="button" className="btn btn-ghost" disabled={saving} onClick={()=>setEditingUser(null)}>取消</button><button type="submit" className="btn btn-primary" disabled={saving||!editUsername.trim()}><Check size={14}/> {saving?'保存中':'保存'}</button></footer>
+        </form>
+      </dialog>}
 
-      {resetUser && <div className="modal-overlay" onClick={() => !resetting && setResetUser(null)}><div className="modal" style={{ maxWidth: 440 }} onClick={event => event.stopPropagation()}>
-        <div className="modal-header"><span className="modal-title">重置密码</span><button className="btn btn-ghost btn-sm btn-icon" disabled={resetting} onClick={() => setResetUser(null)}><X size={16} /></button></div>
-        <div className="modal-body">
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>为用户 <strong>{resetUser.display_name || resetUser.username}</strong> 设置新密码：</p>
-          <div className="field"><label className="field-label">新密码</label><input className="input" type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="至少 10 位" minLength={10} maxLength={128} autoComplete="new-password" /></div>
-          {resetMsg && <div className="auth-error" style={{ marginBottom: 0, background: resetMsg.startsWith('密码已') ? 'var(--success-bg)' : undefined }}>{resetMsg}</div>}
-        </div>
-        <div className="modal-footer"><button className="btn btn-ghost btn-sm" disabled={resetting} onClick={() => setResetUser(null)}>取消</button><button className="btn btn-primary btn-sm" disabled={resetting || newPassword.length < 10} onClick={() => void handleResetPassword()}>{resetting ? '处理中...' : '确认重置'}</button></div>
-      </div></div>}
+      {resetUser && <dialog ref={resetDialog} className="admin-edit-dialog" aria-labelledby="admin-reset-title" onCancel={event=>{event.preventDefault();if(!resetting)setResetUser(null)}} onClick={event=>{if(event.target===event.currentTarget&&!resetting)setResetUser(null)}}>
+        <div className="admin-dialog-header"><h3 id="admin-reset-title">重置密码</h3><button type="button" className="btn btn-ghost btn-icon" aria-label="关闭重置" disabled={resetting} onClick={()=>setResetUser(null)}><X size={16}/></button></div>
+        <form onSubmit={event=>{event.preventDefault();void handleResetPassword()}}>
+          <p className="admin-dialog-target">{resetUser.display_name || resetUser.username}</p>
+          {!resetMsg.startsWith('密码已')&&<label>新密码<input className="input" type="password" value={newPassword} onChange={event=>setNewPassword(event.target.value)} placeholder="至少 10 位" minLength={10} maxLength={128} autoComplete="new-password" required autoFocus disabled={resetting}/></label>}
+          {resetMsg&&<p className={resetMsg.startsWith('密码已')?'admin-dialog-success':'auth-error'} role={resetMsg.startsWith('密码已')?'status':'alert'}>{resetMsg}</p>}
+          <footer><button type="button" className="btn btn-ghost" disabled={resetting} onClick={()=>setResetUser(null)}>{resetMsg.startsWith('密码已')?'完成':'取消'}</button>{!resetMsg.startsWith('密码已')&&<button type="submit" className="btn btn-primary" disabled={resetting||newPassword.length<10}>{resetting?'处理中':'确认重置'}</button>}</footer>
+        </form>
+      </dialog>}
     </div>
   )
 }

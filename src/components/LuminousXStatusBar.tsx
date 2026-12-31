@@ -43,17 +43,17 @@ export default function LuminousXStatusBar({
 
   return (
     <section
-      className="lx-status-bar"
+      className={`lx-status-bar${page.key === 'dashboard' ? ' lx-status-business-compact' : ''}`}
       data-page={page.key}
       data-preparation-section={page.key === 'preparation' ? preparationSection : undefined}
       aria-label={`${page.label}页面控制栏`}
     >
       <div className="lx-status-core">
-        <span className="lx-status-beacon" aria-hidden="true" />
+        {page.key !== 'dashboard' && <span className="lx-status-beacon" aria-hidden="true" />}
         <div>
-          <small>LUMINOUS X · RESEARCH CONTROL</small>
+          {page.key !== 'dashboard' && <small>LUMINOUS X · RESEARCH CONTROL</small>}
           <strong>{page.label}</strong>
-          <p>{subtitle}</p>
+          {page.key !== 'dashboard' && <p>{subtitle}</p>}
         </div>
       </div>
 
@@ -81,10 +81,10 @@ export default function LuminousXStatusBar({
         {page.key === 'stats' && <LuminousXStatsProxy />}
       </div>
 
-      <div className="lx-status-count">
+      {page.key !== 'dashboard' && <div className="lx-status-count">
         <small>{countLabel}</small>
         <span>{recordCount === null ? <b aria-label="数量尚未读取">—</b> : <><b>{recordCount}</b><em>{countUnit}</em></>}</span>
-      </div>
+      </div>}
     </section>
   )
 }
