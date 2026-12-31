@@ -133,7 +133,7 @@ Deno.serve(async req=>{
  if(lookup)return response({status:'miss',complete:false});
  const entry=await db.from('mail_ai_endpoints').select('id,user_id,label,model,api_url,key_ready,last_test_status,declared_free,allow_paid,config_revision,api_protocol,auth_scheme,chat_token_field').eq('user_id',uid).eq('id',ctx.ep).eq('config_revision',ctx.rev).maybeSingle();
  const ep=entry.data;
- if(entry.error||!dedicatedRoute(uid,pref,ep)||await hash(ep.api_url)!==ctx.url_digest)return response({error:'翻译模型不可用'},422);
+ if(entry.error||!ep||!dedicatedRoute(uid,pref,ep)||await hash(ep.api_url)!==ctx.url_digest)return response({error:'翻译模型不可用'},422);
  let lease:string|null;
  try{lease=await rpc('mail_atx_claim',{...args,p_manual:true,p_retry:retry})}catch{return response({error:'翻译服务暂不可用'},503)}
  if(!lease)return unavailable('pending');
