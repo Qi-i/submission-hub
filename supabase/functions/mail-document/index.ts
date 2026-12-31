@@ -2,7 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import PostalMime from 'npm:postal-mime@4.0.7'
 import {buildMailDocument} from '../_shared/mail-document-runtime.ts'
 import {DOCUMENT_VERSION,fingerprintDocument} from '../_shared/mail-document.mjs'
-import {ownerArchivePath} from '../_shared/mail-document-owner.mjs'
+import {ownerArchivePath,matchesArchiveBytes} from '../_shared/mail-document-owner.mjs'
 import {mailReader} from '../_shared/mail-visible.ts'
 const headers={'Content-Type':'application/json','Cache-Control':'no-store',
  'Access-Control-Allow-Origin':'https://qi-i.github.io',
@@ -38,7 +38,9 @@ Deno.serve(async req=>{
  if(path){
   const original=await db.storage.from('mail-originals').download(path)
   if(!original.error&&original.data&&original.data.size<=12*1024*1024)try{
-   parsed=await PostalMime.parse(new Uint8Array(await original.data.arrayBuffer()))
+   const bytes=new Uint8Array(await original.data.arrayBuffer())
+   // Preserve the index fallback, never expose an integrity-mismatched MIME object.
+   if(await matchesArchiveBytes(path,bytes))parsed=await PostalMime.parse(bytes)
   }catch{/* gracefully fall back to already archived index */}
  }
  try{
