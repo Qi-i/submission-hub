@@ -1284,7 +1284,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       {detailAccountId&&<div className="am-account-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)closeAccountSettings()}} onKeyDown={e=>{if(e.key==='Escape')closeAccountSettings()}}>
        <div className="am-account-dialog" role="dialog" aria-modal="true" aria-label="邮箱详情与设置">
         <header className="am-dialog-header"><strong>邮箱详情与设置</strong><button type="button" aria-label="关闭邮箱设置" disabled={busy!==null} onClick={closeAccountSettings}><X size={18}/></button></header>
-        {(error||warning||notice)&&<div className="am-dialog-feedback" role={error?'alert':'status'}>{error||warning||notice}</div>
+        {(error||warning||notice)&&<div className="am-dialog-feedback" role={error?'alert':'status'}>{error||warning||notice}</div>}
         <div className="am-account-list">
         {accounts.length===0&&<div className="am-empty"><Mail size={24}/>尚未添加任何邮箱</div>}
         {accounts.filter(a=>a.id===detailAccountId).map(a=><section key={a.id} className="am-account-card" data-provider={a.provider}>
