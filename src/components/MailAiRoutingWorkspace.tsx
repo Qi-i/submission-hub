@@ -19,7 +19,7 @@ export function RoutePicker({task,options,mode,current,onSelect,onClose,disabled
   <label className="ma-search"><Search size={17}/><input ref={search} type="search" placeholder="搜索模型或供应商" aria-label="搜索已配置模型" value={query} onChange={e=>setQuery(e.target.value)}/></label>
   <div className="ma-filters"><div role="group" aria-label="能力与计费筛选">{(['all','available','free'] as const).map(x=><button type="button" aria-pressed={filter===x} key={x} onClick={()=>setFilter(x)}>{x==='all'?'全部':x==='available'?'符合当前能力':'免费标记'}</button>)}</div></div>
   <div className="ma-provider-filter"><small>供应商</small><div className="ma-provider-track" role="group" aria-label="提供商筛选"><button type="button" aria-pressed={!provider} onClick={()=>setProvider('')}>所有</button>{providers.map(x=><button type="button" aria-pressed={provider===x} key={x} title={x} onClick={()=>setProvider(x)}>{x}</button>)}</div></div>
-  {mode==='primary'&&task!=='mail_translation'&&list.some(r=>candidateState(r,task,mode).kind==='conditional')&&<p className="ma-paid-disclosure" data-sh-tone="warning">付费仅限此任务，替换原备用；费用未设置，每次仍需确认，不开启后台调用。</p>}
+  {mode==='primary'&&task!=='mail_translation'&&list.some(r=>candidateState(r,task,mode).kind==='conditional')&&<p className="ma-paid-disclosure" data-sh-tone="warning">仅授权此任务，替换原备用。价格未配置，执行时仍需本人确认；后台不开启。</p>}
   <small className="ma-list-hint">{list.length} 个候选</small>
   <div className="ma-options" role="group" aria-label="模型候选">
    {list.map(r=>{const state=candidateState(r,task,mode),duplicate=mode==='backup'&&current.includes(r.id),full=mode==='backup'&&current.length>=6
