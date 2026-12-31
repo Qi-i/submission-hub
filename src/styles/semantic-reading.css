@@ -1,0 +1,82 @@
+/* Semantic reading tones for exceptional and actionable states. Normal copy inherits
+ * the theme; a tone accompanies an existing text label, never replaces it. */
+:root {
+  --sh-source-ink: #075e59;
+  --sh-source-bg: #e5f3f0;
+  --sh-accent-ink: #5f3897;
+  --sh-accent-bg: #f3ecfa;
+  --sh-important-ink: #953619;
+  --sh-important-bg: #ffece1;
+  --sh-warning-ink: #774405;
+  --sh-warning-bg: #fff1d5;
+  --sh-danger-ink: #97263a;
+  --sh-danger-bg: #fcebf0;
+  --sh-success-ink: #146347;
+  --sh-success-bg: #e8f6ee;
+}
+html[data-theme='dark'] {
+  --sh-source-ink: #9ce2d5;
+  --sh-source-bg: #183d3a;
+  --sh-accent-ink: #d8c2ff;
+  --sh-accent-bg: #393057;
+  --sh-important-ink: #ffbc9b;
+  --sh-important-bg: #502f25;
+  --sh-warning-ink: #ffda8f;
+  --sh-warning-bg: #49351d;
+  --sh-danger-ink: #ffb3bf;
+  --sh-danger-bg: #502b3a;
+  --sh-success-ink: #a0e4c1;
+  --sh-success-bg: #223d33;
+}
+
+[data-sh-tone='source'] { --sh-tone-ink: var(--sh-source-ink); --sh-tone-bg: var(--sh-source-bg); }
+[data-sh-tone='accent'] { --sh-tone-ink: var(--sh-accent-ink); --sh-tone-bg: var(--sh-accent-bg); }
+[data-sh-tone='important'] { --sh-tone-ink: var(--sh-important-ink); --sh-tone-bg: var(--sh-important-bg); }
+[data-sh-tone='warning'] { --sh-tone-ink: var(--sh-warning-ink); --sh-tone-bg: var(--sh-warning-bg); }
+[data-sh-tone='danger'] { --sh-tone-ink: var(--sh-danger-ink); --sh-tone-bg: var(--sh-danger-bg); }
+[data-sh-tone='success'] { --sh-tone-ink: var(--sh-success-ink); --sh-tone-bg: var(--sh-success-bg); }
+
+/* Match the existing mail workspace cascade; only semantic labels override the neutral strip. */
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-msg-labels .am-chip[data-sh-tone],
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-reader-subtype .am-chip[data-sh-tone],
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-deadline-note[data-sh-tone] {
+  color: var(--sh-tone-ink) !important;
+  background: var(--sh-tone-bg) !important;
+  border-color: color-mix(in srgb, var(--sh-tone-ink) 23%, var(--sh-tone-bg)) !important;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-message-list .am-msg-from .am-list-account-name {
+  color: var(--sh-source-ink) !important;
+  font-weight: 650;
+}
+html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-reader-byline .am-source-webmail {
+  color: var(--sh-source-ink);
+}
+
+html[data-ui] body .journal-catalog-card .journal-catalog-card__substatus[data-sh-tone] {
+  color: var(--sh-tone-ink);
+  background: var(--sh-tone-bg);
+  padding: .12em .45em;
+  border-radius: .35em;
+  font-weight: 650;
+  white-space: nowrap;
+}
+html[data-ui] body .journal-catalog-card .journal-rating-stars {
+  color: var(--sh-important-ink);
+}
+html[data-ui] body .prep-attention-grid button[data-sh-tone] > b,
+html[data-ui] body .prep-check-card [data-sh-tone],
+html[data-ui] body .stats-panel .insight-card[data-sh-tone] > b {
+  color: var(--sh-tone-ink);
+}
+.account-settings-modal .account-settings-status[data-sh-tone],
+.academic-mail-center .ma-option-row .ma-price[data-sh-tone],
+.academic-mail-center .ma-paid-disclosure[data-sh-tone],
+.ledger-ai-dialog .ledger-ai-attempt-status[data-sh-tone] {
+  color: var(--sh-tone-ink);
+  background: var(--sh-tone-bg);
+  border-radius: .35em;
+  padding: .12em .4em;
+}
+.academic-mail-center .ma-paid-disclosure[data-sh-tone] {
+  padding: .35em .55em;
+}

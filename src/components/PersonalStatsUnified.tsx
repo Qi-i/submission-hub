@@ -94,7 +94,7 @@ function cutoff(range: Range) {
 }
 
 function InsightCard({ label, value, hint, tone }: { label: string; value: string | number; hint: string; tone: string }) {
-  return <div className="insight-card unified-insight-card" data-tone={tone}><span>{label}</span><b>{value}</b><small>{hint}</small></div>
+  return <div className="insight-card unified-insight-card" data-tone={tone} data-sh-tone={typeof value==='number'&&value>0 ? (tone==='red'?'warning':undefined) : undefined}><span>{label}</span><b>{value}</b>{hint&&<small>{hint}</small>}</div>
 }
 
 function DistributionPanel({ title, subtitle, items }: { title: string; subtitle: string; items: DistributionItem[] }) {
@@ -295,11 +295,11 @@ export default function PersonalStatsUnified({ papers, currentUsername, authorNa
       </div>}
 
       {modules.process && <div className="process-insight-grid process-insight-grid-unified">
-        <InsightCard label="已完结平均周期" value={`${processInsights.avgResolved} 天`} hint="仅统计有首投和终审日期的已结束稿件" tone="blue" />
-        <InsightCard label="最长完结周期" value={`${processInsights.maxResolved} 天`} hint="历史最长完整审稿链路" tone="purple" />
-        <InsightCard label="进行中平均周期" value={`${processInsights.avgActive} 天`} hint="仅统计有首投日期的未完结稿件" tone="orange" />
-        <InsightCard label="90 天以上进行中" value={processInsights.longActive} hint="建议重点跟踪长期停留稿件" tone="red" />
-        <InsightCard label="修回 7 天内截止" value={processInsights.urgentRevision} hint="不含已经逾期的稿件" tone="red" />
+        <InsightCard label="已完结平均周期" value={`${processInsights.avgResolved} 天`} hint="有首投及终审日期" tone="blue" />
+        <InsightCard label="最长完结周期" value={`${processInsights.maxResolved} 天`} hint="" tone="purple" />
+        <InsightCard label="进行中平均周期" value={`${processInsights.avgActive} 天`} hint="有首投日期、未完结" tone="orange" />
+        <InsightCard label="90 天以上进行中" value={processInsights.longActive} hint="" tone="red" />
+        <InsightCard label="修回 7 天内截止" value={processInsights.urgentRevision} hint="不含逾期" tone="red" />
       </div>}
 
       {modules.trend && trendData.length > 0 && <section className="chart-card chart-card-hero trend-card-unified glass-panel">
@@ -309,9 +309,9 @@ export default function PersonalStatsUnified({ papers, currentUsername, authorNa
       </section>}
 
       {modules.charts && <div className="stats-distribution-grid">
-        <DistributionPanel title="投稿状态" subtitle="当前全部稿件的主状态构成" items={statusData} />
-        <DistributionPanel title="进行中周期" subtitle="按首投日期划分当前处理时长" items={riskData} />
-        <DistributionPanel title="投稿期刊" subtitle={`按投稿次数列出前 ${journalData.length} 本期刊`} items={journalData} />
+        <DistributionPanel title="投稿状态" subtitle="全部稿件" items={statusData} />
+        <DistributionPanel title="进行中周期" subtitle="按首投日期" items={riskData} />
+        <DistributionPanel title="投稿期刊" subtitle={`前 ${journalData.length} 本`} items={journalData} />
       </div>}
     </div>
   )

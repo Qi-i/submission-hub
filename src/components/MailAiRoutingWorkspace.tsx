@@ -15,23 +15,23 @@ export function RoutePicker({task,options,mode,current,onSelect,onClose,disabled
  const providers=useMemo(()=>[...new Set(options.map(r=>r.provider))].sort(),[options])
  const list=filterRoutes(options,task,mode,query,provider,filter,current)
  return <section className="ma-picker" role="region" aria-labelledby={id} onKeyDown={e=>{if(e.key==='Escape'&&!disabled){e.stopPropagation();onClose()}}}>
-  <header><div><strong id={id}>{mode==='backup'?'添加免费备用':mode==='shared'?'选择公共单线模型':'指定此任务首选'}</strong><small>{mode==='backup'?'只有可用且未重复的免费线路能作为备用。':mode==='shared'?'选中即切换为公共单线；原备用顺序保留。':'替换已配置首选，保留其余备用；已在备用中的选项移到第一位。'}</small></div><button type="button" aria-label="关闭模型选择" className="ma-icon" onClick={onClose} disabled={disabled}><X size={18}/></button></header>
+  <header><div><strong id={id}>{mode==='backup'?'添加免费备用':mode==='shared'?'选择公共单线模型':'指定此任务首选'}</strong></div><button type="button" aria-label="关闭模型选择" className="ma-icon" onClick={onClose} disabled={disabled}><X size={18}/></button></header>
   <label className="ma-search"><Search size={17}/><input ref={search} type="search" placeholder="搜索模型或供应商" aria-label="搜索已配置模型" value={query} onChange={e=>setQuery(e.target.value)}/></label>
   <div className="ma-filters"><div role="group" aria-label="能力与计费筛选">{(['all','available','free'] as const).map(x=><button type="button" aria-pressed={filter===x} key={x} onClick={()=>setFilter(x)}>{x==='all'?'全部':x==='available'?'符合当前能力':'免费标记'}</button>)}</div></div>
-  <div className="ma-provider-filter"><small>供应商{providers.length>3?' · 横向滑动查看更多':''}</small><div className="ma-provider-track" role="group" aria-label="提供商筛选"><button type="button" aria-pressed={!provider} onClick={()=>setProvider('')}>所有</button>{providers.map(x=><button type="button" aria-pressed={provider===x} key={x} title={x} onClick={()=>setProvider(x)}>{x}</button>)}</div></div>
-  {mode==='primary'&&task!=='mail_translation'&&list.some(r=>candidateState(r,task,mode).kind==='conditional')&&<p className="ma-paid-disclosure">{task==='mail_analysis'?'确认付费单线仅授权邮件分析，替换原备用；价格未配置，手工分析仍需确认，本次不启用后台。':'确认付费单线仅授权此任务，替换原备用；价格未配置，执行时仍需本人确认，不开启后台自动调用。'}</p>}
-  <small className="ma-list-hint">{list.length} 个候选{list.length>4?' · 列表可纵向滚动':''}</small>
+  <div className="ma-provider-filter"><small>供应商</small><div className="ma-provider-track" role="group" aria-label="提供商筛选"><button type="button" aria-pressed={!provider} onClick={()=>setProvider('')}>所有</button>{providers.map(x=><button type="button" aria-pressed={provider===x} key={x} title={x} onClick={()=>setProvider(x)}>{x}</button>)}</div></div>
+  {mode==='primary'&&task!=='mail_translation'&&list.some(r=>candidateState(r,task,mode).kind==='conditional')&&<p className="ma-paid-disclosure" data-sh-tone="warning">付费仅限此任务，替换原备用；费用未设置，每次仍需确认，不开启后台调用。</p>}
+  <small className="ma-list-hint">{list.length} 个候选</small>
   <div className="ma-options" role="group" aria-label="模型候选">
    {list.map(r=>{const state=candidateState(r,task,mode),duplicate=mode==='backup'&&current.includes(r.id),full=mode==='backup'&&current.length>=6
     return <div className="ma-option-row" key={r.id} data-option-state={state.kind}>
      <span className="ma-option-name"><strong>{r.label}{current[0]===r.id?' · 已配置首选':current.includes(r.id)?' · 已配置备用':''}</strong><small>{r.model} · {r.provider}</small></span>
      <span className={'ma-state '+state.kind}>{duplicate?'已在候选中':full?'已达6项':state.reason}</span>
-     <span className="ma-price">{r.free?'免费标记':'可能收费'}</span>
+     <span className="ma-price" data-sh-tone={r.free ? undefined : 'warning'}>{r.free?'免费标记':'可能收费'}</span>
      <button type="button" className="ma-select-route ma-secondary" aria-label={'选择 '+r.label+(mode==='backup'?' 为备用':!r.free?(mode==='shared'?' 为公共付费单线（不授权）':' 为单一付费线路并授权本任务'):' 为首选')} disabled={disabled||state.kind==='blocked'||duplicate||full} onClick={()=>onSelect(r,mode==='primary'&&!r.free&&state.kind==='conditional')}>{duplicate?'已添加':state.kind==='blocked'?'不可选':!r.free&&mode!=='backup'?(mode==='shared'?'设公共单线（不授权）':'确认此任务付费单线'):mode==='backup'?'添加备用':'选为首选'}</button>
     </div>})}
    {!list.length&&<div className="ma-empty" role="status">没有匹配的已配置模型。<button type="button" onClick={()=>{setQuery('');setProvider('');setFilter('all')}}>清除筛选</button></div>}
   </div>
-  <footer><span>{list.length} / {options.length} 个模型 · 只读取已有验证状态，不发起模型测试。</span>{manageModels&&<button type="button" className="ma-text-button" onClick={manageModels}>管理或验证模型</button>}</footer>
+  <footer><span>{options.length} 个已配置模型</span>{manageModels&&<button type="button" className="ma-text-button" onClick={manageModels}>管理或验证模型</button>}</footer>
  </section>
 }
 export function MailAiRoutingWorkspace({pref,options,disabled,onUpdate,onReload,manageModels}:{pref:Pref;options:RouteOption[];disabled:boolean;onUpdate:(task:AiTask,value:AiTaskPolicy|null)=>Promise<boolean>;onReload:()=>Promise<void>;manageModels:()=>void}){
@@ -72,7 +72,7 @@ export function MailAiRoutingWorkspace({pref,options,disabled,onUpdate,onReload,
       <button type="button" className="ma-secondary" aria-expanded={expanded===task} aria-controls={uid+'-'+task+'-routes'} disabled={blocked} onClick={()=>setExpanded(expanded===task?null:task)}>{backupCount?('备用 '+backupCount):'候选设置'}<ChevronDown size={14}/></button></div>
     </div>
     {expanded===task&&<section className="ma-task-detail" id={uid+'-'+task+'-routes'} aria-label={taskLabels[task]+'有序候选'}>
-     <div className="ma-detail-heading"><strong>已配置顺序 · {policy.routes.length}/6</strong><small>实际只尝试符合授权与能力的线路。</small></div>
+     <div className="ma-detail-heading"><strong>已配置顺序 · {policy.routes.length}/6</strong></div>
      {indexed.map(x=><div key={x.id} className="ma-candidate"><span className="ma-order">{x.index+1}</span><div><strong>{x.route?.label||'已移除的模型'}</strong><small>{x.route?.model||'保留的配置引用'} · {x.state.reason}</small></div>{!policy.inherit&&<div className="ma-reorder"><button type="button" className="ma-icon" aria-label={'上移 '+(x.route?.label||'已移除模型')} disabled={blocked||x.index===0} onClick={()=>void save(task,reorderRoutes(policy,x.index,-1))}><ArrowUp size={16}/></button><button type="button" className="ma-icon" aria-label={'下移 '+(x.route?.label||'已移除模型')} disabled={blocked||x.index===indexed.length-1} onClick={()=>void save(task,reorderRoutes(policy,x.index,1))}><ArrowDown size={16}/></button><button type="button" className="ma-icon" aria-label={'移除 '+(x.route?.label||'已移除模型')} disabled={blocked} onClick={()=>void save(task,{routes:policy.routes.filter(id=>id!==x.id),allowPaid:false})}><X size={16}/></button></div>}</div>)}
      <div className="ma-detail-actions">
       {policy.inherit&&<button type="button" className="ma-secondary" disabled={blocked} onClick={()=>void save(task,{routes:[...policy.routes],allowPaid:false})}>复制公共顺序为独立</button>}
@@ -81,7 +81,7 @@ export function MailAiRoutingWorkspace({pref,options,disabled,onUpdate,onReload,
       {(policy.inherit||policy.routes.length>0)&&<button type="button" className="ma-text-button" disabled={blocked} onClick={()=>void save(task,{routes:[],allowPaid:false})}>停用此任务</button>}
      </div>
      {(policy.allowPaid||paidAvailable)&&!policy.inherit&&task!=='mail_translation'&&<label className="ma-check"><input type="checkbox" checked={policy.allowPaid} disabled={blocked||(!policy.allowPaid&&(!paidAvailable||policy.fallback))} onChange={e=>void save(task,{routes:[...policy.routes],allowPaid:e.target.checked})}/> 明确允许此任务使用付费单线（{task==='mail_analysis'?'手工分析仍需确认，后台保持关闭':'每次执行仍需确认'}）</label>}
-     {currentPaid&&<small className="ma-hint">付费线路不能自动备用。选择免费首选后可以继续增加备用模型。</small>}
+     {currentPaid&&<small className="ma-hint">付费线路不支持自动备用。</small>}
     </section>}
     {isOpen&&<RoutePicker key={task+picker.mode} task={task} options={options} mode={picker.mode} current={policy.routes} disabled={blocked} onClose={closePicker} manageModels={manageModels} onSelect={(r,consent)=>{try{void save(task,picker.mode==='primary'?changePrimary(task,policy,r,consent===true):appendBackup(task,policy,r))}catch(e){setNotice(e instanceof Error?e.message:'无法更改线路')}}}/>}
    </article>})}

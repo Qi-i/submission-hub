@@ -347,7 +347,6 @@ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document
  width:auto!important;max-width:none!important;min-width:0;float:none!important
 }
 html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document-body p{line-height:1.55;margin:.2em 0 .52em}
-.mail-desk .am-source-render-note{font-size:.76rem;color:var(--am-muted);line-height:1.5;margin:.32rem 0}
 @media(max-width:700px){
  html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-command-header .am-controls{
  flex-wrap:nowrap!important

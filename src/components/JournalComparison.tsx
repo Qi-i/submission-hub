@@ -102,7 +102,7 @@ export default function JournalComparison({ journals, initialIds, onEdit }: Prop
 
   return <section className="journal-compare">
     <div className="journal-compare-head">
-      <div><h2><Scale size={17} /> 期刊横向比较</h2><p>混合 OA 分开显示订阅与开放获取两条路径；年发文量、自引率和审稿周期均同时保留来源与更新时间。</p></div>
+      <div><h2><Scale size={17} /> 期刊横向比较</h2></div>
       {selectedIds.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setSelectedIds([])}>清空选择</button>}
     </div>
 
@@ -119,6 +119,6 @@ export default function JournalComparison({ journals, initialIds, onEdit }: Prop
       })}</tbody>
     </table></div>}
 
-    {selected.length === 0 && journals.length > 0 && <div className="journal-compare-empty"><Scale size={34} /><b>选择 2–4 本期刊开始比较</b><span>建议优先比较同一研究方向下的主投与备选期刊。</span></div>}
+    {selected.length === 0 && journals.length > 0 && <div className="journal-compare-empty"><Scale size={34} /><b>选择 2–4 本期刊开始比较</b></div>}
   </section>
 }

@@ -85,6 +85,7 @@ const categories: Record<string, string> = {
   review_invite: '审稿邀请', submission_update: '投稿进展', editorial: '编辑往来',
   suspicious: '疑似风险', other: '其他',
 }
+const categoryTones: Record<string,string> = { review_invite: 'important', submission_update: 'accent', editorial: 'source', suspicious: 'warning' }
 const responseLabels: Record<string,string> = {
   pending: '待答复', accepted: '已接受', declined: '已拒绝', completed: '已完成',
 }
@@ -938,7 +939,6 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           <div className="am-managed-items">{folders.map(t=><span key={t.id}><i style={{background:t.color}}/>{t.name}<button type="button" title={'删除 '+t.name} onClick={()=>void deleteFolder(t)}><Trash2 size={13}/></button></span>)}</div>
         </section>
         <section><strong><Tag size={15}/>管理跨邮箱标签</strong>
-          <p>同一封邮件可以同时使用多个标签。</p>
           <div className="am-inline-create"><input value={labelNew} maxLength={28} placeholder="例如：重要、待回复、需要翻译" onChange={e=>setLabelNew(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void addLabel()}}/>
             <button type="button" disabled={!!busy||!labelNew.trim()} onClick={()=>void addLabel()}><Plus size={13}/>新建</button></div>
           <div className="am-managed-items">{labels.map(t=><span key={t.id}><i style={{background:t.color}}/>{t.name}<button type="button" title={'删除 '+t.name} onClick={()=>void deleteLabel(t)}><Trash2 size={13}/></button></span>)}</div>
@@ -947,7 +947,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
 
       {accounts.length===0&&<div className="am-onboarding">
         <div className="am-onboarding-icon"><MailCheck size={25}/></div>
-        <div><strong>先接入第一个学术邮箱</strong><p>在网页内配置 Coremail、QQ 或 126 邮箱。云端自动检查和独立保全垃圾邮件，不需要电脑常开。</p></div>
+        <div><strong>添加学术邮箱</strong></div>
         <button type="button" className="am-main-button" onClick={()=>{setWorkspace('accounts');setShowAdd(true)}}>添加邮箱 <ChevronRight size={16}/></button>
       </div>}
 
@@ -969,7 +969,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                 </div><time>{shortDate(m.received_at)}</time></div>
               <div className="am-msg-subject">{m.subject||'（无主题）'}</div>
               <p>{modelMailText(readableMailText(m.ai_summary||m.snippet))||'暂无预览'}</p>
-              <div className="am-msg-labels">{m.category!=='other'&&!m.virtual_folder_id&&categories[m.category]&&<span className={'am-chip am-cat-'+m.category}>{categories[m.category]}</span>}{(m.ai_priority??m.importance)>=2&&<span className="am-chip">重要</span>}{isSpam(m)&&<span className="am-chip am-spam">垃圾箱来源</span>}{m.deadline&&<span className="am-chip am-deadline"><Clock3 size={11}/>{m.deadline}</span>}{m.ai_category&&m.ai_category!=='other'&&m.ai_category!==m.category&&!m.virtual_folder_id&&<span className="am-chip am-ai-label">AI：{categories[m.ai_category]||m.ai_category}</span>}
+              <div className="am-msg-labels">{m.category!=='other'&&!m.virtual_folder_id&&categories[m.category]&&<span className={'am-chip am-cat-'+m.category} data-sh-tone={categoryTones[m.category]}>{categories[m.category]}</span>}{(m.ai_priority??m.importance)>=2&&<span className="am-chip" data-sh-tone="important">重要</span>}{isSpam(m)&&<span className="am-chip am-spam" data-sh-tone="warning">垃圾箱来源</span>}{m.deadline&&<span className="am-chip am-deadline" data-sh-tone="warning"><Clock3 size={11}/>{m.deadline}</span>}{m.ai_category&&m.ai_category!=='other'&&m.ai_category!==m.category&&!m.virtual_folder_id&&<span className="am-chip am-ai-label" data-sh-tone="accent">AI：{categories[m.ai_category]||m.ai_category}</span>}
               
               {m.virtual_folder_id&&folders.find(f=>f.id===m.virtual_folder_id)&&<span className="am-chip am-folder-chip"><Folder size={10}/>{folders.find(f=>f.id===m.virtual_folder_id)?.name}</span>}
               {(m.user_labels||[]).slice(0,3).map(tag=><span key={tag} className="am-chip am-user-tag">{tag}</span>)}
@@ -983,13 +983,13 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           onPointerDown={e=>pointerStart('outer',e)} onPointerMove={e=>pointerMove('outer',e)}
           onPointerUp={pointerStop} onPointerCancel={pointerStop} onKeyDown={e=>dividerKey('outer',e)}/>
         <article className="am-reader" ref={readerRef}>
-          {!active?<div className="am-reader-empty"><FileText size={28}/><strong>选择一封邮件</strong><span>查看正文、来源邮箱、审稿状态及投稿关联</span></div>:<>
+          {!active?<div className="am-reader-empty"><FileText size={28}/><strong>选择一封邮件</strong></div>:<>
             <button type="button" className="am-back" onClick={()=>setMobileDetail(false)}><ArrowLeft size={15}/> 返回列表</button>
             <div className="am-reader-top">
               {(active.category!=='other'&&categories[active.category]||isSpam(active))&&<div className="am-reader-heading-row">
                 <div className="am-reader-subtype">
-                  {active.category!=='other'&&categories[active.category]&&<span className={'am-chip am-cat-'+active.category}>{categories[active.category]}</span>}
-                  {isSpam(active)&&<span className="am-chip am-spam">原垃圾箱邮件</span>}
+                  {active.category!=='other'&&categories[active.category]&&<span className={'am-chip am-cat-'+active.category} data-sh-tone={categoryTones[active.category]}>{categories[active.category]}</span>}
+                  {isSpam(active)&&<span className="am-chip am-spam" data-sh-tone="warning">原垃圾箱邮件</span>}
                 </div>
 
               </div>}
@@ -1017,7 +1017,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                 {active.cloud_archive_path&&<button type="button" disabled={busy==='download'} onClick={()=>void downloadOriginal()}><Download size={14}/> EML</button>}
               </div>
             </div>
-            {active.deadline&&<div className="am-deadline-note"><Clock3 size={17}/> 相关截止日期：<strong>{active.deadline}</strong></div>}
+            {active.deadline&&<div className="am-deadline-note" data-sh-tone="warning"><Clock3 size={17}/> 截止日期：<strong>{active.deadline}</strong></div>}
             {(active.ai_category||active.ai_summary)&&<details className="am-supporting" key={'ai-'+active.id}><summary><Sparkles size={14}/>邮件分析</summary>
               {active.ai_category&&<p>建议分类：{categories[active.ai_category]||active.ai_category}</p>}
               {active.ai_summary&&<p>{readableMailText(active.ai_summary)}</p>}
@@ -1032,7 +1032,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
               {translationVisible&&translationLoading&&translationProgress&&<small role="status">已完成 {translationProgress.done}/{translationProgress.total} 段</small>}
               <div ref={innerRef} style={translationVisible?{'--am-original-width':(translationRatio*100).toFixed(2)+'%'} as CSSProperties:undefined}
                 className={translationVisible?'am-parallel-text'+(translationOnly?' am-translation-only':''):'am-single-text'}>
-                <div className="am-original-col"><strong>原文</strong><p className="am-source-render-note">已提取可读正文；图片不自动联网加载。图文原貌请在原邮箱查看，或下载可用的 EML 原件。</p>{bodyLoading?<p className="am-document-placeholder" role="status">正在读取邮件正文…</p>:displayBody?<MailDocument blocks={displayView.blocks}/>:<p>无可读取的正文</p>}{displayView.links.length>0&&<details className="am-document-links"><summary>原邮件链接 · {displayView.links.length}</summary>{displayView.links.map((l,i)=><a key={i} href={l.href} target="_blank" rel="noopener noreferrer nofollow">{l.label} ↗</a>)}</details>}</div>
+                <div className="am-original-col"><strong>原文</strong>{bodyLoading?<p className="am-document-placeholder" role="status">正在读取邮件正文…</p>:displayBody?<MailDocument blocks={displayView.blocks}/>:<p>无可读取的正文</p>}{displayView.links.length>0&&<details className="am-document-links"><summary>原邮件链接 · {displayView.links.length}</summary>{displayView.links.map((l,i)=><a key={i} href={l.href} target="_blank" rel="noopener noreferrer nofollow">{l.label} ↗</a>)}</details>}</div>
                 {translationVisible&&<div className="am-parallel-divider" role="separator" tabIndex={0}
                    aria-label="调整原文与译文宽度" aria-orientation="vertical"
                    aria-valuemin={25} aria-valuemax={70} aria-valuenow={Math.round(translationRatio*100)}
@@ -1177,7 +1177,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
             <div className="am-oauth-form">
               <button type="button" className="am-main-button" disabled={busy!==null}
                onClick={()=>void startOutlook(a)}>{busy==='oauth-'+a.id?'申请中…':'使用 Microsoft 账户授权'}</button>
-              <small>使用微软官方设备登录页完成一次授权；Entra/Azure 仅用于网站管理员首次注册应用，普通用户无需进入。</small>
+              <small>在微软设备登录页授权。</small>
             </div>
             <details className="am-oauth-help"><summary>高级设置 · Microsoft 公共应用客户端 ID</summary>
               <label>客户端 ID（站点管理员可统一配置；个人一般不用填写）
@@ -1210,7 +1210,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                 setImapPort(993);setSmtpPort(465);setImapSecurity('ssl');setSmtpSecurity('ssl')
               }}>学校公开指南备选（www.email）</button>
               <a href="https://www.cugb.edu.cn/yxsy" target="_blank" rel="noopener noreferrer">学校配置指南</a>
-              <small>已按学校公布的独立服务器地址预填；若 TLS 连接成功但认证失败，请检查完整邮箱用户名和客户端协议授权码。</small>
+              <small>认证失败时，请核对完整邮箱地址和客户端授权码。</small>
             </div>}
             {!!suggestions.length&&<div className="am-server-suggestions">{suggestions.map((s,i)=>
               <button type="button" key={s.type+s.host+i} onClick={()=>{
