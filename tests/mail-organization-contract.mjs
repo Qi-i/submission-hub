@@ -33,7 +33,7 @@ const checks=[
  ['on-demand translation has no artificial site quota',!translate.includes('mail_claim_ai_slot')&&translate.includes('mail_translation_chunks')],
  ['translation caches translated text',translate.includes("from('mail_translations').upsert")&&translate.includes('sourceHash')],
  ['original is preserved in translation columns',ui.includes('am-parallel-text')&&ui.includes('am-original-col')],
- ['manual translation does not run on message selection',ui.includes('onClick={()=>void runTranslation()}')],
+ ['manual translation remains explicitly initiated and automatic important mail stays server-gated',ui.includes('onClick={toggleComparison}')&&ui.includes('if(!translationError)void runTranslation()')&&ui.includes('capabilities.translate_only!==true')&&ui.includes("callFunction('mail-auto-translate',{action:'auto_important'")&&ui.includes('cached.eligible!==true')],
  ['note, folder, labels visually distinct',css.includes('.am-annotation-panel')&&css.includes('.am-user-tag')&&css.includes('.am-folder-chip')],
  ['mobile remains usable',css.includes('@media(max-width:700px)')&&css.includes('.am-brand-editor{grid-template-columns:1fr}')],
  ['collector resync never overwrites manual organization',!ingest.includes(".upsert(entries")&&ingest.includes('Only update remote folder/last-seen provenance')&&ingest.includes('last_seen_at:m.last_seen_at')],

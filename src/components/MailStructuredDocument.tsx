@@ -8,7 +8,7 @@ type LinkNode = {kind:'link',href:string,children:MailNode[]}
 type ImageNode = {kind:'image',asset_id:string,width:number,height:number}
 type MailNode = TextNode|ElementNode|LinkNode|ImageNode
 type PngAsset = {id:string,mime_type:'image/png',base64:string,width:number,height:number}
-export type SemanticMailDocument = {version:'mail-document-v1',origin:'mime'|'text',nodes:MailNode[],assets:PngAsset[]}
+export type SemanticMailDocument = {version:'mail-document-v1',origin:'mime'|'text',nodes:MailNode[],assets:PngAsset[],omitted_images?:number}
 const rec=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
 const dim=(value:unknown):value is number=>typeof value==='number'&&Number.isInteger(value)&&value>=2&&value<=4096
 const span=(value:unknown):number|undefined=>typeof value==='number'&&Number.isInteger(value)&&value>0&&value<=20?value:undefined
@@ -61,7 +61,7 @@ export function parseSemanticMailDocument(raw:unknown):SemanticMailDocument|null
    throw Error('tag')
   })
  }
- try{return {version:'mail-document-v1',origin:raw.origin,nodes:visit(raw.nodes,0),assets}}catch{return null}
+ try{return {version:'mail-document-v1',origin:raw.origin,nodes:visit(raw.nodes,0),assets,omitted_images:typeof raw.omitted_images==='number'&&Number.isInteger(raw.omitted_images)&&raw.omitted_images>0&&raw.omitted_images<=6000?raw.omitted_images:undefined}}catch{return null}
 }
 
 export function semanticMailText(doc:SemanticMailDocument):string{
