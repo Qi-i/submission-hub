@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { transformSync } from 'esbuild'
 
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8')
 const css = read('src/styles/semantic-reading.css')
@@ -16,7 +17,30 @@ assert.match(read('src/app-styles.ts'),/import '.\/styles\/semantic-reading\.css
 const mail = read('src/components/AcademicMailCenter.tsx')
 assert.doesNotMatch(mail,/am-source-render-note|已提取可读正文/)
 assert.match(mail,/messageSourceUrl\(selectedAccount,active\)/)
-assert.match(mail,/active\.cloud_archive_path&&<button[^\n]+downloadOriginal\(\)/)
+assert.doesNotMatch(mail,/am-source-render-note|downloadOriginal|>\s*EML\s*<|createSignedUrl\(active\.cloud_archive_path/)
+assert.match(mail,/active\.cloud_archive_path&&<button[^\n]+openFullOriginal\(\)/)
+assert.match(mail,/action:'read_body',message_id:id/)
+assert.match(mail,/setFullOriginal\(\{id,view:/)
+assert.match(mail,/body_format!=='mail-visible-v2'/)
+assert.match(mail,/safeMailUrl\(item.href\)/)
+assert.match(mail,/href=\{selectedSource.href\} target="_blank" rel="noopener noreferrer"/)
+assert.match(mail,/\{selectedSource.label\}/)
+assert.match(read('supabase/functions/mail-cloud-collector/outlook.ts'),/safeGraphWebLink\(item.webLink\)/)
+assert.match(read('supabase/functions/mail-cloud-collector/outlook.ts'),/graph_message_id:item.id/)
+assert.match(read('supabase/functions/mail-cloud-collector/outlook.ts'),/webmail_url:link/)
+// Exercise the actual link-selection helper, not a duplicated implementation.
+const linkModule=await import('data:text/javascript;base64,'+Buffer.from(transformSync(read('src/lib/mail-source-link.ts'),{loader:'ts',format:'esm'}).code).toString('base64'))
+const account={provider:'outlook',address:'synthetic@outlook.com'}
+const resolveLink=(webmail_url,graph_message_id='synthetic-id',a=account)=>linkModule.messageSourceUrl(a,{extraction:{webmail_url,graph_message_id}})
+const original='https://outlook.office365.com/owa/?ItemID=AAMk123%3D&exvsurl=1&viewmodel=ReadMessageItem'
+assert.deepEqual(resolveLink(original),{href:original,label:'查看原邮件'})
+assert.deepEqual(resolveLink('https://outlook.live.com/mail/0/inbox/id/ABC'),{href:'https://outlook.live.com/mail/0/inbox/id/ABC',label:'查看原邮件'})
+for(const value of ['https://outlook.office.com/mail/','https://outlook.office.com/redirect?ItemID=A','https://outlook.office.com.evil.invalid/owa/?ItemID=A','http://outlook.office.com/owa/?ItemID=A','https://someone:pass@outlook.office.com/owa/?ItemID=A','https://outlook.office.com:444/owa/?ItemID=A','javascript:alert(1)','https://outlook.office.com/owa/?ItemID=']){
+  assert.deepEqual(resolveLink(value),{href:'https://outlook.live.com/mail/',label:'打开原邮箱'})
+}
+assert.equal(resolveLink(original,'').label,'打开原邮箱')
+assert.deepEqual(resolveLink(original,'synthetic-id',{provider:'qq',address:'synthetic@qq.com'}),{href:'https://mail.qq.com/',label:'打开原邮箱'})
+assert.equal(resolveLink(null,'synthetic-id',{provider:'other',address:'synthetic@unknown.invalid'}),null)
 assert.match(mail,/data-sh-tone="important">重要/)
 assert.match(mail,/data-sh-tone=\{categoryTones\[m.category\]\}/)
 assert.match(mail,/data-sh-tone="warning"><Clock3/)

@@ -2,7 +2,7 @@ import {mailProblem, activeMailLease} from '../../supabase/functions/_shared/mai
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PtrEvent, type KeyboardEvent as KeyEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import {
-  AlertCircle, Archive, ArrowLeft, Check, ChevronRight, Clock3, Download,
+  AlertCircle, Archive, ArrowLeft, Check, ChevronRight, Clock3,
   FileText, Inbox, Link2, Mail, MailCheck, Plus, RefreshCw, Search, Settings2,
   ShieldCheck, Sparkles, KeyRound, Copy, ExternalLink, CheckCircle2, Folder, Tag, Languages, StickyNote, Trash2, X
 } from 'lucide-react'
@@ -13,6 +13,7 @@ import './AcademicMailCenter.css'
 import './mail-workspace.css'
 import './MailSettingsCompact.css'
 import {readableMailText,readableMailView,stripMailDisplayArtifacts} from '../lib/mail-visible'
+import {messageSourceUrl,webmailHome} from '../lib/mail-source-link'
 import {sensitiveMail,isChineseMail,modelMailText,mailLinkParts,safeMailUrl} from '../../supabase/functions/_shared/mail-readable.mjs'
 
 type Account = {
@@ -109,32 +110,6 @@ const providerLabels: Record<string,string> = {
   other: '自定义 IMAP / SMTP',
   coremail: 'Coremail', qq: 'QQ 邮箱', '126': '126 邮箱',
   gmail: 'Gmail', outlook: 'Outlook',
-}
-const webmailHome=(account:Account):string|null=>{
- const address=account.address.toLowerCase()
- if(account.provider==='qq')return 'https://mail.qq.com/'
- if(account.provider==='126')return 'https://mail.126.com/'
- if(account.provider==='gmail')return 'https://mail.google.com/mail/?authuser='+encodeURIComponent(account.address)
- if(account.provider==='outlook')return /@(?:[a-z0-9.-]*onmicrosoft\.com|[a-z0-9.-]*edu\.[a-z]+)$/i.test(address)
-   ?'https://outlook.office.com/mail/':'https://outlook.live.com/mail/'
- if(address.endsWith('@email.cugb.edu.cn'))return 'https://www.email.cugb.edu.cn/coremail/index.jsp?nodetect=true'
- if(address.endsWith('@xju.edu.cn'))return 'https://mail.xju.edu.cn/coremail/index.jsp'
- if(address.endsWith('@mail.cugb.edu.cn'))return 'https://mail.cugb.edu.cn/'
- return null
-}
-const messageSourceUrl=(account:Account,message:Message):string|null=>{
- if(account.provider==='outlook'){
-  const raw=message.extraction?.webmail_url
-  if(typeof raw==='string'){
-   try{
-    const u=new URL(raw)
-    if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&
-       ['outlook.office.com','outlook.live.com','outlook.office365.com'].includes(u.hostname.toLowerCase()))
-     return u.href
-   }catch{}
-  }
- }
- return webmailHome(account)
 }
 const niceDate = (date?: string | null) => date
   ? new Date(date).toLocaleString('zh-CN', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -445,6 +420,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const sameLanguage=translationLang==='zh'&&isChineseMail(displayBody)
   const isSecurityMail=sensitiveMail(active?.subject,displayBody)
   const selectedAccount=useMemo(()=>accounts.find(a=>a.id===active?.account_id),[accounts,active])
+  const selectedSource=useMemo(()=>selectedAccount&&active?messageSourceUrl(selectedAccount,active):null,[selectedAccount,active])
   const suggestedPaper = useMemo(()=>{
     if(!active?.extraction?.manuscript_no||active.paper_id)return null
     const target=String(active.extraction.manuscript_no).trim().toLowerCase()
@@ -751,19 +727,6 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       if(job===translationJob.current)setTranslationLoading(false)
     }
   }
-    const downloadOriginal=async()=>{
-    if(!active?.cloud_archive_path)return
-    const prefix=userId+'/'+active.account_id+'/'
-    if(!active.cloud_archive_path.startsWith(prefix)||!/^[a-f0-9]{64}\.eml$/i.test(active.cloud_archive_path.slice(prefix.length))||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(active.account_id)){setError('邮件归档地址无效');return}
-    setBusy('download')
-    try{
-      const {data,error:downloadError}=await supabase.storage.from('mail-originals')
-        .createSignedUrl(active.cloud_archive_path,120)
-      if(downloadError||!data?.signedUrl)throw new Error(downloadError?.message||'无法访问私有归档文件')
-      window.open(data.signedUrl,'_blank','noopener,noreferrer')
-    }catch(e){setError(e instanceof Error?e.message:String(e))}
-    finally{setBusy(null)}
-  }
     const savePref=async(change:Partial<MailSettings>):Promise<boolean>=>{
     if(prefSaveLock.current===userId)return false
     prefSaveLock.current=userId
@@ -1001,7 +964,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                 <div><dt>来源邮箱</dt><dd>{selectedAccount?.address||'未知'} · {active.first_folder}</dd></div>
                 <div><dt>保存方式</dt><dd>{active.storage_tier==='index'?'仅索引':active.storage_tier==='text'?'正文 · 不存附件':active.cloud_archive_path?'完整原文归档':'正文记录'}</dd></div>
               </dl></details>
-              {selectedAccount&&messageSourceUrl(selectedAccount,active)&&<a className="am-source-webmail" href={messageSourceUrl(selectedAccount,active)||undefined} target="_blank" rel="noopener noreferrer"><ExternalLink size={13}/> 原邮箱</a>}
+              {selectedSource&&<a className="am-source-webmail" href={selectedSource.href} target="_blank" rel="noopener noreferrer"><ExternalLink size={13}/> {selectedSource.label}</a>}
                           <div className="am-reader-actions" aria-label="阅读操作">
                 <button type="button" className="am-reader-focus-toggle"
                   aria-pressed={readerFocus} onClick={()=>setReaderFocus(value=>!value)}
@@ -1014,7 +977,6 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                 {translation&&<button type="button" aria-pressed={translationOnly} onClick={()=>setTranslationOnly(v=>!v)}>{translationOnly?'双栏':'只看译文'}</button>}</>}
                 <button type="button" disabled={!active.sender_address} onClick={()=>compose(true)}>回复</button>
                 {active.cloud_archive_path&&<button type="button" disabled={fullLoading||fullOriginal?.id===active.id} onClick={()=>void openFullOriginal()}>{fullLoading?'读取中…':fullOriginal?.id===active.id?'完整原文':'查看完整原文'}</button>}
-                {active.cloud_archive_path&&<button type="button" disabled={busy==='download'} onClick={()=>void downloadOriginal()}><Download size={14}/> EML</button>}
               </div>
             </div>
             {active.deadline&&<div className="am-deadline-note" data-sh-tone="warning"><Clock3 size={17}/> 截止日期：<strong>{active.deadline}</strong></div>}
@@ -1116,7 +1078,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
             {a.provider==='outlook'&&['error','not_configured'].includes(a.cloud_state)&&
              <button type="button" className="ms-control ms-control-primary" disabled={busy!==null} onClick={()=>openConnection(a)}>
               <KeyRound size={14}/>Microsoft 授权</button>}
-            {home&&<a className="ms-control" href={home} target="_blank" rel="noopener noreferrer" title="在邮箱服务商官方网站查看原始邮件">原邮箱 <ExternalLink size={13}/></a>}
+            {home&&<a className="ms-control" href={home} target="_blank" rel="noopener noreferrer">打开原邮箱 <ExternalLink size={13}/></a>}
             <button type="button" className="ms-control" onClick={()=>{setDetailAccountId(a.id);setSetupId(null);setOauthPanelId(null);setBrandEditing(null);setConnectionResults({})}}><Settings2 size={14}/> 设置</button>
            </div>
           </article>

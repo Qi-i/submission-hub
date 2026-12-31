@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8')
 const ui=read('src/components/AcademicMailCenter.tsx')
+const sourceLinks=read('src/lib/mail-source-link.ts')
 const settings=read('src/components/MailPersonalization.tsx')
 const translator=read('supabase/functions/mail-translate/index.ts')
 const chunkSchema=read('supabase/042_mail_resumable_translation.sql')
@@ -55,7 +56,7 @@ const tests=[
  ['Per-account dialog does not inherit two-column grid',uiStyles.includes('.am-account-dialog .am-account-list')&&uiStyles.includes('grid-template-columns:minmax(0,1fr)')],
  ['Mail progress shows archive totals, last additions and historical backfill',ui.includes("mail_account_progress")&&ui.includes("archived_count")&&ui.includes("last_added_at")&&ui.includes("history_complete")],
  ['No remote image previews or untrusted markup; explicit safe links only',!ui.includes('src={account.logo_url}')&&ui.includes('readableMailView(activeBody')&&ui.includes('rel="noopener noreferrer nofollow"')&&!ui.includes('dangerouslySetInnerHTML')],
- ['Source mailbox opens trusted webmail',ui.includes('webmailHome')&&ui.includes('https://mail.google.com/mail/')&&ui.includes('https://outlook.live.com/mail/')&&ui.includes('https://mail.qq.com/')],
+ ['Source mailbox opens trusted webmail and only labels stored message-shaped Graph links as original',ui.includes('webmailHome')&&ui.includes('selectedSource.href')&&ui.includes('selectedSource.label')&&sourceLinks.includes('https://mail.google.com/mail/')&&sourceLinks.includes('https://outlook.live.com/mail/')&&sourceLinks.includes('https://mail.qq.com/')&&sourceLinks.includes('graph_message_id')&&sourceLinks.includes("label: '查看原邮件'")&&sourceLinks.includes("label: '打开原邮箱'")],
  ['Storage policy archives only academic priority and minimizes bulk mail',collector.includes('mailStoragePolicy')&&collector.includes('BODY.PEEK[HEADER]')&&collector.includes('storage_tier:mode')&&read('supabase/functions/mail-cloud-collector/storage-policy.ts').includes("tier:'index'")],
  ['Outlook Graph classifies before full MIME download',read('supabase/functions/mail-cloud-collector/outlook.ts').includes("mailStoragePolicy('outlook'")],
  ['NetEase 126 IMAP declares client identity before mailbox access',collector.includes("imap.cmd('ID (\"name\" \"Submission Hub\"")&&cfg.includes('A003 ID (')&&cfg.includes('A004 EXAMINE "INBOX"')],
