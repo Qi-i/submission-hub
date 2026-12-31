@@ -161,6 +161,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const manualComparison=useRef<string|null>(null),autoAttempts=useRef(new Set<string>())
   const [translationError,setTranslationError]=useState('')
   const [plainTranslateAvailable,setPlainTranslateAvailable]=useState(false)
+  const [translationStatus,setTranslationStatus]=useState<'retry_required'|'needs_review'|'pending'|'continue'|null>(null)
   const [brandEditing,setBrandEditing] = useState<string|null>(null)
   const [brandShort,setBrandShort] = useState('')
   const [brandSymbol,setBrandSymbol] = useState('')
@@ -393,11 +394,11 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     translationJob.current++
     fullJob.current++;fullFetchInFlight.current=null;setFullOriginal(null);setFullLoading(false)
     translationInFlight.current=null;translationResult.current=null;manualComparison.current=null
-    setTranslationLoading(false);setTranslationProgress(null);setTranslation(null);setTranslationError('');setPlainTranslateAvailable(false)
+    setTranslationLoading(false);setTranslationProgress(null);setTranslation(null);setTranslationError('');setPlainTranslateAvailable(false);setTranslationStatus(null)
     setTranslationVisible(false);setTranslationOnly(false)
     return ()=>{translationJob.current++}
   },[selected,userId])
-  const stopTranslation=()=>{translationJob.current++;translationInFlight.current=null;translationResult.current=null;setTranslationLoading(false);setTranslationProgress(null);setTranslation(null);setTranslationError('');setPlainTranslateAvailable(false)}
+  const stopTranslation=()=>{translationJob.current++;translationInFlight.current=null;translationResult.current=null;setTranslationLoading(false);setTranslationProgress(null);setTranslation(null);setTranslationError('');setPlainTranslateAvailable(false);setTranslationStatus(null)}
   useEffect(()=>{
     setBodyReady(null)
     if(!selected){setActiveBody('');setBodyLoading(false);return}
@@ -722,7 +723,21 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     })()
     return ()=>{cancelled=true;if(fullFetchInFlight.current===job){fullFetchInFlight.current=null;fullJob.current++;setFullLoading(false)}}
   },[userId,selected,bodyReadyForSelection,active?.cloud_archive_path])
-  const runTranslation=async(target:'zh'|'en'=translationLang,plain=false)=>{
+  const showRecoveryStatus=(status:unknown)=>{
+    if(status==='retry_required'){setTranslationStatus('retry_required');setTranslationError('翻译未发送，请重试。');return true}
+    if(status==='needs_review'){setTranslationStatus('needs_review');setTranslationError('翻译结果未确认。');return true}
+    if(status==='pending'){setTranslationStatus('pending');setTranslationError('译文处理中，可稍后查看。');return true}
+    return false
+  }
+  const acceptDocumentResult=(r:any,key:string)=>{
+    if(!r.complete||!['cached','translated'].includes(r.status)||typeof r.translation!=='string'||!r.translation.trim()||typeof r.source_hash!=='string'||!(/^[a-f0-9]{64}$/i.test(r.source_hash)))return false
+    translationResult.current=key
+    setTranslationStatus(null);setTranslationError('')
+    setTranslation({translated_text:r.translation,source_hash:r.source_hash,model_name:'Translate',
+      document_hash:typeof r.document_hash==='string'?r.document_hash:undefined,translation_map:r.translation_map})
+    return true
+  }
+  const runTranslation=async(target:'zh'|'en'=translationLang,plain=false,retryDocument=false)=>{
     if(!active||!bodyReadyForSelection||bodyLoading||fullLoading||fullFetchInFlight.current!==null||!displayBody||(target==='zh'&&isChineseMail(displayBody)))return
     const context=translationContext
     const key=JSON.stringify([context,target])
@@ -732,26 +747,26 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     translationResult.current=null
     const isCurrent=()=>job===translationJob.current&&translationContextRef.current===context
     const id=active.id,lang=target,useOriginal=fullOriginal?.id===id
-    setTranslation(null);setTranslationLoading(true);setTranslationProgress(null);setTranslationError('');setPlainTranslateAvailable(false)
-    let completedAny=false
+    setTranslation(null);setTranslationLoading(true);setTranslationProgress(null);setTranslationError('');setPlainTranslateAvailable(false);setTranslationStatus(null)
+    let completedAny=false,structuredSent=false
     try{
-      if(currentDocument&&!plain){
+      if((currentDocument||retryDocument)&&!plain){
         let capabilities
-        try{capabilities=await callFunction('mail-auto-translate',{action:'capabilities'})}catch{if(!isCurrent())return;setPlainTranslateAvailable(true);throw Error('图文翻译暂不可用')}
+        try{capabilities=await callFunction('mail-auto-translate',{action:'capabilities'})}catch{if(!isCurrent())return;if(retryDocument)setTranslationStatus('retry_required');else setPlainTranslateAvailable(true);throw Error('图文翻译暂不可用')}
         if(!isCurrent())return
-        if(capabilities.schema!==1||capabilities.translate_only!==true||capabilities.manual_document!==true){setPlainTranslateAvailable(true);throw Error('图文翻译暂不可用')}
+        if(capabilities.schema!==1||capabilities.translate_only!==true||capabilities.manual_document!==true||(retryDocument&&capabilities.retry_document!==true)){if(retryDocument)setTranslationStatus('retry_required');else setPlainTranslateAvailable(true);throw Error('图文翻译暂不可用')}
         for(let attempts=0;attempts<100;attempts++){
           if(!isCurrent())return
-          const r=await callFunction('mail-auto-translate',{action:'manual_document',message_id:id,target_language:lang})
+          structuredSent=true
+          const r=await callFunction('mail-auto-translate',{action:retryDocument?'retry_document':'manual_document',message_id:id,target_language:lang})
+          structuredSent=false
           if(!isCurrent())return
-          if(r.complete&&typeof r.translation==='string'&&typeof r.source_hash==='string'&&/^[a-f0-9]{64}$/i.test(r.source_hash)){
-            translationResult.current=key
-            setTranslation({translated_text:r.translation,source_hash:r.source_hash,model_name:'Translate',
-              document_hash:typeof r.document_hash==='string'?r.document_hash:undefined,translation_map:r.translation_map})
-            return
-          }
-          if(r.status==='ineligible'&&r.manual_plain_available===true){setPlainTranslateAvailable(true);throw Error('此邮件需使用正文翻译')}
-          if(r.status!=='pending'||r.more!==true)throw Error('图文翻译暂未完成，请重试')
+          if(acceptDocumentResult(r,key))return
+          if(r.status==='ineligible'&&r.manual_plain_available===true&&!retryDocument){setPlainTranslateAvailable(true);throw Error('此邮件需使用正文翻译')}
+          if(r.status==='pending'&&r.more===true){
+            if(retryDocument){setTranslationStatus('continue');setTranslationError('部分译文已完成，继续翻译。');return}
+          }else if(showRecoveryStatus(r.status))return
+          else throw Error('图文翻译暂未完成，请重试')
           await new Promise<void>(resolve=>window.setTimeout(resolve,1500))
         }
         throw Error('图文翻译尚未完成，可重试')
@@ -783,10 +798,27 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       }
       throw Error('段落过多，请重试以续传')
     }catch(e){
-      if(isCurrent())setTranslationError((e instanceof Error?e.message:String(e))+(completedAny?'；可续传':''))
+      if(isCurrent()){if(structuredSent)showRecoveryStatus('needs_review');else setTranslationError((e instanceof Error?e.message:String(e))+(completedAny?'；可续传':''))}
     }finally{
       if(isCurrent()){translationInFlight.current=null;setTranslationLoading(false)}
     }
+  }
+  // User-requested read-only verification for a pending/uncertain dispatch.
+  // This does not call a provider, even when no translation is found.
+  const checkCachedDocument=async()=>{
+    if(!active||!bodyReadyForSelection||!displayBody||translationInFlight.current!==null)return
+    const context=translationContext,key=JSON.stringify([context,translationLang]),job=++translationJob.current
+    translationInFlight.current=key;setTranslationLoading(true)
+    const valid=()=>job===translationJob.current&&translationContextRef.current===context
+    try{
+      const cap=await callFunction('mail-auto-translate',{action:'capabilities'})
+      if(!valid()||cap.schema!==1||cap.translate_only!==true||cap.manual_document!==true)return
+      const r=await callFunction('mail-auto-translate',{action:'cached_document',message_id:active.id,target_language:translationLang})
+      if(!valid())return
+      if(acceptDocumentResult(r,key))return
+      if(!showRecoveryStatus(r.status))setTranslationError('暂未获取译文。')
+    }catch{if(valid())setTranslationError('暂未获取译文。')}
+    finally{if(valid()){translationInFlight.current=null;setTranslationLoading(false)}}
   }
   const toggleComparison=()=>{
     if(fullFetchInFlight.current!==null)return
@@ -809,19 +841,13 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     let cancelled=false,started:number|null=null
     const stillSelected=()=>!cancelled&&translationContextRef.current===context
     const canStart=()=>stillSelected()&&manualComparison.current!==context&&translationInFlight.current===null&&translationResult.current!==key
-    const accept=(r:any)=>{
-      if(!r.complete||!['cached','translated'].includes(r.status)||typeof r.translation!=='string'||!r.translation.trim()||typeof r.source_hash!=='string'||!(/^[a-f0-9]{64}$/i.test(r.source_hash)))return false
-      translationResult.current=key
-      setTranslation({translated_text:r.translation,source_hash:r.source_hash,model_name:'Translate',document_hash:typeof r.document_hash==='string'?r.document_hash:undefined,translation_map:r.translation_map})
-      return true
-    }
     void (async()=>{
       try{
         const capabilities=await callFunction('mail-auto-translate',{action:'capabilities'})
         if(!canStart()||capabilities.schema!==1||capabilities.translate_only!==true||capabilities.cache_lookup!==true)return
         const cached=await callFunction('mail-auto-translate',{action:'cached_translation',message_id:id,target_language:'zh'})
         if(!canStart())return
-        if(accept(cached)){setTranslationVisible(true);setTranslationOnly(false);return}
+        if(acceptDocumentResult(cached,key)||showRecoveryStatus(cached.status)){setTranslationVisible(true);setTranslationOnly(false);return}
         if(capabilities.auto_important!==true||cached.status!=='miss'||cached.eligible!==true||!globalThis.crypto?.subtle)return
         // Hash the scope before retaining it: no mail text is kept in a cross-message list.
         const bytes=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
@@ -835,10 +861,10 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         setTranslationVisible(true);setTranslationOnly(false)
         const result=await callFunction('mail-auto-translate',{action:'auto_important',message_id:id,target_language:'zh'})
         if(!stillSelected()||started!==translationJob.current)return
-        if(!accept(result))setTranslationError(result.status==='pending'?'译文处理中，可稍后查看。':'暂未获取译文，可手动重试。')
+        if(!acceptDocumentResult(result,key)&&!showRecoveryStatus(result.status))showRecoveryStatus('needs_review')
       }catch{
         // Unavailable/old backend or cache failure must never fall back to manual/paid translation.
-        if(started!==null&&stillSelected()&&started===translationJob.current)setTranslationError('自动翻译暂未完成，可手动重试。')
+        if(started!==null&&stillSelected()&&started===translationJob.current){setTranslationStatus('needs_review');setTranslationError('翻译结果未确认。')}
       }finally{
         if(started!==null&&stillSelected()&&started===translationJob.current){translationInFlight.current=null;setTranslationLoading(false)}
       }
@@ -1091,7 +1117,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                 </button>
                 <button type="button" aria-pressed={translationVisible} disabled={!bodyReadyForSelection||bodyLoading||fullLoading} onClick={toggleComparison}><Languages size={14}/>对照</button>
                 {translationVisible&&<><label className="am-lang-label"><select aria-label="译文语言" value={translationLang} onChange={e=>changeTranslationLanguage(e.target.value as 'zh'|'en')}><option value="zh">中文</option><option value="en">English</option></select></label>
-                {!currentTranslation&&!sameLanguage&&<button type="button" disabled={translationLoading||bodyLoading||!displayBody} onClick={()=>void runTranslation(translationLang,plainTranslateAvailable)}>{translationLoading?'翻译中…':plainTranslateAvailable?'翻译正文':translationError?'重试翻译':isSecurityMail?'遮蔽后翻译':'翻译此邮件'}</button>}
+                {!currentTranslation&&!sameLanguage&&<button type="button" disabled={translationLoading||bodyLoading||!displayBody} onClick={()=>translationStatus==='pending'||translationStatus==='needs_review'?void checkCachedDocument():void runTranslation(translationLang,plainTranslateAvailable,translationStatus==='retry_required')}>{translationLoading?'翻译中…':translationStatus==='pending'||translationStatus==='needs_review'?'查看译文':translationStatus==='continue'?'继续翻译':plainTranslateAvailable?'翻译正文':translationError?'重试翻译':isSecurityMail?'遮蔽后翻译':'翻译此邮件'}</button>}
                 {currentTranslation&&<button type="button" aria-pressed={translationOnly} onClick={()=>setTranslationOnly(v=>!v)}>{translationOnly?'双栏':'只看译文'}</button>}</>}
                 <button type="button" disabled={!active.sender_address} onClick={()=>compose(true)}>回复</button>
                 {active.cloud_archive_path&&<button type="button" disabled={fullLoading||fullOriginal?.id===active.id} onClick={()=>void openFullOriginal()}>{fullLoading?'读取中…':fullOriginal?.id===active.id?'完整原文':'查看完整原文'}</button>}
@@ -1119,7 +1145,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                    onPointerDown={e=>pointerStart('inner',e)} onPointerMove={e=>pointerMove('inner',e)}
                    onPointerUp={pointerStop} onPointerCancel={pointerStop} onKeyDown={e=>dividerKey('inner',e)}/>}
                  {translationVisible&&<div className="am-translation-col"><strong>译文 · {translationLang==='zh'?'中文':'English'} {currentTranslation?.redacted?'· 已隐藏敏感信息':currentTranslation?.unchangedLanguage?'· 原文语言一致':currentTranslation?.model_name?'· '+currentTranslation.model_name:''}</strong>
-                  {currentTranslation&&currentMap&&currentDocument?<MailStructuredDocument document={currentDocument} mapping={currentMap}/>:currentTranslation?.translated_text?<MailDocument blocks={readableMailView(modelMailText(readableMailText(currentTranslation.translated_text))).blocks}/>:<p role={translationError?'alert':'status'}>{currentTranslation?.unchangedLanguage?'原文语言一致，无需翻译':sameLanguage?'原文已是中文，无需翻译':translationLoading?'正在翻译邮件…':translationError||'等待翻译'}</p>}</div>}
+                  {currentTranslation&&currentMap&&currentDocument?<MailStructuredDocument document={currentDocument} mapping={currentMap}/>:currentTranslation?.translated_text?<MailDocument blocks={readableMailView(modelMailText(readableMailText(currentTranslation.translated_text))).blocks}/>:<p role={translationError&&translationStatus!=='pending'&&translationStatus!=='continue'?'alert':'status'}>{currentTranslation?.unchangedLanguage?'原文语言一致，无需翻译':sameLanguage?'原文已是中文，无需翻译':translationLoading?'正在翻译邮件…':translationError||'等待翻译'}</p>}</div>}
               </div>
             </div>
             <details key={'tools-'+active.id} className="am-supporting"><summary><Folder size={14}/> 整理、备注与关联投稿</summary>
