@@ -1,5 +1,5 @@
 import {createInlinePngResolver} from './mail-inline-png.mjs'
-import {sanitizeInlinePng} from './mail-png-safe.mjs'
+import {sanitizeInlinePng,transcodeInlineJpeg} from './mail-png-safe.mjs'
 import {safeMailUrl,mailLinkParts,modelMailText,isChineseMail} from './mail-readable.mjs'
 export const DOCUMENT_VERSION='mail-document-v1'
 const omitted=new Set('head title style script noscript template iframe frame svg math audio video object embed form input button select textarea canvas base link meta'.split(' '))
@@ -9,8 +9,8 @@ const attrs=n=>Object.fromEntries((n.attrs||[]).map(a=>[a.name.toLowerCase(),a.v
 const MAX_HTML=1000000,MAX_NODES=6000,MAX_TEXT=100000,MAX_DEPTH=48
 const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
 // Root can never contain raw HTML, CSS, event handlers, original cid IDs or remote src.
-export async function documentFromMime(parse,parsed,fallback=''){
-  const resolver=createInlinePngResolver(parsed?.attachments), hiddenClasses=new Set(),hiddenIds=new Set()
+export async function documentFromMime(parse,parsed,fallback='',decodeJpeg=null){
+  const resolver=createInlinePngResolver(parsed?.attachments,{allowJpeg:typeof decodeJpeg==='function'}), hiddenClasses=new Set(),hiddenIds=new Set()
   let textCount=0,nodeCount=0,id=0
   const count=()=>{if(++nodeCount>MAX_NODES)throw Error('document_node_limit')}
   const textNodes=(value,inLink=false)=>{
@@ -55,9 +55,10 @@ export async function documentFromMime(parse,parsed,fallback=''){
   }catch{nodes=null}
   if(!nodes){id=0;textCount=0;nodeCount=0;nodes=asText(parsed?.text||fallback)}
   const assets=[]
+  let imageBytes=0
   if(origin==='mime')for(const a of resolver.assets()){
-    const safe=await sanitizeInlinePng(a)
-    if(safe){assets.push({id:a.key,mime_type:'image/png',base64:b64(safe),width:a.width,height:a.height})}
+    const safe=a.mimeType==='image/jpeg'?await transcodeInlineJpeg(a,decodeJpeg):await sanitizeInlinePng(a)
+    if(safe&&imageBytes+safe.length<=2*1024*1024){imageBytes+=safe.length;assets.push({id:a.key,mime_type:'image/png',base64:b64(safe),width:a.width,height:a.height})}
   }
   const byId=new Map(assets.map(a=>[a.id,a]))
   function resolveNodes(items){return items.flatMap(n=>n.kind==='image'?(byId.has(n.asset_id)?[{...n,width:byId.get(n.asset_id).width,height:byId.get(n.asset_id).height}]:[]):[n.children?{...n,children:resolveNodes(n.children)}:n])}
