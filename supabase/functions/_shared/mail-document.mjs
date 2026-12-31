@@ -111,7 +111,11 @@ export function prepareDocumentTranslation(document,subject,lang,redact,unchange
  if(typeof redact!=='function'||typeof unchanged!=='function')throw Error('verified_translation_policy_required')
  const nodes=[];const visit=items=>items.forEach(n=>n.kind==='text'?nodes.push(n):n.children&&visit(n.children))
  visit(document.nodes)
- const split=nodes.map(n=>n.text), variants=['\n',''].map(separator=>({separator,raw:split.join(separator)}))
+ const split=nodes.map(n=>n.text)
+ const blockTags=new Set('p div blockquote h1 h2 h3 h4 h5 h6 table tbody thead tfoot tr td th ul ol li pre hr br'.split(' '))
+ const stream=(items,values,sep)=>items.map(n=>n.kind==='text'?values.get(n.id)||'':n.children?(blockTags.has(n.tag)?'\n'+stream(n.children,values,sep)+'\n':stream(n.children,values,sep)):'').join(sep)
+ const rawValues=new Map(nodes.map(n=>[n.id,n.text]))
+ const variants=['\n',''].map(separator=>({separator,raw:stream(document.nodes,rawValues,separator)}))
  const full=variants.map(v=>redact(subject,v.raw))
  // Guarded OTP/password carriers retain the current verified whole-body v11 path.
  if(full.some(r=>r.guarded||r.omitted_segments>0))return {mode:'legacy',reason:'credential_context'}
@@ -125,7 +129,8 @@ export function prepareDocumentTranslation(document,subject,lang,redact,unchange
  // Any cross-node credential transformation differs and falls back closed.
  if(full.some(r=>r.redacted)||perNode.some(r=>r.redacted)){
   const comparable=s=>s.replaceAll('⟦敏感信息已隐藏⟧','').replace(/\s+/gu,'')
-  if(variants.some((v,i)=>comparable(full[i].text)!==comparable(perNode.map(r=>r.text).join(v.separator))))return {mode:'legacy',reason:'cross_node_redaction'}
+  const safeValues=new Map(nodes.map((n,i)=>[n.id,perNode[i].text]))
+  if(variants.some((v,i)=>comparable(full[i].text)!==comparable(stream(document.nodes,safeValues,v.separator))))return {mode:'legacy',reason:'cross_node_redaction'}
  }
  const permitted=new Map(nodes.map((n,i)=>[n.id,!perNode[i].redacted]))
  const clone=items=>items.map(n=>n.kind==='text'?{...n,translate:n.translate&&permitted.get(n.id)}:n.children?{...n,children:clone(n.children)}:n)
