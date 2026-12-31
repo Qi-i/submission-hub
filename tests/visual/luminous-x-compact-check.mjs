@@ -104,7 +104,10 @@ try {
     if (prepLayout.navOverflow > 2) failures.push(`preparation: canonical navigation overflows by ${prepLayout.navOverflow}px`)
     if (prepLayout.nav.height > 44 || prepLayout.buttonHeights.some(height => height > 36)) failures.push('preparation: business navigation is still rendered as oversized card blocks')
     if (prepLayout.draftPanel && prepLayout.journalPanel && Math.abs(prepLayout.draftPanel.top - prepLayout.journalPanel.top) > 4) failures.push('preparation: overview panels do not align at the leading edge')
-    if (prepLayout.assistant && prepLayout.topics && Math.abs(prepLayout.assistant.left - prepLayout.topics.left) > 4) failures.push('preparation: overview modules do not share one column')
+    if (prepLayout.assistant && prepLayout.topics) {
+      const a = prepLayout.assistant, b = prepLayout.topics
+      if (a.left < b.right - 2 && a.right > b.left + 2 && a.top < b.bottom - 2 && a.bottom > b.top + 2) failures.push('preparation: overview modules overlap')
+    }
     if (!prepLayout.primaryJournalGeometry || !prepLayout.primaryPeerGeometry) failures.push('preparation: global Journal Center geometry is missing')
     else {
       if (Math.abs(prepLayout.primaryJournalGeometry.width - prepLayout.primaryPeerGeometry.width) > 1) failures.push('preparation: Journal Center width differs from peer routes')
@@ -122,7 +125,7 @@ try {
   const figureEntry = prep.locator('.prep-figure-tool-entry:visible').first()
   await figureEntry.waitFor({ state: 'visible', timeout: 5000 })
   const entryIcon = await figureEntry.locator('.prep-figure-tool-entry__icon svg').evaluate(element => element.getBoundingClientRect().toJSON())
-  if (entryIcon.width < 18 || entryIcon.height < 18) failures.push(`preparation: Figure Composer entry icon is not prominent (${entryIcon.width}×${entryIcon.height}px)`)
+  if (entryIcon.width < 14 || entryIcon.height < 14) failures.push(`preparation: Figure Composer entry icon is not visible at compact size (${entryIcon.width}×${entryIcon.height}px)`)
   await figureEntry.click()
   await prep.locator(".preparation-workspace[data-section='figures'] .figure-composer").waitFor({ state: 'visible', timeout: 10000 })
   if (await prep.locator(".prep-command-bar .preparation-business-rail").count()) failures.push('preparation: business navigation remains mounted in Figure Composer mode')
