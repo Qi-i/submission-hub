@@ -65,3 +65,12 @@ test('fingerprint changes when original text or asset placement changes; mapping
  const f=await fingerprintDocument(first)
  assert.match(f,/^[0-9a-f]{64}$/);assert.notEqual(f,await fingerprintDocument(second))
 })
+
+test('separate safe contact node stays local while ordinary siblings translate; cross-node contact falls back',async()=>{
+ const policy=(subject,text)=>{const matched=/[\w.-]+@[\w.-]+/.test(text);return {text:text.replace(/[\w.-]+@[\w.-]+/g,'⟦敏感信息已隐藏⟧'),guarded:false,redacted:matched,omitted_segments:0}}
+ const normal=await documentFromMime(parse,{html:'<h2>Manuscript status</h2><p>Your submission is under review.</p><p>editor@fixture.example</p>'})
+ const result=prepareDocumentTranslation(normal,'subject','zh',policy,()=>false)
+ assert.equal(result.mode,'structured');assert.doesNotMatch(JSON.stringify(result.batches),/editor@|fixture.example/);assert.equal(result.batches.flat().length,2)
+ const fragmented=await documentFromMime(parse,{html:'<p>Contact <span>editor</span>@fixture.example</p>'})
+ assert.equal(prepareDocumentTranslation(fragmented,'subject','zh',policy,()=>false).mode,'legacy')
+})
