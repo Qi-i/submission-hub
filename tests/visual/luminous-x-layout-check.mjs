@@ -1,7 +1,6 @@
-import { chromium } from 'playwright'
+import { baseUrl, launchBrowser } from './local-browser.mjs'
 
-const baseUrl = 'http://127.0.0.1:4174/tests/visual/index.html'
-const browser = await chromium.launch({ headless: true })
+const browser = await launchBrowser()
 const failures = []
 const details = {}
 

@@ -1,9 +1,9 @@
-import { chromium } from 'playwright'
+import { baseUrl, launchBrowser } from './local-browser.mjs'
 import { mkdirSync } from 'node:fs'
 
-const browser = await chromium.launch({ headless: true })
+const browser = await launchBrowser()
 const failures = []
-const base = 'http://127.0.0.1:4174/tests/visual/index.html'
+const base = baseUrl
 mkdirSync('focused-review', { recursive: true })
 
 async function open(view, width = 1440, height = 1100) {
