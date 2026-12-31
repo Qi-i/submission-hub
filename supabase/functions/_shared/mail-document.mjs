@@ -109,12 +109,27 @@ export function translatedDocument(document,mapping){ // immutable replacement, 
 // translation remains available. This also avoids sending masked raw nodes.
 export function prepareDocumentTranslation(document,subject,lang,redact,unchanged){
  if(typeof redact!=='function'||typeof unchanged!=='function')throw Error('verified_translation_policy_required')
- const all=[];const visit=items=>items.forEach(n=>n.kind==='text'?all.push(n.text):n.children&&visit(n.children))
+ const nodes=[];const visit=items=>items.forEach(n=>n.kind==='text'?nodes.push(n):n.children&&visit(n.children))
  visit(document.nodes)
- const texts=[all.join('\n'),all.join('')]
- if(texts.some(s=>{const r=redact(subject,s);return r.guarded||r.redacted||r.omitted_segments>0}))return {mode:'legacy',reason:'credential_context'}
- if(unchanged(texts[0],lang))return {mode:'unchanged',batches:[]}
- const batches=translationBatches(document,lang,s=>{const r=redact(subject,s);if(r.guarded||r.redacted||r.omitted_segments>0)throw Error('unexpected_node_sensitive');return r.text},{skipChineseNodes:false})
+ const split=nodes.map(n=>n.text), variants=['\n',''].map(separator=>({separator,raw:split.join(separator)}))
+ const full=variants.map(v=>redact(subject,v.raw))
+ // Guarded OTP/password carriers retain the current verified whole-body v11 path.
+ if(full.some(r=>r.guarded||r.omitted_segments>0))return {mode:'legacy',reason:'credential_context'}
+ if(unchanged(variants[0].raw,lang))return {mode:'unchanged',batches:[]}
+ const perNode=split.map(s=>redact(subject,s))
+ if(perNode.some(r=>r.guarded||r.omitted_segments>0))return {mode:'legacy',reason:'credential_context'}
+ // A contact address redacted inside one DOM text node does not prevent other
+ // ordinary nodes from translating. Keep the redacted node unchanged in the
+ // local renderer. Verify the safe streams against BOTH exact whole-document
+ // redactions, ignoring only whitespace and v11's fixed redaction marker.
+ // Any cross-node credential transformation differs and falls back closed.
+ if(full.some(r=>r.redacted)||perNode.some(r=>r.redacted)){
+  const comparable=s=>s.replaceAll('⟦敏感信息已隐藏⟧','').replace(/\s+/gu,'')
+  if(variants.some((v,i)=>comparable(full[i].text)!==comparable(perNode.map(r=>r.text).join(v.separator))))return {mode:'legacy',reason:'cross_node_redaction'}
+ }
+ const permitted=new Map(nodes.map((n,i)=>[n.id,!perNode[i].redacted]))
+ const clone=items=>items.map(n=>n.kind==='text'?{...n,translate:n.translate&&permitted.get(n.id)}:n.children?{...n,children:clone(n.children)}:n)
+ const batches=translationBatches({...document,nodes:clone(document.nodes)},lang,s=>{const r=redact(subject,s);if(r.guarded||r.redacted||r.omitted_segments>0)throw Error('unexpected_node_sensitive');return r.text},{skipChineseNodes:false})
  return {mode:'structured',batches}
 }
 
