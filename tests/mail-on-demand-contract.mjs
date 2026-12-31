@@ -5,6 +5,9 @@ const ui=read('src/components/AcademicMailCenter.tsx')
 const sourceLinks=read('src/lib/mail-source-link.ts')
 const settings=read('src/components/MailPersonalization.tsx')
 const translator=read('supabase/functions/mail-translate/index.ts')
+const atxPolicy=read('supabase/functions/_shared/mail-auto-policy.mjs')
+const atxSql=read('supabase/candidates/20261231_mail_translate_owner_budget.sql')
+const pinnedTransport=read('supabase/functions/mail-auto-translate/pinned-https.mjs')
 const chunkSchema=read('supabase/042_mail_resumable_translation.sql')
 const cfg=read('supabase/functions/mail-config/index.ts')
 const oauth=read('supabase/functions/mail-outlook-oauth/index.ts')
@@ -22,14 +25,13 @@ const tests=[
  ['MagicZotero diagnostics do not expose the API key or email contents',
   !providerProbe.includes('json?.choices?.[0]?.message?.content}')&&
   providerProbe.includes('synthetic=medium')&&providerProbe.includes("network_error:true")],
- ['Transient model network errors retry once without repeating HTTP 429',
-  translator.includes('fetchWithConnectionRetry')&&translator.includes('await new Promise(resolve=>setTimeout(resolve,900))')&&
-  !translator.includes('retry(429)')],
+ ['Transient or ambiguous model errors never retry silently; verified unsent chunks retry explicitly',
+  translator.includes("rpc('mail_atx_begin_dispatch'")&&translator.includes("payload.action==='retry_plain'")&&translator.includes("return unavailable('needs_review')")&&translator.includes('providerFailure(error)')&&!translator.includes('fetchWithConnectionRetry')],
  ['Outlook manual connector imports are distinguished from Graph OAuth',
   ui.includes('ChatGPT 手动归档')&&ui.includes('网站自动同步尚未授权')],
 
  ['Explicit comparison opens and starts the manual Translate route once; automatic requests use an isolated feature-gated endpoint',ui.includes('onClick={toggleComparison}')&&ui.includes('if(!translationError)void runTranslation()')&&ui.includes('translationInFlight.current===key||translationResult.current===key')&&ui.includes('capabilities.translate_only!==true')&&ui.includes("callFunction('mail-auto-translate',{action:'auto_important'")&&ui.includes('capabilities.auto_important!==true')&&!ui.includes('if(translationVisible&&active)void runTranslation()')],
- ['Translation uses versioned server-side SHA-validated source',translator.includes('cached.data?.source_hash===sourceHash')&&translator.includes('hash(BODY_FORMAT')&&!ui.includes("supabase.from('mail_translations')")],
+ ['Translation uses versioned server-side SHA-validated source',translator.includes('cached.data?.source_hash===sourceHash')&&translator.includes("hash(JSON.stringify(['translate-only-plain-v2',BODY_FORMAT,TRANSLATION_FORMAT,ctx.snapshot,ctx.ep,ctx.rev,ctx.url_digest,uid,id,lang,source]")&&!ui.includes("supabase.from('mail_translations')")],
  ['Concurrent mailbox refreshes discard stale results',
    ui.includes('const metadataSequence = useRef(0)')&&
    ui.includes('const sequence = ++metadataSequence.current')&&
@@ -38,16 +40,15 @@ const tests=[
  ['MagicZotero preset uses stated model and endpoint only',settings.includes('https://gpt.magiczotero.top/v1/chat/completions')&&settings.includes('magic-translate-gpt')&&settings.includes('setEndpointKey(\'\')')],
  ['Custom shared route requires explicit selection after successful test',settings.includes("e.declared_free&&e.key_ready&&e.last_test_status==='ok'")&&settings.includes("'设为公共默认'")&&!settings.includes('测试通过，已设为默认翻译模型')],
 
- ['Mail translation no longer uses arbitrary site daily quota',
-  !translator.includes('mail_claim_ai_slot')&&!translator.includes('source.slice(0,8500)')&&!settings.includes('每日 AI 请求上限')],
+ ['Mail translation uses configured global limit and preserves full source',
+  atxSql.includes('least(coalesce(ai_daily_limit,0),50)')&&atxSql.includes('mail_claim_ai_slot(p_owner,lim)')&&translator.includes('p_manual:true,p_retry:retry')&&!translator.includes('source.slice(0,8500)')],
  ['Full mail translation is chunked and resumable',
   translator.includes('chunksOf(source)')&&translator.includes('chunkIndex')&&
   translator.includes('mail_translation_chunks')&&ui.includes('已完成 ')&&ui.includes('chunk_index:index')],
  ['Long translations have dynamic output budget and no 25k result truncation',
-  translator.includes('maxTokens:Math.min(6500')&&chunkSchema.includes('drop constraint if exists mail_translations_translated_text_check')],
- ['Provider 429 preserves error code instead of treating it as app daily limit',
-  translator.includes('safeUpstreamCode')&&translator.includes('limitMeaning(code,route.url)')&&
-  translator.includes('与网站翻译次数无关')],
+  translator.includes('maxTokens:translationTokenBudget([{text:excerpt}],lang,false)')&&atxPolicy.includes('return Math.min(6500,Math.max(1800,')&&chunkSchema.includes('drop constraint if exists mail_translations_translated_text_check')],
+ ['Provider 429, credit and local budget restrictions have distinct safe error codes and no replay',
+  pinnedTransport.includes("status===429?'provider_rate_limit'")&&pinnedTransport.includes("status===402?'provider_credit_limit'")&&translator.includes("failure_source:'local',failure_code:'local_gate'")&&translator.includes("unavailable('needs_review',providerFailure(error))")],
 
  ['Background collection excludes failed accounts',collector.includes("query=query.eq('cloud_state','ready')")&&noRetry.includes("cloud_state = 'ready'")],
  ['Failure stops retries and retains last successful timestamp',collector.includes("next_attempt_at:null,last_processed:0")&&!collector.includes("retryAfter")&&noRetry.includes("set next_attempt_at=null")],
