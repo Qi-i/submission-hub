@@ -10,7 +10,7 @@ try{
    const page=await browser.newPage({viewport:{width,height}})
    await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base.origin?route.continue():route.abort()})
    for(const [view,selector] of Object.entries({dashboard:'.lx-status-business-compact',stats:'.stats-direct-workspace',journals:'.journal-center-toolbar',admin:'.admin-direct-workspace',account:'.account-settings-shell[open]'})){
-    const u=new URL(base);u.searchParams.set('view',view);u.searchParams.set('theme',theme);u.searchParams.set('ui','luminous-x')
+    console.log('checking',view,width,theme);const u=new URL(base);u.searchParams.set('view',view);u.searchParams.set('theme',theme);u.searchParams.set('ui','luminous-x')
     await page.goto(u.href);await page.locator(selector).waitFor({timeout:15000})
     const measured=await page.evaluate(sel=>{const el=document.querySelector(sel);const bounds=el.getBoundingClientRect();return {width:Math.round(bounds.width),height:Math.round(bounds.height),viewport:innerWidth,scroll:document.documentElement.scrollWidth}},selector)
     assert.ok(measured.scroll<=width+2,JSON.stringify({view,width,theme,measured}))

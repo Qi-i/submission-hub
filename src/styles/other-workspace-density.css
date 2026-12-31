@@ -91,3 +91,12 @@
 @media(max-width:420px){.lx-status-business-compact[data-page="dashboard"] .lx-status-controls-host{justify-content:flex-start}.journal-center-workspace .journal-center-toolbar__actions{gap:4px!important}.journal-center-workspace .journal-center-toolbar__actions>button{padding-inline:6px!important}.stats-direct-workspace.stats-panel{padding:8px!important}.stats-direct-workspace .stats-summary-card{padding:6px!important}}
 @media(pointer:coarse){.admin-edit-dialog button,.admin-direct-workspace .admin-row-actions button,.journal-center-workspace .journal-center-toolbar__actions button{min-height:44px!important}.journal-center-workspace .journal-center-search{min-height:44px!important}}
 @media(prefers-reduced-motion:reduce){.lx-status-business-compact *, .stats-direct-workspace *, .admin-direct-workspace *, .admin-edit-dialog *{scroll-behavior:auto!important;transition:none!important}}
+
+/* The historical Luminous X geometry assigns three fixed grid tracks and
+   a mobile vertical switch. Set an independent, two-part flow for this page. */
+html[data-ui] body .lx-status-business-compact[data-page="dashboard"]{display:flex!important;grid-template-columns:none!important;grid-template-rows:none!important;min-height:0!important;height:auto!important;padding:6px 12px!important;gap:6px 12px!important;overflow:visible!important}
+html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-status-core{flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:100%;padding:0!important}
+html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-status-controls-host{flex:1 1 290px!important;min-width:0!important;max-width:100%!important;width:auto!important;padding:0!important;justify-content:flex-end!important}
+html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-view-switch{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;width:auto!important;max-width:100%!important;min-width:0!important;gap:3px!important;padding:3px!important;overflow-x:auto!important}
+html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-view-switch button{flex:0 0 auto!important;min-width:0!important;width:auto!important;min-height:34px!important;padding:5px 8px!important}
+@media(max-width:600px){html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-status-controls-host{flex-basis:100%!important;justify-content:flex-start!important}}
