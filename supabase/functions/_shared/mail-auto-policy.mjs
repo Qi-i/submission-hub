@@ -1,5 +1,10 @@
 export const FORMAT='mail-auto-document-translate-v1';
 export const MODEL='magic-translate-gpt';
+// Reserve room for translation expansion and opaque-ID JSON framing, never a fixed full ceiling per short mail.
+export function translationTokenBudget(batch,target,structured=true){
+ const length=batch.reduce((n,v)=>n+String(v.text??'').length,0),overhead=structured?batch.length*24:0;
+ return Math.min(6500,Math.max(1800,Math.ceil(length*(target==='en'?1.8:1.4))+750+overhead));
+}
 export const uuid=v=>typeof v==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v);
 export function dedicatedRoute(owner,pref,row){
  const primary=pref?.ai_task_routes?.mail_translation?.routes?.[0];
@@ -30,13 +35,22 @@ export async function runTranslation(p,deps){
  if(current.missing<0&&!retry)return {status:'needs_review',complete:false};
  if(lookup)return {status:'miss',complete:false,eligible:true};
  const i=retry?current.retryPart:current.missing;
- const reserved=await deps.claim(ctx,i,manual,retry); if(!reserved)return {status:'pending',complete:false};
+ const reserved=await deps.claim(ctx,i,manual,retry);
+ if(!reserved){
+  // A competing request can have claimed/completed while this call was reserving.
+  // A missing claim does not prove a quota rather than owner/route policy denial.
+  const after=merge(await deps.read(ctx));
+  if(after.complete)return done(after,'cached');
+  if(after.ambiguous)return {status:'needs_review',complete:false};
+  if(after.pending)return {status:'pending',complete:false};
+  return {status:'unavailable',complete:false,failure_source:'local',failure_code:'local_gate'};
+ }
  // Failures after the durable dispatch boundary are never replayed. If DB readback
  // fails we conservatively expose unknown, not a retry option. A completed cache wins.
- const failure=async()=>{try{const state=await deps.fail(ctx,i,reserved);
+ const failure=async(error)=>{try{const state=await deps.fail(ctx,i,reserved);
   if(state==='retry_required')return {status:state,complete:false};
   if(state==='done'){const result=merge(await deps.read(ctx));if(result.complete)return done(result,'cached');}
- }catch{/* unknown after durable claim */}return {status:'needs_review',complete:false};};
+ }catch{/* unknown after durable claim */}return {status:'needs_review',complete:false,...(deps.providerFailure?.(error)||{})};};
  try{
   const value=await deps.send(ctx,batches[i],reserved);
   if(!value)return failure();
@@ -44,5 +58,5 @@ export async function runTranslation(p,deps){
   if(!await deps.finish(ctx,i,reserved,m))return failure();
   current=merge(await deps.read(ctx));
   return current.complete?done(current,'translated'):{status:'pending',complete:false,more:manual&&!current.pending&&!current.ambiguous&&current.retryPart===undefined};
- }catch{return failure();}
+ }catch(error){return failure(error);}
 }
