@@ -23,10 +23,10 @@ function Candidate({ journal, onClick }: { journal: JournalProfile; onClick: () 
     data-favorite={journal.is_favorite ? 'true' : 'false'}
     onClick={onClick}
   >
-    <div className="journal-match-candidate__head"><span aria-hidden="true">{journal.is_favorite ? '★' : '☆'}</span><strong>{journal.name}</strong></div>
+    <div className="journal-match-candidate__head">{journal.is_favorite && <span aria-label="已收藏">★</span>}<strong>{journal.name}</strong>{journal.risk_level !== 'normal' && <em data-sh-tone={journal.risk_level === 'warning' ? 'danger' : 'warning'}>{journal.risk_level === 'warning' ? '预警' : '关注'}</em>}</div>
     {(journal.name_zh || journal.official_abbreviation) && <div className="journal-match-candidate__identity">{journal.name_zh || journal.official_abbreviation}</div>}
     <div className="journal-match-candidate__ranks">{ranks.map(item => <span key={`${item.key}-${item.value}`} data-tone={journalRankTone(item.key)}>{item.label} {item.value}</span>)}</div>
-    <div className="journal-match-candidate__foot"><span>{journalFitSummary(journal)}</span><ArrowRight size={13} /></div>
+    <div className="journal-match-candidate__foot"><span>{journalFitSummary(journal)}{journal.first_decision_days != null && ` · ${journal.first_decision_days} 天`}</span><ArrowRight size={13} /></div>
   </button>
 }
 
@@ -60,7 +60,7 @@ export default function JournalMatchWorkspace({ drafts, journals, onEditDraft, o
           <div className="journal-match-section-title"><Target size={14} /><strong>当前匹配对象</strong></div>
           <h3>{selectedDraft?.title}</h3>
           <div className="journal-match-current__journal">
-            <span>主投期刊</span><strong>{primaryJournal?.name || '尚未设置'}</strong>
+            <span>主投期刊</span><strong data-sh-tone={primaryJournal ? undefined : 'warning'}>{primaryJournal?.name || '尚未设置'}</strong>
             {primaryJournal && <small>{journalFitSummary(primaryJournal)}</small>}
           </div>
           {selectedDraft && <button type="button" onClick={() => onEditDraft(selectedDraft)}>编辑草稿与目标期刊 <ArrowRight size={12} /></button>}

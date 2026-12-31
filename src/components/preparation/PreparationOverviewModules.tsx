@@ -22,9 +22,10 @@ function readTopicCollapsed() {
 interface Props {
   assistant: ReactElement<{ reorderControls?: ReactNode }>
   topics: ReactNode
+  onOpenTopics: () => void
 }
 
-export default function PreparationOverviewModules({ assistant, topics }: Props) {
+export default function PreparationOverviewModules({ assistant, topics, onOpenTopics }: Props) {
   const [order, setOrder] = useState<ModuleKey[]>(readOrder)
   const [dragging, setDragging] = useState<ModuleKey | null>(null)
   const [topicCollapsed, setTopicCollapsed] = useState(readTopicCollapsed)
@@ -78,8 +79,9 @@ export default function PreparationOverviewModules({ assistant, topics }: Props)
       onDrop={event => dropOn(event, 'topics')}
     >
       <div className="prep-overview-module-toolbar">
-        <span>选题推进模块</span>
+        <strong>选题推进</strong>
         <div>
+          <button type="button" className="prep-inline-action" onClick={onOpenTopics}>查看全部</button>
           <button type="button" className="prep-module-order-control" draggable onDragStart={event => beginDrag(event, 'topics')} onDragEnd={() => setDragging(null)} title="拖动调整模块顺序"><GripVertical size={13} /> 拖动</button>
           <button type="button" className="prep-module-order-control" aria-expanded={!topicCollapsed} onClick={() => setTopicCollapsed(value => {
             const next = !value

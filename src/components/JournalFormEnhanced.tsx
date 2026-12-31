@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import '../styles/direct-edit-forms.css'
+import { cloneElement, isValidElement, useMemo, useState, type ReactNode } from 'react'
 import { BadgeCheck, ExternalLink, RefreshCw, Save, Sparkles, Trash2, X } from 'lucide-react'
 import { journalLookupHint, lookupJournalMetadata } from '../lib/journal-lookup'
 import {
@@ -47,7 +48,10 @@ function formatLinks(links?: JournalLink[] | null) {
 }
 
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
-  return <div className={`prep-field ${wide ? 'wide' : ''}`}><span>{label}</span>{children}</div>
+  const control = isValidElement<{ 'aria-label'?: string }>(children) && typeof children.type === 'string' && ['input','select','textarea'].includes(children.type)
+    ? cloneElement(children, { 'aria-label': children.props['aria-label'] || label })
+    : children
+  return <div className={`prep-field ${wide ? 'wide' : ''}`}><span>{label}</span>{control}</div>
 }
 
 export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, onLookupRanks }: Props) {
@@ -265,38 +269,38 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
   }
 
   return <div className="modal-overlay" onClick={() => !busy && onClose()}>
-    <div className="modal prep-modal journal-form-modal" role="dialog" aria-modal="true" aria-labelledby="journal-form-title" onClick={event => event.stopPropagation()}>
+    <div className="modal prep-modal journal-form-modal direct-edit-journal" role="dialog" aria-modal="true" aria-labelledby="journal-form-title" onClick={event => event.stopPropagation()}>
       <div className="prep-modal-head journal-modal-head">
-        <div><span className="journal-modal-kicker">JOURNAL LIBRARY</span><h3 id="journal-form-title">{source ? '编辑期刊档案' : '收藏期刊'}</h3></div>
+        <div><h3 id="journal-form-title">{source ? '编辑期刊档案' : '收藏期刊'}</h3></div>
         <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} disabled={busy} aria-label="关闭期刊档案"><X size={18} /></button>
       </div>
 
       <div className="prep-modal-body">
         <section className="journal-lookup-panel">
           <div className="journal-lookup-icon"><Sparkles size={20} /></div>
-          <div className="journal-lookup-copy"><strong>快速识别期刊</strong><span>粘贴任意一篇论文 DOI、doi.org 链接、ISSN 或期刊官网</span></div>
-          <div className="journal-lookup-control"><input className="input" value={lookupInput} onChange={event => setLookupInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void lookup() } }} placeholder="例如 10.1002/esp.70113 或 1365-3091" /><button type="button" className="btn btn-primary" onClick={() => void lookup()} disabled={lookingUp || !lookupInput.trim()}>{lookingUp ? <RefreshCw size={15} className="spin" /> : <Sparkles size={15} />} {lookingUp ? '识别中' : '自动填充'}</button></div>
-          <small className="journal-lookup-hint" aria-live="polite">{lookupMessage || hint}</small>
+          <div className="journal-lookup-copy"><strong>快速识别期刊</strong></div>
+          <div className="journal-lookup-control"><input className="input" aria-label="DOI、ISSN 或官网" value={lookupInput} onChange={event => setLookupInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void lookup() } }} placeholder="DOI、ISSN 或期刊官网" /><button type="button" className="btn btn-primary" onClick={() => void lookup()} disabled={lookingUp || !lookupInput.trim()}>{lookingUp ? <RefreshCw size={15} className="spin" /> : <Sparkles size={15} />} {lookingUp ? '识别中' : '自动填充'}</button></div>
+          {(lookupMessage || lookupInput.trim()) && <small className="journal-lookup-hint" aria-live="polite">{lookupMessage || hint}</small>}
           {lookupSource && safeUrl(lookupSource) && <a className="journal-lookup-source" href={lookupSource} target="_blank" rel="noopener noreferrer">查看数据来源 <ExternalLink size={11} /></a>}
         </section>
 
-        <section className="journal-form-section identity journal-identity-localized"><div className="journal-form-section-head"><b>基础身份</b><span>使用期刊原名，另一语言名称选填</span></div>
+        <section className="journal-form-section identity journal-identity-localized"><div className="journal-form-section-head"><b>基础身份</b></div>
           <div className="prep-form-grid two"><Field label="期刊原名（中文或英文）" wide><input className="input" value={name} onChange={event => setName(event.target.value)} autoFocus={!source} maxLength={200} /></Field><Field label="另一语言名称（选填）"><input className="input" value={nameZh} onChange={event => setNameZh(event.target.value)} maxLength={200} placeholder="用于中文检索与快速辨认" /></Field><Field label="缩写"><input className="input" value={officialAbbreviation} onChange={event => setOfficialAbbreviation(event.target.value)} maxLength={80} placeholder="以期刊官网或数据库为准" /></Field></div>
           <div className="prep-form-grid three"><Field label="出版社"><input className="input" value={publisher} onChange={event => setPublisher(event.target.value)} /></Field><Field label="投稿星级"><div className="journal-star-rating-control" role="radiogroup" aria-label="投稿星级">{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" className={value <= starRating ? 'active' : ''} aria-label={`${value} 星`} aria-pressed={value === starRating} title={`设为 ${value} 星`} onClick={() => setStarRating(value)}>★</button>)}<span>{starRating}/5</span></div></Field><Field label="选刊标签"><input className="input" value={selectionTags} onChange={event => setSelectionTags(event.target.value)} placeholder="主投, 备选, 审稿快, 岩土工程" /></Field></div>
           <div className="prep-form-grid four"><Field label="ISSN"><input className="input" value={issn} onChange={event => setIssn(event.target.value)} /></Field><Field label="EISSN"><input className="input" value={eissn} onChange={event => setEissn(event.target.value)} /></Field><Field label="JCR 分区"><input className="input" value={jcr} onChange={event => setJcr(event.target.value)} placeholder="Q1" /></Field><Field label="中科院分区"><input className="input" value={cas} onChange={event => setCas(event.target.value)} placeholder="一区" /></Field></div>
         </section>
 
-        <section className="journal-form-section links"><div className="journal-form-section-head"><b>投稿入口</b><span>卡片底部直接打开</span></div><div className="prep-form-grid three"><Field label="期刊官网"><input className="input" value={website} onChange={event => setWebsite(event.target.value)} placeholder="https://..." /></Field><Field label="作者指南"><input className="input" value={guide} onChange={event => setGuide(event.target.value)} placeholder="https://..." /></Field><Field label="投稿系统"><input className="input" value={submission} onChange={event => setSubmission(event.target.value)} placeholder="https://..." /></Field></div></section>
+        <section className="journal-form-section links"><div className="journal-form-section-head"><b>投稿入口</b></div><div className="prep-form-grid three"><Field label="期刊官网"><input className="input" value={website} onChange={event => setWebsite(event.target.value)} placeholder="https://..." /></Field><Field label="作者指南"><input className="input" value={guide} onChange={event => setGuide(event.target.value)} placeholder="https://..." /></Field><Field label="投稿系统"><input className="input" value={submission} onChange={event => setSubmission(event.target.value)} placeholder="https://..." /></Field></div></section>
 
         <section className="journal-rank-panel">
-          <div className="journal-rank-head"><div><BadgeCheck size={17} /><span><strong>期刊等级记录</strong><small>{onLookupRanks ? '查询国内外收录、分区和影响因子；保存后生效' : '请按已核实数据填写'}</small></span></div>{onLookupRanks && <button type="button" className="btn btn-rank btn-sm" onClick={() => void lookupRanks()} disabled={rankLookingUp || (!name.trim() && !nameZh.trim())}>{rankLookingUp ? <RefreshCw size={13} className="spin" /> : <RefreshCw size={13} />} {rankItems.length ? '刷新等级' : '查询等级'}</button>}</div>
+          <div className="journal-rank-head"><div><BadgeCheck size={17} /><span><strong>期刊等级记录</strong></span></div>{onLookupRanks && <button type="button" className="btn btn-rank btn-sm" onClick={() => void lookupRanks()} disabled={rankLookingUp || (!name.trim() && !nameZh.trim())}>{rankLookingUp ? <RefreshCw size={13} className="spin" /> : <RefreshCw size={13} />} {rankItems.length ? '刷新等级' : '查询等级'}</button>}</div>
           {rankItems.length > 0 ? <>
             <div className="journal-rank-chips">{rankItems.slice(0, 18).map(item => <span key={item.key} data-group={item.group}><b>{item.label}</b>{item.value}</span>)}</div>
             <div className="journal-rank-display-control">
               <div className="journal-rank-display-head"><span><b>卡片外显</b><small>默认隐藏“中科院基础版”和“中科院升级版小类”</small></span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setRankDisplayKeys(null)}>恢复默认</button></div>
               <div className="journal-rank-display-options">{rankItems.map(item => <label key={item.key} className={effectiveRankDisplayKeys.includes(item.key) ? 'selected' : ''}><input type="checkbox" checked={effectiveRankDisplayKeys.includes(item.key)} onChange={event => toggleRankDisplay(item.key, event.target.checked)} /><span><b>{item.label}</b>{item.value}</span></label>)}</div>
             </div>
-          </> : <div className="journal-rank-empty">暂无等级记录，可查询或手动填写。</div>}
+          </> : <div className="journal-rank-empty">暂无等级记录</div>}
           {rankMessage && <small className={`journal-rank-time ${rankMessageError ? 'danger' : ''}`} role="status" aria-live="polite">{rankMessage}</small>}
           {rankUpdatedAt && <small className="journal-rank-time">更新时间：{new Date(rankUpdatedAt).toLocaleString()}</small>}
         </section>
@@ -313,7 +317,7 @@ export default function JournalFormEnhanced({ value, onSave, onDelete, onClose, 
           <div className="prep-form-grid four"><Field label="统计年份"><input type="number" min="1900" max={new Date().getFullYear()} className="input" value={annualYear} onChange={event => setAnnualYear(event.target.value)} /></Field><Field label="年发文量（篇）"><input type="number" min="0" step="1" className="input" value={annualCount} onChange={event => setAnnualCount(event.target.value)} /></Field><Field label="期刊自引率（%）"><input type="number" min="0" max="100" step="0.01" className="input" value={selfCitationRate} onChange={event => setSelfCitationRate(event.target.value)} /></Field><Field label="自引率口径"><select className="select" value={selfCitationBasis} onChange={event => setSelfCitationBasis(event.target.value as SelfCitationBasis)}>{SELF_CITATION_BASIS_OPTIONS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}</select></Field></div>
           <div className="prep-form-grid three"><Field label="年发文量来源"><input className="input" value={annualSource} onChange={event => setAnnualSource(event.target.value)} placeholder="https://api.crossref.org/..." /></Field><Field label="自引率来源"><input className="input" value={selfCitationSource} onChange={event => setSelfCitationSource(event.target.value)} placeholder="JCR / Scopus / 估算说明链接" /></Field><Field label="审稿周期来源"><input className="input" value={reviewSource} onChange={event => setReviewSource(event.target.value)} placeholder="出版社或第三方统计页面" /></Field></div>
           {metricMessage && <small className={`journal-metric-message ${metricMessageError ? 'danger' : ''}`} role="status" aria-live="polite">{metricMessage}</small>}
-          <div className="journal-metric-caveat">发文量按 Crossref 期刊论文 DOI 计；开放数据自引率标为估算。{metricsUpdatedAt && ` 最近更新：${new Date(metricsUpdatedAt).toLocaleString()}`}</div>
+          <div className="journal-metric-caveat">发文量：Crossref DOI 计数；自引率：开放数据估算。{metricsUpdatedAt && ` 最近更新：${new Date(metricsUpdatedAt).toLocaleString()}`}</div>
         </section>
 
         <section className="journal-form-section notes selection-profile"><div className="journal-form-section-head"><b>选刊信息与简介</b></div>

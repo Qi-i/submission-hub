@@ -1,0 +1,44 @@
+
+/* Complex editors retain their existing upload, save, close and confirmation
+   behaviour. Only these two business forms receive the flat reading layout. */
+html[data-ui] body .modal-overlay>.direct-edit-paper,html[data-ui] body .modal-overlay>.direct-edit-journal{display:flex!important;flex-direction:column!important;box-sizing:border-box!important;width:min(1120px,calc(100vw - 28px))!important;max-width:none!important;height:auto!important;max-height:calc(100dvh - 28px)!important;border:1px solid var(--border-default)!important;border-radius:15px!important;background:var(--bg-elevated)!important;color:var(--text-primary)!important;overflow:hidden!important;box-shadow:var(--shadow-lg)!important}
+html[data-ui] body :is(.direct-edit-paper .compact-form-header,.direct-edit-journal .journal-modal-head){flex:0 0 auto!important;min-height:48px!important;padding:8px 14px!important;align-items:center!important;background:var(--bg-elevated)!important;border-bottom:1px solid var(--border-default)!important;gap:8px!important}
+html[data-ui] body :is(.direct-edit-paper .compact-form-header h3,.direct-edit-journal .journal-modal-head h3){margin:0!important;font-size:17px!important;font-weight:650!important;letter-spacing:0!important;line-height:1.35!important;color:var(--text-primary)!important}
+html[data-ui] body :is(.direct-edit-paper .compact-form-body,.direct-edit-journal .prep-modal-body){flex:1 1 auto!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;scrollbar-gutter:stable;padding:8px 14px!important;gap:8px!important;background:var(--bg-elevated)!important}
+html[data-ui] body .direct-edit-paper .compact-form-body{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important}
+html[data-ui] body .direct-edit-paper .compact-section{border:0!important;border-bottom:1px solid var(--border-default)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:8px 0!important;gap:7px!important;min-width:0!important}
+html[data-ui] body .direct-edit-paper .compact-section::before,html[data-ui] body .direct-edit-paper .compact-section::after{display:none!important}
+html[data-ui] body .direct-edit-paper .compact-section:last-child{grid-column:1/-1;border-bottom:0!important}
+html[data-ui] body :is(.direct-edit-paper .compact-section-head,.direct-edit-journal .journal-form-section-head){display:flex!important;align-items:center!important;min-height:24px!important;margin:0 0 4px!important;gap:6px!important}
+html[data-ui] body :is(.direct-edit-paper .compact-section-head h4,.direct-edit-journal .journal-form-section-head b,.direct-edit-journal .journal-rank-head strong){font-size:14px!important;font-weight:650!important;line-height:1.4!important;color:var(--text-primary)!important}
+html[data-ui] body :is(.direct-edit-paper .compact-field>span,.direct-edit-journal .prep-field>span){font-size:12px!important;font-weight:550!important;color:var(--text-secondary)!important;line-height:1.3!important}
+html[data-ui] body :is(.direct-edit-paper,.direct-edit-journal) :is(.input,.select,.textarea){border-radius:8px!important;border:1px solid var(--border-default)!important;background:var(--bg-secondary)!important;color:var(--text-primary)!important;font-weight:400!important;font-size:13px!important;box-shadow:none!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+html[data-ui] body :is(.direct-edit-paper,.direct-edit-journal) :is(.input,.select){height:36px!important;min-height:36px!important;padding-inline:9px!important}
+html[data-ui] body :is(.direct-edit-paper,.direct-edit-journal) .textarea{min-height:64px!important;padding:7px 9px!important}
+html[data-ui] body :is(.direct-edit-paper,.direct-edit-journal) :is(button,input,select,textarea,a):focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px!important}
+html[data-ui] body :is(.direct-edit-paper .compact-form-footer,.direct-edit-journal .prep-modal-footer){flex:0 0 auto!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding:8px 14px!important;background:var(--bg-elevated)!important;border-top:1px solid var(--border-default)!important}
+html[data-ui] body :is(.direct-edit-paper .compact-form-footer,.direct-edit-journal .prep-modal-footer) .btn{min-height:36px!important;font-size:13px!important;font-weight:550!important;border-radius:8px!important}
+html[data-ui] body .direct-edit-journal :is(.journal-form-section,.journal-rank-panel){background:transparent!important;border:0!important;border-bottom:1px solid var(--border-default)!important;border-radius:0!important;box-shadow:none!important;padding:8px 0!important;margin:0!important;gap:7px!important}
+html[data-ui] body .direct-edit-journal :is(.journal-form-section,.journal-rank-panel)::before{display:none!important}
+html[data-ui] body .direct-edit-journal .journal-form-section:last-child{border-bottom:0!important}
+html[data-ui] body .direct-edit-journal .journal-lookup-panel{display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;align-items:center!important;padding:8px!important;gap:5px 10px!important;border:1px solid var(--border-default)!important;border-radius:10px!important;background:var(--bg-secondary)!important;box-shadow:none!important}
+html[data-ui] body .direct-edit-journal .journal-lookup-icon{display:none!important}
+html[data-ui] body .direct-edit-journal .journal-lookup-copy{grid-column:1!important;min-width:0!important}
+html[data-ui] body .direct-edit-journal .journal-lookup-control{grid-column:2!important;display:flex!important;gap:6px!important;align-items:center!important;min-width:0!important}
+html[data-ui] body .direct-edit-journal .journal-lookup-control .input{flex:1 1 0!important;width:0!important;min-width:0!important}
+html[data-ui] body .direct-edit-journal .journal-lookup-control button{flex:0 0 auto!important;min-height:36px!important}
+html[data-ui] body .direct-edit-journal :is(.journal-lookup-hint,.journal-lookup-source){grid-column:1/-1!important;color:var(--text-secondary)!important;line-height:1.4!important;margin:0!important}
+html[data-ui] body .direct-edit-journal .journal-rank-display-control{background:transparent!important;border:0!important;padding:4px 0!important;margin:0!important}
+html[data-ui] body .direct-edit-journal :is(.journal-rank-time,.journal-metric-caveat,.journal-rank-display-head small){color:var(--text-secondary)!important}
+html[data-ui] body .direct-edit-journal .prep-form-grid{gap:8px!important}
+@media(max-width:760px){
+ html[data-ui] body .modal-overlay>:is(.direct-edit-paper,.direct-edit-journal){width:calc(100vw - 12px)!important;max-height:calc(100dvh - 12px)!important}
+ html[data-ui] body .direct-edit-paper .compact-form-body{grid-template-columns:minmax(0,1fr)!important}
+ html[data-ui] body :is(.direct-edit-paper .compact-form-body,.direct-edit-journal .prep-modal-body){padding:8px!important}
+ html[data-ui] body .direct-edit-journal .prep-form-grid.four,html[data-ui] body .direct-edit-journal .prep-form-grid.three{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ html[data-ui] body .direct-edit-journal .journal-lookup-panel{grid-template-columns:minmax(0,1fr)!important}
+ html[data-ui] body .direct-edit-journal .journal-lookup-control{grid-column:1!important}
+}
+@media(max-width:380px){html[data-ui] body .direct-edit-journal .prep-form-grid.two{grid-template-columns:minmax(0,1fr)!important}}
+@media(pointer:coarse){html[data-ui] body :is(.direct-edit-paper,.direct-edit-journal) :is(.input,.select,.btn){min-height:44px!important}}
+@media(prefers-reduced-motion:reduce){html[data-ui] body :is(.direct-edit-paper,.direct-edit-journal) *{transition:none!important;scroll-behavior:auto!important}}

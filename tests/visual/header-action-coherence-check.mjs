@@ -94,9 +94,9 @@ try {
 
 const preparationX = await openPage('luminous-x', 'preparation')
 try {
-  const portal = preparationX.locator('.prep-top-actions-portal:visible').first()
+  const portal = preparationX.locator('.prep-command-bar-portal:visible').first()
   await portal.waitFor({ state: 'visible', timeout: 10000 })
-  const primary = portal.locator('.btn-context-new:visible').first()
+  const primary = portal.locator('.prep-command-primary:visible').first()
   await primary.waitFor({ state: 'visible', timeout: 10000 })
   const initial = (await primary.textContent() || '').replace(/\s+/g, '')
   if (!initial.includes('新建草稿')) fail(`luminous-x/preparation: 总览主操作错误（${initial}）`)
@@ -130,7 +130,7 @@ try {
 const preparationLuminous = await openPage('luminous', 'preparation')
 try {
   const railGeometry = await preparationLuminous.evaluate(() => {
-    const rail = document.querySelector('.preparation-workspace > .preparation-business-rail')
+    const rail = document.querySelector('.prep-command-bar .preparation-business-rail')
     if (!rail) return null
     const buttons = Array.from(rail.querySelectorAll(':scope > button')).map(element => {
       const style = getComputedStyle(element)

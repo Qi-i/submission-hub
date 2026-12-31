@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { launchBrowser, baseUrl } from './local-browser.mjs'
 
-const browser = await chromium.launch({ headless: true })
-const url = 'http://127.0.0.1:4174/tests/visual/paper-form-consistency.html'
+const browser = await launchBrowser()
+const url = new URL('./paper-form-consistency.html', baseUrl).href
 
 async function openEditor() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 950 } })
+  await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort())
+  await page.addInitScript(()=>{document.documentElement.dataset.ui='luminous-x';document.documentElement.dataset.theme='light'})
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   await page.locator('.compact-form-modal').waitFor()
   return page

@@ -1,7 +1,6 @@
-import { chromium } from 'playwright'
+import { baseUrl, launchBrowser } from './local-browser.mjs'
 
-const baseUrl = 'http://127.0.0.1:4174/tests/visual/index.html'
-const browser = await chromium.launch({ headless: true })
+const browser = await launchBrowser()
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
 
 const tolerance = 1.5
@@ -78,7 +77,7 @@ try {
     const failures = []
     const panel = document.querySelector('.preparation-workspace')
     const productivity = document.querySelector('.prep-productivity')
-    const topbar = document.querySelector('.prep-topbar')
+    const topbar = document.querySelector('.prep-command-bar')
     const workbench = document.querySelector('.preparation-business-rail')
     const dashboard = document.querySelector('.prep-dashboard')
     const overviewPanels = Array.from(document.querySelectorAll('.prep-overview-grid > .prep-panel'))
@@ -99,8 +98,10 @@ try {
       if (dashboardRect.top - workbenchRect.bottom < 8) failures.push('preparation secondary navigation lacks separation from the dashboard')
     }
     if (overviewPanels.length >= 2) {
-      const heights = overviewPanels.map(item => item.getBoundingClientRect().height)
-      if (Math.max(...heights) - Math.min(...heights) > tol) failures.push('priority draft and saved journal panel heights differ')
+      for (const item of overviewPanels) {
+        const list = item.querySelector('.prep-overview-draft-list, .prep-overview-journal-list')
+        if (list && item.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom > 32) failures.push('overview panel is stretched beyond its content')
+      }
     }
     if (journalPanel && journalCards.length >= 2) {
       const panelRect = journalPanel.getBoundingClientRect()

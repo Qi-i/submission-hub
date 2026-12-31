@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { Plus, Save, Trash2, X } from 'lucide-react'
 import type { ExternalLink, JournalProfile, ManuscriptDraft, PreparationChecklistItem, ResearchTopic } from '../lib/preparation'
 import {
@@ -32,9 +32,17 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   return <div className={`prep-field ${wide ? 'wide' : ''}`}><span>{label}</span>{children}</div>
 }
 
-function ModalShell({ title, subtitle, saving, onClose, onSave, onDelete, children }: { title: string; subtitle?: string; saving: boolean; onClose: () => void; onSave: () => void; onDelete?: () => void; children: ReactNode }) {
-  return <div className="modal-overlay" onClick={() => !saving && onClose()}><div className="modal prep-modal" onClick={event => event.stopPropagation()}>
-    <div className="prep-modal-head"><div><h3>{title}</h3>{subtitle && <p>{subtitle}</p>}</div><button type="button" className="btn btn-ghost btn-icon" onClick={onClose} disabled={saving}><X size={18} /></button></div>
+function ModalShell({ title, saving, onClose, onSave, onDelete, children }: { title: string; subtitle?: string; saving: boolean; onClose: () => void; onSave: () => void; onDelete?: () => void; children: ReactNode }) {
+  const titleId = useId()
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) onClose()
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose, saving])
+  return <div className="modal-overlay" onClick={() => !saving && onClose()}><div className="modal prep-modal prep-edit-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={event => event.stopPropagation()}>
+    <div className="prep-modal-head"><div><h3 id={titleId}>{title}</h3></div><button type="button" className="btn btn-ghost btn-icon" aria-label="关闭编辑窗口" onClick={onClose} disabled={saving}><X size={18} /></button></div>
     <div className="prep-modal-body">{children}</div>
     <div className="prep-modal-footer">{onDelete ? <button type="button" className="btn btn-danger btn-sm" onClick={onDelete} disabled={saving}><Trash2 size={14} /> 删除</button> : <span />}<div><button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>取消</button><button type="button" className="btn btn-primary" onClick={onSave} disabled={saving}><Save size={14} /> {saving ? '保存中...' : '保存'}</button></div></div>
   </div></div>
@@ -121,16 +129,24 @@ export function TopicForm({ value, onSave, onDelete, onClose }: { value: Researc
   const scoreField = (label: string, key: keyof typeof scores) => <Field label={label}><input type="number" min="0" max="5" step="1" className="input" value={scores[key]} onChange={event => setScores(previous => ({ ...previous, [key]: clampScore(event.target.value) }))} /></Field>
 
   return <ModalShell title={source ? '编辑研究选题' : '新增研究选题'} subtitle="先判断问题是否值得做、能否做完，再决定是否进入写作" saving={saving} onClose={onClose} onSave={() => void save()} onDelete={source ? () => void remove() : undefined}>
+    <section className="prep-editor-group"><h4>基本信息</h4>
     <Field label="选题名称" wide><input className="input" value={title} onChange={event => setTitle(event.target.value)} autoFocus /></Field>
     <div className="prep-form-grid three"><Field label="阶段"><select className="select" value={status} onChange={event => setStatus(event.target.value)}>{TOPIC_STATUS_OPTIONS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}</select></Field><Field label="优先级"><select className="select" value={priority} onChange={event => setPriority(event.target.value)}>{PRIORITY_OPTIONS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}</select></Field><Field label="计划节点"><input type="date" className="input" value={deadline} onChange={event => setDeadline(event.target.value)} /></Field></div>
+    </section>
+    <section className="prep-editor-group"><h4>研究设计</h4>
     <Field label="核心研究问题" wide><textarea className="textarea" value={question} onChange={event => setQuestion(event.target.value)} placeholder="具体、可检验的问题，而不是宽泛研究方向" /></Field>
     <div className="prep-form-grid two"><Field label="研究目标"><textarea className="textarea" value={objective} onChange={event => setObjective(event.target.value)} /></Field><Field label="创新点 / 与已有研究的差异"><textarea className="textarea" value={novelty} onChange={event => setNovelty(event.target.value)} /></Field></div>
     <Field label="背景与文献缺口" wide><textarea className="textarea" value={background} onChange={event => setBackground(event.target.value)} /></Field>
+    </section>
+    <section className="prep-editor-group"><h4>资料与可行性</h4>
     <div className="prep-form-grid three"><Field label="关键词"><input className="input" value={keywords} onChange={event => setKeywords(event.target.value)} /></Field><Field label="拟用方法"><input className="input" value={methods} onChange={event => setMethods(event.target.value)} /></Field><Field label="数据与样本来源"><input className="input" value={dataSources} onChange={event => setDataSources(event.target.value)} /></Field></div>
     <div className="prep-form-grid two"><Field label="目标读者 / 学科群体"><input className="input" value={audience} onChange={event => setAudience(event.target.value)} /></Field><Field label="预期成果"><input className="input" value={output} onChange={event => setOutput(event.target.value)} placeholder="SCI 论文、中文核心、方法论文等" /></Field></div>
     <div className="prep-form-grid five">{scoreField('创新性 0–5', 'novelty')}{scoreField('总体可行性', 'feasibility')}{scoreField('数据条件', 'data')}{scoreField('方法成熟度', 'method')}{scoreField('时间可控性', 'timeline')}</div>
-    <Field label="相关链接" wide><textarea className="textarea" value={links} onChange={event => setLinks(event.target.value)} placeholder={'每行：文献综述|https://...\n项目文件夹|https://...'} /></Field>
-    <Field label="补充备注" wide><textarea className="textarea" value={notes} onChange={event => setNotes(event.target.value)} /></Field>
+    </section>
+    <section className="prep-editor-group"><h4>链接与备注</h4><div className="prep-form-grid two">
+    <Field label="相关链接"><textarea className="textarea" value={links} onChange={event => setLinks(event.target.value)} placeholder={'每行：文献综述|https://...\n项目文件夹|https://...'} /></Field>
+    <Field label="补充备注"><textarea className="textarea" value={notes} onChange={event => setNotes(event.target.value)} /></Field>
+    </div></section>
   </ModalShell>
 }
 
@@ -181,18 +197,27 @@ export function DraftForm({ value, topics, journals, onSave, onDelete, onClose }
   const remove = async () => { if (!source || !confirm('确认删除该草稿准备记录？')) return; setSaving(true); const ok = await execute(() => onDelete(source.id), '草稿准备删除失败'); setSaving(false); if (ok) onClose() }
 
   return <ModalShell title={source ? '编辑草稿准备' : '新建草稿准备'} subtitle="统一管理正文进度、目标期刊、投稿材料和合规检查" saving={saving} onClose={onClose} onSave={() => void save()} onDelete={source ? () => void remove() : undefined}>
-    <div className="prep-readiness-panel"><div className="prep-readiness-summary"><div><b>{readiness.nextAction}</b><span>就绪度综合考虑清单、摘要、作者、主投期刊和写作进度</span></div><span className="prep-readiness-score">{readiness.score}%</span></div>{(readiness.blockers.length > 0 || readiness.warnings.length > 0) && <div className="prep-readiness-lists">{readiness.blockers.length > 0 && <div className="blocker"><strong>当前阻碍</strong>{readiness.blockers.slice(0, 4).map(item => <span key={item}>{item}</span>)}</div>}{readiness.warnings.length > 0 && <div><strong>建议完善</strong>{readiness.warnings.slice(0, 4).map(item => <span key={item}>{item}</span>)}</div>}</div>}</div>
+    <div className="prep-readiness-panel"><div className="prep-readiness-summary"><div><b>{readiness.nextAction}</b><span>投稿就绪度</span></div><span className="prep-readiness-score">{readiness.score}%</span></div>{(readiness.blockers.length > 0 || readiness.warnings.length > 0) && <div className="prep-readiness-lists">{readiness.blockers.length > 0 && <div className="blocker"><strong>当前阻碍</strong>{readiness.blockers.slice(0, 4).map(item => <span key={item}>{item}</span>)}</div>}{readiness.warnings.length > 0 && <div><strong>建议完善</strong>{readiness.warnings.slice(0, 4).map(item => <span key={item}>{item}</span>)}</div>}</div>}</div>
+    <section className="prep-editor-group"><h4>论文信息</h4>
     <Field label="工作标题" wide><input className="input" value={title} onChange={event => setTitle(event.target.value)} autoFocus /></Field>
     <div className="prep-form-grid four"><Field label="关联选题"><select className="select" value={topicId} onChange={event => setTopicId(event.target.value)}><option value="">不关联</option>{topics.map(topic => <option key={topic.id} value={topic.id}>{topic.title}</option>)}</select></Field><Field label="论文类型"><select className="select" value={articleType} onChange={event => setArticleType(event.target.value)}>{ARTICLE_TYPE_OPTIONS.map(option => <option key={option}>{option}</option>)}</select></Field><Field label="语言"><select className="select" value={language} onChange={event => setLanguage(event.target.value)}><option value="en">英文</option><option value="zh">中文</option></select></Field><Field label="准备阶段"><select className="select" value={stage} onChange={event => setStage(event.target.value)}>{DRAFT_STAGE_OPTIONS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}</select></Field></div>
+    </section>
+    <section className="prep-editor-group"><h4>正文与作者</h4>
     <Field label="摘要 / 核心论证" wide><textarea className="textarea" value={abstract} onChange={event => setAbstract(event.target.value)} /></Field>
     <div className="prep-form-grid two"><Field label="关键词"><input className="input" value={keywords} onChange={event => setKeywords(event.target.value)} /></Field><Field label="作者顺序"><input className="input" value={authors} onChange={event => setAuthors(event.target.value)} /></Field></div>
     <Field label="论文提纲" wide><textarea className="textarea prep-outline" value={outline} onChange={event => setOutline(event.target.value)} placeholder={'1. Introduction\n2. Materials and Methods\n3. Results\n4. Discussion\n5. Conclusions'} /></Field>
+    </section>
+    <section className="prep-editor-group"><h4>写作进度与目标期刊</h4>
     <div className="prep-form-grid six"><Field label="目标字数"><input type="number" min="0" step="1" className="input" value={targetWords} onChange={event => setTargetWords(event.target.value)} /></Field><Field label="当前字数"><input type="number" min="0" step="1" className="input" value={currentWords} onChange={event => setCurrentWords(event.target.value)} /></Field><Field label="图"><input type="number" min="0" step="1" className="input" value={figures} onChange={event => setFigures(event.target.value)} /></Field><Field label="表"><input type="number" min="0" step="1" className="input" value={tables} onChange={event => setTables(event.target.value)} /></Field><Field label="参考文献"><input type="number" min="0" step="1" className="input" value={references} onChange={event => setReferences(event.target.value)} /></Field><Field label="计划投稿"><input type="date" className="input" value={deadline} onChange={event => setDeadline(event.target.value)} /></Field></div>
     <div className="prep-form-grid two"><Field label="主投期刊"><select className="select" value={primaryJournal} onChange={event => setPrimaryJournal(event.target.value)}><option value="">暂未确定</option>{journals.map(journal => <option key={journal.id} value={journal.id}>{journal.name}</option>)}</select></Field><Field label="备选期刊"><div className="prep-journal-select">{journals.map(journal => <label key={journal.id}><input type="checkbox" checked={targetJournals.includes(journal.id)} onChange={event => setTargetJournals(previous => event.target.checked ? Array.from(new Set([...previous, journal.id])) : previous.filter(id => id !== journal.id))} /> {journal.name}</label>)}</div></Field></div>
-    <div className="prep-checklist-head"><div><b>投稿前检查</b><span>必需项完成度 {checklistProgress(checklist)}%</span></div><button type="button" className="btn btn-ghost btn-sm" onClick={() => setChecklist(createDefaultChecklist())}>恢复默认</button></div>
+    </section>
+    <section className="prep-editor-group"><div className="prep-checklist-head"><div><b>投稿前检查</b><span>必需项完成度 {checklistProgress(checklist)}%</span></div><button type="button" className="btn btn-ghost btn-sm" onClick={() => setChecklist(createDefaultChecklist())}>恢复默认</button></div>
     <div className="prep-custom-check"><input className="input" value={customCheck} onChange={event => setCustomCheck(event.target.value)} placeholder="添加期刊特有要求，如：上传数据仓库 DOI" onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCustomCheck() } }} /><label className="prep-switch"><input type="checkbox" checked={customRequired} onChange={event => setCustomRequired(event.target.checked)} /> 必需</label><button type="button" className="btn btn-ghost btn-sm" onClick={addCustomCheck}><Plus size={13} /> 添加</button></div>
     <div className="prep-checklist">{checklist.map((item, index) => <div key={item.id} className={`prep-checklist-item ${item.done ? 'done' : ''}`}><label><input type="checkbox" checked={item.done} onChange={event => setChecklist(previous => previous.map((entry, itemIndex) => itemIndex === index ? { ...entry, done: event.target.checked } : entry))} /><span>{item.label}{item.required && <em>必需</em>}</span></label>{!defaultChecklistIds.has(item.id) && <button type="button" className="prep-check-remove" onClick={() => setChecklist(previous => previous.filter(entry => entry.id !== item.id))} title="删除自定义检查项"><X size={12} /></button>}</div>)}</div>
-    <Field label="外部文件与协作链接" wide><textarea className="textarea" value={links} onChange={event => setLinks(event.target.value)} placeholder={'每行：Word 主稿|https://...\n数据文件夹|https://...'} /></Field>
-    <Field label="写作备注 / 当前阻碍" wide><textarea className="textarea" value={notes} onChange={event => setNotes(event.target.value)} /></Field>
+    </section>
+    <section className="prep-editor-group"><h4>链接与备注</h4><div className="prep-form-grid two">
+    <Field label="外部文件与协作链接"><textarea className="textarea" value={links} onChange={event => setLinks(event.target.value)} placeholder={'每行：Word 主稿|https://...\n数据文件夹|https://...'} /></Field>
+    <Field label="写作备注 / 当前阻碍"><textarea className="textarea" value={notes} onChange={event => setNotes(event.target.value)} /></Field>
+    </div></section>
   </ModalShell>
 }
