@@ -115,3 +115,10 @@ export function prepareDocumentTranslation(document,subject,lang,redact,unchange
  const batches=translationBatches(document,lang,s=>{const r=redact(subject,s);if(r.guarded||r.redacted||r.omitted_segments>0)throw Error('unexpected_node_sensitive');return r.text},{skipChineseNodes:false})
  return {mode:'structured',batches}
 }
+
+// Stable full presentation identity, including safe image bytes and link targets.
+// Used for both read and model mapping so old translations never overwrite a new body.
+export async function fingerprintDocument(document){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(document)))
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
+}
