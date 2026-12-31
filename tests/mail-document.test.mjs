@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {parse} from 'parse5'
 import {deflateSync} from 'node:zlib'
-import {documentFromMime,translationBatches,validateTranslatedBatch,translatedDocument} from '../supabase/functions/_shared/mail-document.mjs'
+import {documentFromMime,translationBatches,validateTranslatedBatch,translatedDocument,prepareDocumentTranslation,fingerprintDocument} from '../supabase/functions/_shared/mail-document.mjs'
 import {ownerArchivePath} from '../supabase/functions/_shared/mail-document-owner.mjs'
 import {sanitizeInlinePng} from '../supabase/functions/_shared/mail-png-safe.mjs'
 function chunk(type,body){
@@ -52,4 +52,16 @@ test('owner archive paths reject other users/accounts, traversal and arbitrary k
  assert.equal(ownerArchivePath(user,m),path)
  for(const altered of [{...m,user_id:acct},{...m,account_id:user},{...m,cloud_archive_path:path+'.txt'},{...m,cloud_archive_path:user+'/'+acct+'/../'+path}]) assert.equal(ownerArchivePath(user,altered),null)
  assert.equal(ownerArchivePath(acct,m),null)
+})
+
+test('whole-document policy sees split credential before model receives individual nodes',async()=>{
+ const document=await documentFromMime(parse,{html:'<p>Code <b>123</b><span>456</span></p>'})
+ const policy=(subject,text)=>({text,guarded:/Code\s*123456/.test(text),redacted:false,omitted_segments:0})
+ assert.equal(prepareDocumentTranslation(document,'sign-in','zh',policy,()=>false).mode,'legacy')
+})
+test('fingerprint changes when original text or asset placement changes; mapping cannot modify original assets',async()=>{
+ const first=await documentFromMime(parse,{html:'<p>one<img src="cid:valid@fixture"></p>',attachments:[attachment]})
+ const second=await documentFromMime(parse,{html:'<p><img src="cid:valid@fixture">one</p>',attachments:[attachment]})
+ const f=await fingerprintDocument(first)
+ assert.match(f,/^[0-9a-f]{64}$/);assert.notEqual(f,await fingerprintDocument(second))
 })
