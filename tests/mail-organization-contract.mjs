@@ -6,6 +6,8 @@ const css=read('src/components/AcademicMailCenter.css')
 const migration=read('supabase/034_mail_personal_organization.sql')
 const cleanup=read('supabase/035_mail_label_removal.sql')
 const translate=read('supabase/functions/mail-translate/index.ts')
+const atxPolicy=read('supabase/functions/_shared/mail-auto-policy.mjs')
+const atxSql=read('supabase/candidates/20261231_mail_translate_owner_budget.sql')
 const ingest=read('supabase/functions/mail-ingest/index.ts')
 const checks=[
  ['notes are owner scoped and preserved',migration.includes('user_note text not null')&&ui.includes('user_note:noteDraft')],
@@ -29,8 +31,8 @@ const checks=[
  ['account logo editable while preserving actual email',ui.includes('brandEditing===a.id')&&ui.includes('short_label:brandShort.trim()')],
  ['translations are user-only via RLS and stored separately',migration.includes('mail_translations_owner')&&migration.includes('source_hash')],
  ['translation requires authenticated user and owned mail',translate.includes('db.auth.getUser(token)')&&translate.includes(".eq('user_id',uid).eq('id',id)")],
- ['translation never selects paid custom endpoints',translate.includes("endpointEligible(ep,'mail_translation',policy)")],
- ['on-demand translation has no artificial site quota',!translate.includes('mail_claim_ai_slot')&&translate.includes('mail_translation_chunks')],
+ ['translation only selects the owner-approved tested free Translate route',translate.includes('!ep||!dedicatedRoute(uid,pref,ep)')&&atxPolicy.includes("MODEL='magic-translate-gpt'")&&atxPolicy.includes('row.user_id===owner')&&atxPolicy.includes('row.declared_free===true')&&atxPolicy.includes('row.allow_paid===false')&&atxPolicy.includes("row.last_test_status==='ok'")],
+ ['on-demand translation reserves configured global quota and shares durable chunk deduplication',translate.includes("rpc('mail_atx_claim',{...args,p_manual:true,p_retry:retry})")&&translate.includes('mail_translation_chunks')&&atxSql.includes('least(coalesce(ai_daily_limit,0),50)')&&atxSql.includes('mail_claim_ai_slot(p_owner,lim)')],
  ['translation caches translated text',translate.includes("from('mail_translations').upsert")&&translate.includes('sourceHash')],
  ['original is preserved in translation columns',ui.includes('am-parallel-text')&&ui.includes('am-original-col')],
  ['manual translation remains explicitly initiated and automatic important mail stays server-gated',ui.includes('onClick={toggleComparison}')&&ui.includes('if(!translationError)void runTranslation()')&&ui.includes('capabilities.translate_only!==true')&&ui.includes("callFunction('mail-auto-translate',{action:'auto_important'")&&ui.includes('cached.eligible!==true')],
