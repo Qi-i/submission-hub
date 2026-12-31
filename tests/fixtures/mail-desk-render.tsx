@@ -9,7 +9,7 @@ window.fetch=async(input,options)=>{
  const path=String(input)
  if(path.endsWith('/mail-translate')&&JSON.parse(String(options?.body||'{}')).action==='capabilities'){
   state.capabilityChecks++
-  return Response.json({body_format:'mail-visible-v2',sensitive_mail_gate:true})
+  return Response.json({body_format:'mail-visible-v2',sensitive_mail_gate:true,translate_only:true})
  }
  state.mockCalls.push(path)
  if(path.endsWith('/mail-translate'))return new Response(JSON.stringify({complete:true,translation:'This is a synthetic translated paragraph.',model:'Fixture model',cached:false}),{status:200})

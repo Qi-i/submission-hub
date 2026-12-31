@@ -22,8 +22,7 @@ try{for(const [w,h,theme,large] of [[2048,1083,'light',false],[390,844,'dark',fa
  assert.ok(body.original>=body.outer-4,JSON.stringify(body));assert.ok(body.para>=body.body-20,JSON.stringify(body));assert.equal(body.overflow,0)
  assert.doesNotMatch(await page.locator('.am-document-body').innerText(),/@media|\[image: Google\]/i);assert.equal(await page.locator('.am-document-body img').count(),0);assert.equal(await page.locator('a[href="https://example.com/article"]').count(),1)
  await page.screenshot({path:join(out,w+'-source.png')})
- await page.getByRole('button',{name:'对照',exact:true}).click();assert.equal(await page.evaluate(()=>window.mockCalls.length),0)
- await page.getByRole('button',{name:'翻译此邮件'}).click();await page.getByText('This is a synthetic translated paragraph.').waitFor()
+ await page.getByRole('button',{name:'对照',exact:true}).click();await page.getByText('This is a synthetic translated paragraph.').waitFor()
  assert.equal(await page.evaluate(()=>window.mockCalls.length),1);assert.equal(await page.locator('.am-translation-col').count(),1);assert.deepEqual(req,[]);assert.deepEqual(errs,[])
  await page.screenshot({path:join(out,w+'-comparison.png')});
  if(w<701)await page.getByRole('button',{name:'返回列表'}).click()

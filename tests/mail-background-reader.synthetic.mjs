@@ -19,7 +19,7 @@ const query=table=>{let selected='',columns='',head=false,single=false;const q=n
  return (...a)=>{if(k==='select'){columns=a[0];head=!!a[1]?.head}if(k==='maybeSingle')single=true;if(k==='eq'&&a[0]==='id')selected=a[1];return q}
  }});return q}
 globalThis.__mailClient={from:query,rpc:async()=>({data:[]}),channel:()=>({on(_event,_spec,callback){realtime=callback;return this},subscribe(){return this}}),removeChannel:()=>{},auth:{getSession:async()=>({data:{session:{access_token:'fixture'}}})}}
-globalThis.fetch=async(url,init)=>{assert.equal(url,'https://fixture.invalid/functions/v1/mail-translate');const body=JSON.parse(init.body);if(body.action==='capabilities')return Response.json({body_format:'mail-visible-v2',sensitive_mail_gate:true,archive_read:true});translationCalls.push(body);return await new Promise(resolve=>{completeTranslation=()=>resolve(Response.json({complete:true,translation:'This is the original selection translated.',model:'Synthetic'}))})}
+globalThis.fetch=async(url,init)=>{assert.equal(url,'https://fixture.invalid/functions/v1/mail-translate');const body=JSON.parse(init.body);if(body.action==='capabilities')return Response.json({body_format:'mail-visible-v2',sensitive_mail_gate:true,translate_only:true,archive_read:true});translationCalls.push(body);return await new Promise(resolve=>{completeTranslation=()=>resolve(Response.json({complete:true,translation:'This is the original selection translated.',model:'Synthetic'}))})}
 const bundle=await build({entryPoints:['src/components/AcademicMailCenter.tsx'],bundle:true,platform:'node',format:'cjs',write:false,jsx:'automatic',loader:{'.css':'empty'},external:['react','react-dom','react/jsx-runtime'],define:{'import.meta.env.VITE_SUPABASE_URL':'"https://fixture.invalid"'},plugins:[{name:'fake-client',setup(b){b.onResolve({filter:/lib[\\/]supabase$/},()=>({path:'client',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const supabase=globalThis.__mailClient'}))}}]})
 const mod={exports:{}};new Function('require','module','exports',bundle.outputFiles[0].text)(req,mod,mod.exports)
 const root=createRoot(document.querySelector('#root'));await act(async()=>root.render(React.createElement(mod.exports.default,{userId:'synthetic-owner'})))
@@ -29,7 +29,9 @@ await act(async()=>[...document.querySelectorAll('.am-message')].find(x=>x.textC
 assert.equal(heading(),'Last mail on page')
 assert.match(document.querySelector('.am-original-col').textContent,/Original selected document/)
 await act(async()=>button('对照').click())
-await act(async()=>button('翻译此邮件').click())
+assert.ok(button('翻译中…').disabled)
+await act(async()=>button('对照').click()) // collapse while work is pending
+await act(async()=>button('对照').click()) // reopen without calling another model
 assert.equal(translationCalls.length,1);assert.equal(translationCalls[0].message_id,'id-last');assert.ok(completeTranslation)
 const before=bodyReads.length
 list=[incoming,first]
@@ -40,6 +42,10 @@ assert.match(document.querySelector('.am-original-col').textContent,/Original se
 assert.equal(bodyReads.length,before)
 assert.equal(translationCalls.length,1)
 await act(async()=>completeTranslation())
+assert.match(document.querySelector('.am-translation-col').textContent,/original selection translated/)
+await act(async()=>button('对照').click())
+await act(async()=>button('对照').click())
+assert.equal(translationCalls.length,1)
 assert.match(document.querySelector('.am-translation-col').textContent,/original selection translated/)
 await act(async()=>button('下一页').click())
 assert.equal(heading(),'New incoming mail')

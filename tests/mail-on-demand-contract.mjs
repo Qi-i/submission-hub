@@ -28,13 +28,13 @@ const tests=[
  ['Outlook manual connector imports are distinguished from Graph OAuth',
   ui.includes('ChatGPT 手动归档')&&ui.includes('网站自动同步尚未授权')],
 
- ['Translation requires an explicit per-message button',ui.includes('onClick={()=>void runTranslation()}')&&!ui.includes('if(translationVisible&&active)void runTranslation()')],
+ ['Explicit comparison opens and starts the manual Translate route once; automatic requests use an isolated feature-gated endpoint',ui.includes('onClick={toggleComparison}')&&ui.includes('if(!translationError)void runTranslation()')&&ui.includes('translationInFlight.current===key||translationResult.current===key')&&ui.includes('capabilities.translate_only!==true')&&ui.includes("callFunction('mail-auto-translate',{action:'auto_important'")&&ui.includes('capabilities.auto_important!==true')&&!ui.includes('if(translationVisible&&active)void runTranslation()')],
  ['Translation uses versioned server-side SHA-validated source',translator.includes('cached.data?.source_hash===sourceHash')&&translator.includes('hash(BODY_FORMAT')&&!ui.includes("supabase.from('mail_translations')")],
  ['Concurrent mailbox refreshes discard stale results',
    ui.includes('const metadataSequence = useRef(0)')&&
    ui.includes('const sequence = ++metadataSequence.current')&&
    ui.includes('if (sequence !== metadataSequence.current) {if(strict)throw')],
- ['Switching translation language cancels old result',ui.includes('onChange={e=>{stopTranslation();setTranslationLang(')&&ui.includes('return ()=>{translationJob.current++}')],
+ ['Switching translation language cancels old result',ui.includes('stopTranslation();setTranslationLang(target);void runTranslation(target)')&&ui.includes('return ()=>{translationJob.current++}')],
  ['MagicZotero preset uses stated model and endpoint only',settings.includes('https://gpt.magiczotero.top/v1/chat/completions')&&settings.includes('magic-translate-gpt')&&settings.includes('setEndpointKey(\'\')')],
  ['Custom shared route requires explicit selection after successful test',settings.includes("e.declared_free&&e.key_ready&&e.last_test_status==='ok'")&&settings.includes("'设为公共默认'")&&!settings.includes('测试通过，已设为默认翻译模型')],
 
