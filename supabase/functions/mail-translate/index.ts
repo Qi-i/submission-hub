@@ -60,6 +60,7 @@ Deno.serve(async req=>{
  try{payload=await req.json()}catch{return response({error:'请求格式不正确'},400)}
  if(!payload||typeof payload!=='object'||Array.isArray(payload))return response({error:'请求格式不正确'},400)
  if(payload.action==='capabilities')return response({body_format:BODY_FORMAT,sensitive_mail_gate:true,archive_read:true,sensitive_mail_redaction:true,translate_only:true})
+ if(payload.action!==undefined&&!['read_body','translate','translate_chunk'].includes(String(payload.action)))return response({error:'未知邮件操作'},422)
  const readBody=payload.action==='read_body'
  const id=String(payload.message_id||''),lang=String(payload.target_language||'')
  const chunkIndex=Number(payload.chunk_index??0)
@@ -102,7 +103,7 @@ Deno.serve(async req=>{
  if(!source)return response(safe.redacted||safe.guarded
   ?{error:'隐藏敏感信息后，没有可安全发送的正文',error_code:'sensitive_content_only',...redaction}
   :{error:'没有可翻译的文字内容'},422)
- if(unchangedMailLanguage(source,lang))return response({ok:true,complete:true,...redaction,
+ if(!(lang==='zh'&&/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(source))&&unchangedMailLanguage(source,lang))return response({ok:true,complete:true,...redaction,
    unchanged_language:lang,translation:source,model:lang==='zh'?'无需翻译（中文原文）':'无需翻译（英文原文）',completed:0,chunk_total:0})
  const chunks=chunksOf(source)
  if(chunks.length>1000)return response({error:'邮件正文超过当前支持的分段数量'},413)
