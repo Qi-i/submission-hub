@@ -10,7 +10,7 @@ export function personalModelAllowed(task,model,{enrolled=false,hasImage=false,v
  if(!enrolled)return true;
  const m=String(model??'').trim().toLowerCase();
  if(task==='mail_translation')return m==='magic-translate-gpt';
- if(task==='ledger_vision')return m===PERSONAL_VISION_MODEL&&hasImage===true&&visionTested===true;
+ if(typeof task==='string'&&task.endsWith('_vision'))return m===PERSONAL_VISION_MODEL&&hasImage===true&&visionTested===true;
  return m!==PERSONAL_VISION_MODEL&&m!=='magic-translate-gpt';
 }
 export const FORMAT='mail-auto-document-translate-v1';
