@@ -28,12 +28,29 @@ function decodeChunks(b){
   out=cat(out,b.subarray(pos,pos+n));pos+=n+2;
  }
 }
+// Preserve only a fixed transport code. Never read, store or expose error bodies/headers.
+export class ProviderHttpError extends Error {
+ constructor(status){super('Provider HTTP response rejected');this.name='ProviderHttpError';this.providerStatus=status;}
+}
+export function providerFailure(value){
+ if(!(value instanceof ProviderHttpError))return {};
+ const status=value.providerStatus;
+ const failure_code=status===429?'provider_rate_limit':status===402?'provider_credit_limit':status===401||status===403?'provider_auth_failed':'provider_http_error';
+ return {failure_source:'provider',failure_code,provider_http_status:status};
+}
+export function isCompleteChatOutput(data){
+ const reason=data?.choices?.[0]?.finish_reason;
+ // Some compatible endpoints omit finish_reason; validated non-empty text still required.
+ return reason==null||reason==='stop';
+}
 export function parseResponse(wire,eof=false){
  const end=headerEnd(wire);
  if(end<0){if(wire.length>MAX_HEAD||eof)throw Error('response header incomplete');return null;}
  if(end>MAX_HEAD)throw Error('response header too large');
  const lines=dec.decode(wire.subarray(0,end)).split('\r\n'),status=/^HTTP\/1\.[01] (\d{3})(?: |$)/.exec(lines.shift()||'');
- if(!status||Number(status[1])<200||Number(status[1])>=300)throw Error('HTTP status rejected');
+ if(!status)throw Error('HTTP status rejected');
+ const httpStatus=Number(status[1]);
+ if(httpStatus<200||httpStatus>=300)throw new ProviderHttpError(httpStatus);
  const fields=new Map();
  for(const line of lines){const i=line.indexOf(':');const k=line.slice(0,i).toLowerCase(),v=line.slice(i+1).trim();
   if(i<=0||!(/^[a-z0-9-]+$/.test(k))||/[\r\n\0]/.test(v))throw Error('invalid response header');
