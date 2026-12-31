@@ -100,3 +100,18 @@ export function translatedDocument(document,mapping){ // immutable replacement, 
  const visit=nodes=>nodes.map(n=>n.kind==='text'&&Object.hasOwn(mapping,n.id)?{...n,text:n.text.match(/^\s*/)[0]+mapping[n.id].trim()+n.text.match(/\s*$/)[0]}:n.children?{...n,children:visit(n.children)}:n)
  return {...document,nodes:visit(document.nodes)}
 }
+
+// v11 redaction depends on neighboring lines and subject. HTML can split a
+// code across text nodes. Conservative structured translation only when both
+// flat and joined representations are unguarded; otherwise existing v11 flat
+// translation remains available. This also avoids sending masked raw nodes.
+export function prepareDocumentTranslation(document,subject,lang,redact,unchanged){
+ if(typeof redact!=='function'||typeof unchanged!=='function')throw Error('verified_translation_policy_required')
+ const all=[];const visit=items=>items.forEach(n=>n.kind==='text'?all.push(n.text):n.children&&visit(n.children))
+ visit(document.nodes)
+ const texts=[all.join('\n'),all.join('')]
+ if(texts.some(s=>{const r=redact(subject,s);return r.guarded||r.redacted||r.omitted_segments>0}))return {mode:'legacy',reason:'credential_context'}
+ if(unchanged(texts[0],lang))return {mode:'unchanged',batches:[]}
+ const batches=translationBatches(document,lang,s=>{const r=redact(subject,s);if(r.guarded||r.redacted||r.omitted_segments>0)throw Error('unexpected_node_sensitive');return r.text})
+ return {mode:'structured',batches}
+}
