@@ -33,7 +33,7 @@ globalThis.fetch=async(url,init)=>{
   return Response.json({document:doc,document_hash:hash,archive_state:'mime',original_available:true})
  }
  assert.equal(url,'https://fixture.invalid/functions/v1/mail-auto-translate')
- if(body.action==='capabilities')return Response.json({schema:1,translate_only:true,manual_document:true,retry_document:true})
+ if(body.action==='capabilities')return Response.json({schema:1,dedicated_models:true,personal_translate_only:true,translate_only:true,manual_document:true,retry_document:true})
  if(body.action==='cached_document'){assert.equal(body.message_id,'id-review');return Response.json({status:'needs_review',complete:false})}
  if(body.action==='retry_document'){assert.equal(body.message_id,'id-retry');retried=true;return Response.json({status:'pending',complete:false,more:true})}
  assert.equal(body.action,'manual_document')

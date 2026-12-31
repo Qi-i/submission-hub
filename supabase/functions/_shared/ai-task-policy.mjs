@@ -16,7 +16,20 @@ export function taskPolicy(pref,task){
  const routes=fallback?valid(pref.ai_route_order):valid([primary])
  return {routes,fallback,allowPaid:task!=='mail_translation'&&pref.ai_allow_paid===true&&!fallback,inherit:true}
 }
+export const PERSONAL_TRANSLATE_MODEL='magic-translate-gpt'
+export const PERSONAL_VISION_MODEL='deepseek-ai/DeepSeek-V4.1-Flash'
+// Only explicit authenticated personal-policy enrollment enables this restriction.
+// Never infer it from the presence of one owner's model IDs in a shared deployment.
+export function modelAllowedForTask(model,task,dedicatedModels=false){
+ if(!dedicatedModels)return true
+ const id=String(model||'').trim().toLowerCase()
+ if(task==='mail_translation')return id===PERSONAL_TRANSLATE_MODEL
+ if(id===PERSONAL_TRANSLATE_MODEL)return false
+ if(id===PERSONAL_VISION_MODEL.toLowerCase())return task==='ledger_vision'
+ return true
+}
 export function endpointEligible(endpoint,task,policy,{consent=false}={}){
+ if(!modelAllowedForTask(endpoint?.model,task,policy.dedicatedModels===true))return false
  if(!endpoint?.key_ready)return false
  if((task==='ledger_vision'?endpoint.vision_test_status:endpoint.last_test_status)!=='ok')return false
  if(endpoint.declared_free===true)return true

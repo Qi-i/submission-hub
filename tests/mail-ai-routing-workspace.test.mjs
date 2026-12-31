@@ -137,3 +137,24 @@ test('full real settings SSR keeps library, shared, credential, quota and task s
  assert.match(source,/prefSaveLock/)
  assert.match(source,/preferenceRevision===prefSaveSequence.current/)
 })
+
+test('verified owner-specific dedicated assignment does not constrain a different Web account',()=>{
+ const personalEndpoints=[endpoint(0,{model:'magic-translate-gpt'}),endpoint(1,{model:'deepseek-ai/DeepSeek-V4.1-Flash',last_test_status:'changed',vision_test_status:null}),endpoint(2,{model:'ordinary-model',declared_free:true,allow_paid:false,vision_test_status:'ok'})]
+ const own=buildRouteOptions(inherited,personalEndpoints,true),other=buildRouteOptions(inherited,personalEndpoints,false),policy={fallback:false,allowPaid:false}
+ assert.deepEqual(filterRoutes(own,'mail_translation','primary','','','all').map(r=>r.id),[a])
+ assert.ok(!filterRoutes(own,'ledger_text','primary','','','all').some(r=>r.id===a||r.id===b))
+ assert.ok(!filterRoutes(own,'mail_analysis','primary','','','all').some(r=>r.id===a||r.id===b))
+ assert.equal(routeState(own.find(r=>r.id===b),'ledger_vision',policy).kind,'blocked')
+ assert.match(routeState(own.find(r=>r.id===b),'ledger_vision',policy).reason,/视觉尚未测试/)
+ const proven=buildRouteOptions(inherited,[{...personalEndpoints[1],last_test_status:'ok',vision_test_status:'ok'}],true).find(r=>r.id===b)
+ assert.equal(routeState(proven,'ledger_vision',policy).kind,'ready')
+ assert.equal(routeState(proven,'ledger_text',policy).kind,'blocked')
+ assert.equal(routeState(other.find(r=>r.id===c),'mail_translation',policy).kind,'ready')
+ assert.ok(filterRoutes(other,'mail_translation','primary','','','all').some(r=>r.kind==='glm'))
+ assert.deepEqual(changePrimary('mail_translation',taskPolicy({...inherited,ai_task_routes:{mail_translation:{routes:[c,a],allowPaid:true}}},'mail_translation'),own.find(r=>r.id===a)),{routes:[a],allowPaid:false})
+ assert.throws(()=>appendBackup('mail_translation',taskPolicy(inherited,'mail_translation'),own.find(r=>r.id===a)))
+ assert.equal(endpointEligible(personalEndpoints[0],'mail_analysis',{...policy,dedicatedModels:true}),false)
+ assert.equal(endpointEligible(personalEndpoints[0],'mail_analysis',policy),true)
+ assert.equal(endpointEligible(personalEndpoints[2],'mail_translation',{...policy,dedicatedModels:true}),false)
+ assert.equal(endpointEligible(personalEndpoints[2],'mail_translation',policy),true)
+})

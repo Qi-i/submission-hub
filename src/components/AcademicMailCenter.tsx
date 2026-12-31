@@ -738,6 +738,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
       document_hash:typeof r.document_hash==='string'?r.document_hash:undefined,translation_map:r.translation_map})
     return true
   }
+  // The enrolled personal owner has dedicated Translate; ordinary Web accounts retain their own v11 routes.
+  const plainRouteScope=(cap:any)=>cap.dedicated_models===true&&cap.personal_translate_only===true&&cap.translate_only===true&&cap.plain_recovery===true?'personal':cap.dedicated_models===false&&cap.personal_translate_only===false&&cap.translate_only===false&&cap.plain_recovery===false?'generic':null
   const acceptPlainResult=(r:any,key:string)=>{
     if(!r.complete||typeof r.translation!=='string')return false
     translationResult.current=key
@@ -757,13 +759,16 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     const id=active.id,lang=target,flatRecovery=(retryDocument||continueRecovery)&&target===translationLang?plainRecovery:null
     const useOriginal=flatRecovery?.useOriginal??(fullOriginal?.id===id)
     setTranslation(null);setTranslationLoading(true);setTranslationProgress(null);setTranslationError('');setPlainTranslateAvailable(false);setTranslationStatus(null);setPlainRecovery(null)
-    let completedAny=false,structuredSent=false,plainSent=false,index=flatRecovery?.chunk??0
+    let completedAny=false,structuredSent=false,plainSent=false,personalRecovery=false,index=flatRecovery?.chunk??0
     try{
       if((currentDocument||retryDocument||continueRecovery)&&!plain&&!flatRecovery){
         let capabilities
         try{capabilities=await callFunction('mail-auto-translate',{action:'capabilities'})}catch{if(!isCurrent())return;if(retryDocument||continueRecovery)setTranslationStatus(retryDocument?'retry_required':'continue');throw Error('图文翻译暂不可用')}
         if(!isCurrent())return
-        if(capabilities.schema!==1||capabilities.translate_only!==true||capabilities.manual_document!==true||(retryDocument&&capabilities.retry_document!==true)){if(retryDocument||continueRecovery)setTranslationStatus(retryDocument?'retry_required':'continue');throw Error('图文翻译暂不可用')}
+        if(capabilities.schema===1&&capabilities.dedicated_models===false&&capabilities.personal_translate_only===false&&capabilities.translate_only===false&&!retryDocument&&!continueRecovery){
+          // Non-enrolled owners still use their ordinary v11 explicit manual text path.
+        }else{
+        if(capabilities.schema!==1||capabilities.dedicated_models!==true||capabilities.personal_translate_only!==true||capabilities.translate_only!==true||capabilities.manual_document!==true||(retryDocument&&capabilities.retry_document!==true)){if(retryDocument||continueRecovery)setTranslationStatus(retryDocument?'retry_required':'continue');throw Error('图文翻译暂不可用')}
         for(let attempts=0;attempts<100;attempts++){
           if(!isCurrent())return
           structuredSent=true
@@ -779,12 +784,13 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
           await new Promise<void>(resolve=>window.setTimeout(resolve,1500))
         }
         setTranslationStatus('continue');setTranslationError('部分译文已完成，继续翻译。');return
+        }
       }
       // Require the versioned server-side URL/alt/CSS privacy gate for *all* requests.
       try{
         const capabilities=await callFunction('mail-translate',{action:'capabilities'})
         if(!isCurrent())return
-        if(capabilities.body_format!=='mail-visible-v2'||capabilities.sensitive_mail_gate!==true)throw Error('服务端正文保护尚未生效，这封邮件未提交翻译'); if(capabilities.translate_only!==true||capabilities.plain_recovery!==true)throw Error('Translate 翻译线路暂不可用'); if(isSecurityMail&&capabilities.sensitive_mail_redaction!==true)throw Error('当前服务尚未支持敏感字段遮蔽，这封邮件未提交翻译')
+        if(capabilities.body_format!=='mail-visible-v2'||capabilities.sensitive_mail_gate!==true)throw Error('服务端正文保护尚未生效，这封邮件未提交翻译'); const scope=plainRouteScope(capabilities);if(!scope||(flatRecovery&&scope!=='personal'))throw Error('Translate 翻译线路暂不可用'); personalRecovery=scope==='personal'; if(isSecurityMail&&capabilities.sensitive_mail_redaction!==true)throw Error('当前服务尚未支持敏感字段遮蔽，这封邮件未提交翻译')
       }catch(e){throw Error(e instanceof Error&&e.message?e.message:'服务端正文保护尚未生效，这封邮件未提交翻译')}
       for(let attempts=0;attempts<1000;attempts++){
         if(!isCurrent())return
@@ -795,12 +801,11 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         })
         plainSent=false
         if(!isCurrent())return
-        if(showRecoveryStatus(r.status)){setPlainRecovery({chunk:index,useOriginal});return}
+        if(personalRecovery&&showRecoveryStatus(r.status)){setPlainRecovery({chunk:index,useOriginal});return}
         if(acceptPlainResult(r,key))return
         if(!Number.isSafeInteger(r.next_index)||r.next_index<=index){
-          setPlainRecovery({chunk:index,useOriginal})
-          showRecoveryStatus('needs_review')
-          return
+          if(!personalRecovery)throw Error('分段翻译进度无效')
+          setPlainRecovery({chunk:index,useOriginal});showRecoveryStatus('needs_review');return
         }
         completedAny=true;setTranslationProgress({done:r.completed??index+1,total:r.chunk_total??1})
         index=r.next_index
@@ -808,9 +813,10 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         // One in-flight request at a time; don't flood free-model concurrency.
         if(!r.cached)await new Promise<void>(done=>window.setTimeout(done,1500))
       }
+      if(!personalRecovery)throw Error('段落过多，请重试以续传')
       setPlainRecovery({chunk:index,useOriginal});setTranslationStatus('continue');setTranslationError('部分译文已完成，继续翻译。')
     }catch(e){
-      if(isCurrent()){if(structuredSent)showRecoveryStatus('needs_review');else if(plainSent){setPlainRecovery({chunk:index,useOriginal});showRecoveryStatus('needs_review')}else {if(flatRecovery){setPlainRecovery(flatRecovery);setTranslationStatus(retryDocument?'retry_required':'continue')}setTranslationError((e instanceof Error?e.message:String(e))+(completedAny?'；可续传':''))}}
+      if(isCurrent()){if(structuredSent)showRecoveryStatus('needs_review');else if(plainSent&&personalRecovery){setPlainRecovery({chunk:index,useOriginal});showRecoveryStatus('needs_review')}else {if(flatRecovery){setPlainRecovery(flatRecovery);setTranslationStatus(retryDocument?'retry_required':'continue')}setTranslationError((e instanceof Error?e.message:String(e))+(completedAny?'；可续传':''))}}
     }finally{
       if(isCurrent()){translationInFlight.current=null;setTranslationLoading(false)}
     }
@@ -825,7 +831,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     try{
       if(plainRecovery){
         const cap=await callFunction('mail-translate',{action:'capabilities'})
-        if(!valid()||cap.body_format!=='mail-visible-v2'||cap.sensitive_mail_gate!==true||cap.translate_only!==true||cap.plain_recovery!==true||(isSecurityMail&&cap.sensitive_mail_redaction!==true))return
+        if(!valid()||cap.body_format!=='mail-visible-v2'||cap.sensitive_mail_gate!==true||plainRouteScope(cap)!=='personal'||(isSecurityMail&&cap.sensitive_mail_redaction!==true))return
         const r=await callFunction('mail-translate',{action:'cached_plain',message_id:active.id,target_language:translationLang,chunk_index:plainRecovery.chunk,use_original:plainRecovery.useOriginal})
         if(!valid())return
         if(acceptPlainResult(r,key)||showRecoveryStatus(r.status))return
@@ -839,7 +845,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         setTranslationError('暂未获取译文。');return
       }
       const cap=await callFunction('mail-auto-translate',{action:'capabilities'})
-      if(!valid()||cap.schema!==1||cap.translate_only!==true||cap.manual_document!==true)return
+      if(!valid()||cap.schema!==1||cap.dedicated_models!==true||cap.personal_translate_only!==true||cap.translate_only!==true||cap.manual_document!==true)return
       const r=await callFunction('mail-auto-translate',{action:'cached_document',message_id:active.id,target_language:translationLang})
       if(!valid())return
       if(acceptDocumentResult(r,key))return
@@ -871,7 +877,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     void (async()=>{
       try{
         const capabilities=await callFunction('mail-auto-translate',{action:'capabilities'})
-        if(!canStart()||capabilities.schema!==1||capabilities.translate_only!==true||capabilities.cache_lookup!==true)return
+        if(!canStart()||capabilities.schema!==1||capabilities.dedicated_models!==true||capabilities.personal_translate_only!==true||capabilities.translate_only!==true||capabilities.cache_lookup!==true)return
         const cached=await callFunction('mail-auto-translate',{action:'cached_translation',message_id:id,target_language:'zh'})
         if(!canStart())return
         if(acceptDocumentResult(cached,key)||showRecoveryStatus(cached.status)){setTranslationVisible(true);setTranslationOnly(false);return}
