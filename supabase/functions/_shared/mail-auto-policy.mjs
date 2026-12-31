@@ -1,3 +1,18 @@
+// A personal policy is never inferred from a model label, a client field, or
+// the presence of an unrelated background classification policy.
+export function ownerPolicyMode(owner,row,error=false){
+ if(error||typeof owner!=='string'||!owner)return 'unavailable';
+ if(row===null)return 'standard';
+ return row?.user_id===owner?'personal':'unavailable';
+}
+export const PERSONAL_VISION_MODEL='deepseek-ai/deepseek-v4.1-flash';
+export function personalModelAllowed(task,model,{enrolled=false,hasImage=false,visionTested=false}={}){
+ if(!enrolled)return true;
+ const m=String(model??'').trim().toLowerCase();
+ if(task==='mail_translation')return m==='magic-translate-gpt';
+ if(task==='ledger_vision')return m===PERSONAL_VISION_MODEL&&hasImage===true&&visionTested===true;
+ return m!==PERSONAL_VISION_MODEL&&m!=='magic-translate-gpt';
+}
 export const FORMAT='mail-auto-document-translate-v1';
 export const MODEL='magic-translate-gpt';
 // Reserve room for translation expansion and opaque-ID JSON framing, never a fixed full ceiling per short mail.

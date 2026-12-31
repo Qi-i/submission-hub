@@ -6,7 +6,8 @@ import PostalMime from 'npm:postal-mime@4.0.7'
 import {chunksOf,nextMissingChunk} from './chunks.mjs'
 import {buildAiRequest,extractAiText,normalizeEndpoint,routeFields} from '../_shared/ai-protocol.mjs'
 import {pinnedChatPost,providerFailure,isCompleteChatOutput} from '../mail-auto-translate/pinned-https.mjs'
-import {dedicatedRoute,translationTokenBudget} from '../_shared/mail-auto-policy.mjs'
+import {dedicatedRoute,translationTokenBudget,ownerPolicyMode} from '../_shared/mail-auto-policy.mjs'
+import {standardTranslation} from './standard-v11.ts'
 const cors={'Content-Type':'application/json','Cache-Control':'no-store',
  'Access-Control-Allow-Origin':'https://qi-i.github.io',
  'Access-Control-Allow-Methods':'POST,OPTIONS',
@@ -26,7 +27,11 @@ Deno.serve(async req=>{
  let payload:Record<string,unknown>
  try{payload=await req.json()}catch{return response({error:'请求格式不正确'},400)}
  if(!payload||typeof payload!=='object'||Array.isArray(payload))return response({error:'请求格式不正确'},400)
- if(payload.action==='capabilities')return response({body_format:BODY_FORMAT,sensitive_mail_gate:true,archive_read:true,sensitive_mail_redaction:true,translate_only:true,plain_recovery:true})
+ const enrollment=await db.from('mail_auto_translation_optin').select('user_id').eq('user_id',uid).maybeSingle();
+ const mode=ownerPolicyMode(uid,enrollment.data,enrollment.error);
+ if(mode==='unavailable')return response({error:'翻译设置暂不可用'},503);
+ if(mode==='standard')return standardTranslation(db,uid,payload);
+ if(payload.action==='capabilities')return response({body_format:BODY_FORMAT,sensitive_mail_gate:true,archive_read:true,sensitive_mail_redaction:true,translate_only:true,personal_translate_only:true,dedicated_models:true,plain_recovery:true})
  if(payload.action!==undefined&&!['read_body','translate','translate_chunk','retry_plain','cached_plain'].includes(String(payload.action)))return response({error:'未知邮件操作'},422)
  const readBody=payload.action==='read_body'
  const id=String(payload.message_id||''),lang=String(payload.target_language||'')
@@ -59,6 +64,8 @@ Deno.serve(async req=>{
   try{
    const bytes=new Uint8Array(await original.data.arrayBuffer())
    if(bytes.length>12*1024*1024)return response({error:'原文超过单次解析限制'},413)
+   const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
+   if(!path.endsWith('/'+digest+'.eml'))return response({error:'原始邮件归档校验失败'},422);
    const parsed=await PostalMime.parse(bytes)
    const whole=mailReader.mime(parsed)
    if(whole)source=whole
