@@ -21,6 +21,7 @@ try{
       assert.equal(await page.getByRole('button',{name:'看板视图'}).getAttribute('aria-pressed'),'true')
     }
     if(view==='stats'){
+      if(width===1440) assert.ok(measured.height<=860,JSON.stringify({view,width,theme,measured}))
       assert.equal(await page.locator('.stats-summary-card').count(),9)
       assert.equal(await page.locator('.unified-insight-card').count(),5)
       assert.equal(await page.locator('.stats-distribution-card').count(),3)

@@ -242,9 +242,9 @@ export default function PersonalStatsUnified({ papers, currentUsername, authorNa
       </div>
 
       <div className="process-insight-grid process-insight-grid-unified">
-        <InsightCard label="已完结平均周期" value={`${processInsights.avgResolved} 天`} hint="有首投及终审日期" tone="blue" />
+        <InsightCard label="已完结平均周期" value={`${processInsights.avgResolved} 天`} hint="首投至终审" tone="blue" />
         <InsightCard label="最长完结周期" value={`${processInsights.maxResolved} 天`} hint="" tone="purple" />
-        <InsightCard label="进行中平均周期" value={`${processInsights.avgActive} 天`} hint="有首投日期、未完结" tone="orange" />
+        <InsightCard label="进行中平均周期" value={`${processInsights.avgActive} 天`} hint="未完结" tone="orange" />
         <InsightCard label="90 天以上进行中" value={processInsights.longActive} hint="" tone="red" />
         <InsightCard label="修回 7 天内截止" value={processInsights.urgentRevision} hint="不含逾期" tone="red" />
       </div>

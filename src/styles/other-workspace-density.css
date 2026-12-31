@@ -100,3 +100,15 @@ html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-status
 html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-view-switch{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;width:auto!important;max-width:100%!important;min-width:0!important;gap:3px!important;padding:3px!important;overflow-x:auto!important}
 html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-view-switch button{flex:0 0 auto!important;min-width:0!important;width:auto!important;min-height:34px!important;padding:5px 8px!important}
 @media(max-width:600px){html[data-ui] body .lx-status-business-compact[data-page="dashboard"] .lx-status-controls-host{flex-basis:100%!important;justify-content:flex-start!important}}
+
+/* Compact chart reading, preserve all rows and controls instead of clipping. */
+html[data-ui] body .stats-direct-workspace .unified-insight-card{grid-template-columns:auto minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-content:center!important;align-items:baseline!important;gap:3px 6px!important;min-height:58px!important;height:auto!important;padding:7px 9px!important}
+html[data-ui] body .stats-direct-workspace .unified-insight-card>span{grid-column:1/-1}
+html[data-ui] body .stats-direct-workspace .unified-insight-card>small{min-width:0;margin:0!important}
+html[data-ui] body .stats-direct-workspace .stats-distribution-list{gap:6px!important}
+html[data-ui] body .stats-direct-workspace .stats-distribution-row{gap:3px!important}
+html[data-ui] body .stats-direct-workspace .stats-distribution-track{height:4px!important}
+html[data-ui] body .stats-direct-workspace .stats-distribution-head p{margin:2px 0 0!important}
+html[data-ui] body .stats-direct-workspace .stats-distribution-copy{gap:5px!important}
+html[data-ui] body .stats-direct-workspace .stats-distribution-copy strong{font-size:12px!important}
+html[data-ui] body .stats-direct-workspace .stats-distribution-card{min-height:0!important;height:auto!important;align-self:start!important}

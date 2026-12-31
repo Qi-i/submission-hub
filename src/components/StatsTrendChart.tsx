@@ -30,11 +30,11 @@ function TrendTooltip({ active, payload, label }: any) {
 
 export default function StatsTrendChart({ data, visible }: Props) {
   return (
-    <ResponsiveContainer width="100%" height={320}>
+    <ResponsiveContainer width="100%" height={240}>
       <LineChart data={data} margin={{ top: 10, right: 18, bottom: 4, left: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
-        <XAxis dataKey="period" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} minTickGap={18} />
-        <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} allowDecimals={false} axisLine={false} tickLine={false} />
+        <XAxis dataKey="period" tick={{ fontSize: 10, fill: 'var(--text-secondary)' }} axisLine={false} tickLine={false} minTickGap={18} />
+        <YAxis tick={{ fontSize: 10, fill: 'var(--text-secondary)' }} allowDecimals={false} axisLine={false} tickLine={false} />
         <Tooltip content={<TrendTooltip />} />
         {series.filter(item => visible[item.key]).map(item => (
           <Line key={item.key} type="monotoneX" dataKey={item.key} name={item.label} stroke={item.color} strokeWidth={item.width} strokeDasharray={item.dash} dot={false} isAnimationActive={false} activeDot={{ r: 5, stroke: item.color, strokeWidth: 2, fill: '#fff' }} />
