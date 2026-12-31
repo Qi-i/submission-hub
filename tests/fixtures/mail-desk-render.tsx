@@ -15,4 +15,7 @@ window.fetch=async(input,options)=>{
  if(path.endsWith('/mail-translate'))return new Response(JSON.stringify({complete:true,translation:'This is a synthetic translated paragraph.',model:'Fixture model',cached:false}),{status:200})
  throw Error('Unrecognized fixture request')
 }
-createRoot(document.getElementById('fixture')!).render(<div className="app-layout app-layout-mail"><header className="app-header app-header-refined">投稿工作台</header><AcademicMailCenter userId="synthetic-owner"/></div>)
+const root=createRoot(document.getElementById('fixture')!)
+const renderOwner=(owner:string)=>root.render(<div className="app-layout app-layout-mail"><header className="app-header app-header-refined">投稿工作台</header><AcademicMailCenter userId={owner}/></div>)
+
+renderOwner('synthetic-owner');(window as unknown as {renderOwner:(owner:string)=>void}).renderOwner=renderOwner

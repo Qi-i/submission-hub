@@ -14,7 +14,7 @@ import './mail-workspace.css'
 import './MailSettingsCompact.css'
 import {readableMailText,readableMailView,stripMailDisplayArtifacts} from '../lib/mail-visible'
 import {messageSourceUrl,webmailHome} from '../lib/mail-source-link'
-import {mailAccountShortcuts} from '../lib/mail-account-shortcuts'
+import {mailAccountShortcuts,accountBrandSymbol,accountBrandImage} from '../lib/mail-account-shortcuts'
 import MailStructuredDocument,{parseSemanticMailDocument,semanticMailText,safeMappedMailText,type SemanticMailDocument} from './MailStructuredDocument'
 import {sensitiveMail,isChineseMail,modelMailText,mailLinkParts,safeMailUrl} from '../../supabase/functions/_shared/mail-readable.mjs'
 
@@ -92,11 +92,12 @@ const categoryTones: Record<string,string> = { review_invite: 'important', submi
 const responseLabels: Record<string,string> = {
   pending: '待答复', accepted: '已接受', declined: '已拒绝', completed: '已完成',
 }
-const providerSymbols:Record<string,string> = {coremail:'C',qq:'Q','126':'126',gmail:'G',outlook:'O',other:'@'}
 const folderColors=['#4F83E9','#9B75D9','#36A897','#E6A465','#E37A91']
-function AccountLogo({account}:{account?:Account|null}){
- const isXzuStaff=[account?.short_label,account?.display_name].some(name=>['新大教工','新大教工邮箱','新疆大学教工','新疆大学教工邮箱'].includes((name||'').trim())); const label=(isXzuStaff?'XZU':account?.logo_symbol||providerSymbols[account?.provider||'other']||'@').trim(); const glyph=/^[A-Za-z0-9]{1,4}$/.test(label)?label:Array.from(label).slice(0,2).join('')
- return <span className="am-local-logo" title={account?.short_label||account?.display_name||''}>{glyph}</span>
+function AccountLogo({account,imageOnly=false}:{account?:Account|null;imageOnly?:boolean}){
+ const label=account?accountBrandSymbol(account):'@',url=accountBrandImage(account?.logo_url)
+ const [failedUrl,setFailedUrl]=useState<string|null>(null)
+ if(imageOnly&&(!url||failedUrl===url))return null
+ return <span className="am-local-logo" title={account?.short_label||account?.display_name||''} data-long={Array.from(label).length>4||undefined}>{url&&failedUrl!==url?<img src={url} alt={label} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailedUrl(url)}/>:label}</span>
 }
 function MailText({parts}:{parts:ReturnType<typeof mailLinkParts>}){
  return <>{parts.map((p,i)=>p.href?<a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow">{p.text} ↗</a>:<span key={i}>{p.text}</span>)}</>
@@ -165,7 +166,8 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [plainTranslateAvailable,setPlainTranslateAvailable]=useState(false)
   const [translationStatus,setTranslationStatus]=useState<'retry_required'|'needs_review'|'pending'|'continue'|null>(null)
   const [plainRecovery,setPlainRecovery]=useState<{chunk:number,useOriginal:boolean}|null>(null)
-  const [brandEditing,setBrandEditing] = useState<string|null>(null)
+  const [brandReceipt,setBrandReceipt]=useState('')
+  const brandLock=useRef<string|null>(null)
   const [brandShort,setBrandShort] = useState('')
   const [brandSymbol,setBrandSymbol] = useState('')
   const [brandUrl,setBrandUrl] = useState('')
@@ -213,6 +215,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
   const [newProvider, setNewProvider] = useState('coremail')
   const [setupId, setSetupId] = useState<string | null>(null)
   const [detailAccountId,setDetailAccountId] = useState<string|null>(null)
+  useEffect(()=>{setDetailAccountId(null);setSetupId(null);setOauthPanelId(null);setBrandShort('');setBrandSymbol('');setBrandUrl('');setBrandReceipt('')},[userId])
   const [imapHost, setImapHost] = useState('')
   const [appPassword, setAppPassword] = useState('')
   const [smtpHost,setSmtpHost] = useState('')
@@ -672,21 +675,27 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     await saveMessage({user_labels:next})
   }
   const saveBrand=async(account:Account)=>{
-    if(brandShort.trim().length>18||brandSymbol.trim().length>8){
-      setError('来源简称或图标过长');return
-    }
-    const link=brandUrl.trim()
-    if(link&&!/^https:\/\/[a-z0-9.-]+\/[\S]{0,570}$/i.test(link)){
-      setError('Logo 请使用公开的 HTTPS 图片地址');return
-    }
-    setBusy('brand')
+    const owner=userId
+    if(brandLock.current||activeOwner.current!==owner||!accounts.some(a=>a.id===account.id))return
+    const short_label=brandShort.trim(),logo_symbol=brandSymbol.trim(),link=brandUrl.trim(),logo_url=link?accountBrandImage(link):null
+    setBrandReceipt('')
+    if(short_label.length>18||Array.from(logo_symbol).length>8){setBrandReceipt('来源简称或图标过长');return}
+    if(link&&!logo_url){setBrandReceipt('请使用有效的 HTTPS 图片地址');return}
+    const lock=owner+':'+account.id
+    brandLock.current=lock;setBusy('brand')
     try{
-      const {error:e}=await (supabase.from('mail_accounts') as any).update({
-        short_label:brandShort.trim(),logo_symbol:brandSymbol.trim(),logo_url:link||null
-      }).eq('user_id',userId).eq('id',account.id)
+      const changes={short_label,logo_symbol,logo_url}
+      const {data,error:e}=await (supabase.from('mail_accounts') as any).update(changes).eq('user_id',owner).eq('id',account.id).select('id,short_label,logo_symbol,logo_url')
       if(e)throw e
-      setBrandEditing(null);await loadMetadata();setNotice('来源简称及图标已更新')
-    }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(null)}
+      if(!Array.isArray(data)||data.length!==1||data[0]?.id!==account.id)throw Error('邮箱已变化或无权修改，未保存')
+      const {data:checked,error:readError}=await (supabase.from('mail_accounts') as any).select('id,short_label,logo_symbol,logo_url').eq('user_id',owner).eq('id',account.id).maybeSingle()
+      if(readError||!checked||checked.id!==account.id||checked.short_label!==short_label||checked.logo_symbol!==logo_symbol||(checked.logo_url||null)!==logo_url)throw Error('保存状态未核实，请刷新后重试')
+      if(activeOwner.current!==owner)return
+      metadataSequence.current++
+      setAccountSnapshot(snapshot=>snapshot.owner===owner?{...snapshot,rows:snapshot.rows.map(row=>row.id===account.id?{...row,...changes}:row)}:snapshot)
+      setBrandUrl(logo_url||'');setBrandReceipt('已保存')
+    }catch(e){if(activeOwner.current===owner)setBrandReceipt(e instanceof Error?e.message:'保存失败，请重试')}
+    finally{if(brandLock.current===lock){brandLock.current=null;setBusy(v=>v==='brand'?null:v)}}
   }
   const openFullOriginal=async()=>{
     if(!active?.cloud_archive_path||fullLoading)return
@@ -995,8 +1004,12 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
     }catch(e){if(activeOwner.current===owner)setRefreshResult(e instanceof Error?e.message:'刷新失败，请重试')}
     finally{refreshLock.current=false;setRefreshing(false)}
   }
+  const openAccountSettings=(a:Account)=>{
+    setDetailAccountId(a.id);setBrandShort(a.short_label||'');setBrandSymbol(a.logo_symbol||'');setBrandUrl(a.logo_url||'');setBrandReceipt('');setConnectionResults({});setSetupId(null);setOauthPanelId(null);setNotice('');setError('');setWarning('')
+  }
+  const closeAccountSettings=()=>{if(busy!==null)return;setDetailAccountId(null);setSetupId(null);setOauthPanelId(null);setBrandReceipt('')}
   const openConnection=(a:Account)=>{
-    setDetailAccountId(a.id);setBrandEditing(null);setConnectionResults({});setSetupId(null);setOauthPanelId(null)
+    openAccountSettings(a)
     if(a.provider==='outlook')showOutlook(a)
   }
 
@@ -1023,7 +1036,7 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
         <label className="am-search"><Search size={17}/><input aria-label="跨邮箱全文检索" placeholder="搜索邮件…" title="可搜索稿件编号、期刊、主题、发件人及正文" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="清空搜索"><X size={14}/></button>}</label>
         <div className="am-account-shortcuts" role="group" aria-label="按邮箱筛选">
           <button type="button" aria-label="所有邮箱" aria-pressed={accountFilter==='all'} title="所有邮箱" onClick={()=>setAccountFilter('all')}>全部</button>
-          {accountShortcuts.map(a=><button type="button" key={a.id} aria-label={a.title} title={a.title} aria-pressed={accountFilter===a.id} onClick={()=>setAccountFilter(a.id)}>{a.label}</button>)}
+          {accountShortcuts.map(a=><button type="button" key={a.id} aria-label={a.title} title={a.title} aria-pressed={accountFilter===a.id} onClick={()=>setAccountFilter(a.id)}><AccountLogo account={accounts.find(row=>row.id===a.id)} imageOnly/>{a.label}</button>)}
         </div>
         <button className="am-filter-toggle" type="button" aria-expanded={moreFilters} aria-controls="am-extra-filters" onClick={()=>setMoreFilters(v=>!v)}><Settings2 size={14}/>筛选{filtering>0?' · '+filtering:''}</button>
       </div>
@@ -1262,16 +1275,16 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
              <button type="button" className="ms-control ms-control-primary" disabled={busy!==null} onClick={()=>openConnection(a)}>
               <KeyRound size={14}/>Microsoft 授权</button>}
             {home&&<a className="ms-control" href={home} target="_blank" rel="noopener noreferrer">打开原邮箱 <ExternalLink size={13}/></a>}
-            <button type="button" className="ms-control" onClick={()=>{setDetailAccountId(a.id);setSetupId(null);setOauthPanelId(null);setBrandEditing(null);setConnectionResults({})}}><Settings2 size={14}/> 设置</button>
+            <button type="button" className="ms-control" onClick={()=>openAccountSettings(a)}><Settings2 size={14}/> 设置</button>
            </div>
           </article>
         })}
       </div>
 
-      {detailAccountId&&<div className="am-account-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&busy===null)setDetailAccountId(null)}}>
+      {detailAccountId&&<div className="am-account-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)closeAccountSettings()}} onKeyDown={e=>{if(e.key==='Escape')closeAccountSettings()}}>
        <div className="am-account-dialog" role="dialog" aria-modal="true" aria-label="邮箱详情与设置">
-        {feedback}
-        <header className="am-dialog-header"><strong>邮箱详情与设置</strong><button type="button" aria-label="关闭邮箱设置" onClick={()=>{setDetailAccountId(null);setSetupId(null);setOauthPanelId(null);setBrandEditing(null)}}><X size={18}/></button></header>
+        <header className="am-dialog-header"><strong>邮箱详情与设置</strong><button type="button" aria-label="关闭邮箱设置" disabled={busy!==null} onClick={closeAccountSettings}><X size={18}/></button></header>
+        {(error||warning||notice)&&<div className="am-dialog-feedback" role={error?'alert':'status'}>{error||warning||notice}</div>
         <div className="am-account-list">
         {accounts.length===0&&<div className="am-empty"><Mail size={24}/>尚未添加任何邮箱</div>}
         {accounts.filter(a=>a.id===detailAccountId).map(a=><section key={a.id} className="am-account-card" data-provider={a.provider}>
@@ -1286,11 +1299,14 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
             </div>
             {a.cloud_state==='error'&&<p className="am-account-retry"><AlertCircle size={14}/> 最近采集中断；此前归档保留。{canCollect(a)?'可用已有授权立即检查，无需重填。':'此账户当前不能直接重试。'}</p>}
           {a.last_error&&<p className="am-account-error"><AlertCircle size={14}/>{mailProblem(a.last_error).message}</p>}
-          <div className="am-account-actions">
-            <button type="button" onClick={()=>{
-              setBrandEditing(v=>v===a.id?null:a.id);
-              setBrandShort(a.short_label||'');setBrandSymbol(a.logo_symbol||'');setBrandUrl(a.logo_url||'')
-            }}><Tag size={14}/>自定义简称 / Logo</button>
+          <div className="am-brand-editor am-inline-brand-editor">
+            <label>来源简称<input maxLength={18} value={brandShort} onChange={e=>setBrandShort(e.target.value)} placeholder="例如：新大教工邮箱、CUGB"/></label>
+            <label>图标文字 / Emoji<input maxLength={8} value={brandSymbol} onChange={e=>setBrandSymbol(e.target.value)} placeholder={accountBrandSymbol({...a,logo_symbol:''})}/></label>
+            <label>自定义图标图片地址<input value={brandUrl} onChange={e=>setBrandUrl(e.target.value)} placeholder="HTTPS 图片地址（可选）"/></label>
+          </div>
+          <div className="am-account-actions am-inline-account-actions">
+            <button type="button" className="am-brand-save" disabled={busy!==null} onClick={()=>void saveBrand(a)}>{busy==='brand'?'保存中…':'保存来源标识'}</button>
+            {brandReceipt&&<span className="am-brand-receipt" role={brandReceipt==='已保存'?'status':'alert'}>{brandReceipt}</span>}
             {syncReceipt[a.id]&&<span className="am-account-receipt" role="status">{syncReceipt[a.id]}</span>}
             {isSupported(a)?<>
               {maySetup(a)&&<button type="button" onClick={()=>setupAccount(a)}><Settings2 size={14}/>配置收发信</button>}
@@ -1303,18 +1319,6 @@ export default function AcademicMailCenter({userId}: {userId: string}) {
                onClick={()=>void disconnectOutlook(a)}>断开授权</button>}
             </>:<span>该服务商需要 OAuth2 授权，尚未连接。</span>}
           </div>
-          {brandEditing===a.id&&<div className="am-brand-editor">
-            <label>来源简称<input maxLength={18} value={brandShort} onChange={e=>setBrandShort(e.target.value)}
-              placeholder="例如：新大研究生、CUGB、QQ"/></label>
-            <label>简易图标（文字 / Emoji）<input maxLength={8} value={brandSymbol}
-              onChange={e=>setBrandSymbol(e.target.value)} placeholder="例如：XU、✉"/></label>
-            <label>自定义 Logo 图片 URL（可选）<input value={brandUrl} onChange={e=>setBrandUrl(e.target.value)}
-              placeholder="https://example.com/icon.png"/></label>
-            <div><button type="button" className="am-main-button" disabled={busy!==null}
-              onClick={()=>void saveBrand(a)}>保存来源标识</button>
-              <button type="button" className="am-quiet-button" onClick={()=>setBrandEditing(null)}>取消</button></div>
-        
-          </div>}
           {a.provider==='outlook'&&oauthPanelId===a.id&&<div className="am-oauth-panel">
             <div className="am-oauth-panel-head"><div className="am-oauth-icon"><KeyRound size={18}/></div>
              <div><strong>Microsoft 官方账户授权</strong>

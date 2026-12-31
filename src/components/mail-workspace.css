@@ -384,3 +384,18 @@ html[data-ui] body .app-layout-mail .academic-mail-center.mail-desk .am-document
 .mail-desk .am-structured-document :is(td,th){border:1px solid var(--desk-rule);padding:.25em .45em;vertical-align:top}
 .mail-desk .am-structured-document img{max-width:100%;height:auto;object-fit:contain;vertical-align:middle}
 .mail-desk .am-structured-document pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Account branding stays inside the same compact settings dialog. */
+.mail-desk .am-local-logo img{width:100%;height:100%;max-width:1.6rem;max-height:1.6rem;object-fit:contain;display:block;border-radius:.22rem}
+.mail-desk .am-local-logo[data-long=true]{font-size:.52rem;letter-spacing:-.03em;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.mail-desk .am-account-shortcuts button .am-local-logo img{width:1rem;height:1rem}
+html[data-ui] body .academic-mail-center .am-account-dialog{max-width:690px}
+html[data-ui] body .academic-mail-center .am-account-dialog .am-account-data{gap:.7rem;padding:.65rem 0;margin-top:.3rem}
+html[data-ui] body .academic-mail-center .am-account-dialog .am-account-data>div{padding:0;background:none;border:0;border-radius:0;box-shadow:none;gap:.2rem}
+html[data-ui] body .academic-mail-center .am-account-dialog .am-inline-brand-editor{padding:.65rem 0;background:none;border:0;box-shadow:none;border-radius:0;grid-template-columns:minmax(0,1fr) minmax(0,.7fr);gap:.55rem .8rem;margin:0}
+.mail-desk .am-inline-brand-editor label:last-child{grid-column:1/-1}
+.mail-desk .am-inline-account-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin-top:.1rem}
+.mail-desk .am-inline-account-actions .am-brand-save{color:var(--am-blue);font-weight:650}
+.mail-desk .am-brand-receipt,.mail-desk .am-dialog-feedback{font-size:.79rem;overflow-wrap:anywhere}
+.mail-desk .am-brand-receipt[role=alert],.mail-desk .am-dialog-feedback[role=alert]{color:#b84747}
+@media(max-width:540px){html[data-ui] body .academic-mail-center .am-account-dialog .am-inline-brand-editor{grid-template-columns:1fr 1fr}.mail-desk .am-inline-account-actions button{min-width:0;white-space:normal}.mail-desk .am-account-dialog .am-account-name small{overflow-wrap:anywhere}}

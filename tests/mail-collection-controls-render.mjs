@@ -34,7 +34,7 @@ try{for(const [w,h,theme,large] of [[2048,1083,'light',false],[390,844,'dark',fa
  assert.equal(await page.getByRole('combobox',{name:'选择邮箱'}).count(),0)
  const boxes=await group.locator('button').evaluateAll(xs=>xs.map(e=>{const r=e.getBoundingClientRect();return {x:r.x,right:r.right,y:r.y,h:r.height}}));assert.ok(boxes.every(r=>r.x>=top.bar.x-1&&r.right<=top.bar.right+1));if(w===2048)assert.ok(boxes.every(r=>Math.abs(r.y-top.search.y)<2&&Math.abs(r.h-top.search.h)<2))
  await page.getByRole('button',{name:'刷新数据'}).click();await page.waitForTimeout(200);assert.deepEqual(await page.evaluate(()=>window.collectCalls),[])
- const xzu=group.getByRole('button',{name:/XZU：lab-0/});await xzu.focus();await xzu.press('Enter');await page.getByRole('button',{name:'收取选中邮箱'}).waitFor()
+ const xzu=group.getByRole('button',{name:/XJ：lab-0/});await xzu.focus();await xzu.press('Enter');await page.getByRole('button',{name:'收取选中邮箱'}).waitFor()
  assert.equal(await xzu.getAttribute('aria-pressed'),'true')
  await page.waitForFunction(()=>document.querySelectorAll('.am-message').length===3&&[...document.querySelectorAll('.am-message .am-source-badge')].every(e=>e.title==='lab-0@example.invalid'))
  const selected=await geom();assert.equal(selected.overflow,0);assert.ok(selected.actions.every(a=>a.x>=selected.bar.x-1&&a.right<=selected.bar.right+1),JSON.stringify(selected));if(w===2048)assert.ok(selected.search.w>=96&&selected.search.w<=160,JSON.stringify(selected))
@@ -45,6 +45,24 @@ try{for(const [w,h,theme,large] of [[2048,1083,'light',false],[390,844,'dark',fa
  const status=await page.locator('.am-mail-refresh-status').innerText();assert.match(status,/失败 2/);assert.match(status,/未执行 1/);assert.match(status,/未连接\/暂停 1/)
  await page.getByRole('button',{name:'刷新数据'}).click();await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>window.collectCalls.length),6)
  await group.getByRole('button',{name:'所有邮箱'}).click();await page.waitForFunction(()=>document.querySelectorAll('.am-message').length===16);assert.equal(await group.getByRole('button',{name:'所有邮箱'}).getAttribute('aria-pressed'),'true')
- assert.deepEqual(req,[]);assert.deepEqual(errs,[]);await page.screenshot({path:join(out,w+'-collect.png')});results.push({w,top,selected,status,network:req.length});await page.close()
+ assert.deepEqual(req,[]);
+ await page.getByRole('button',{name:'邮箱与同步'}).click();
+ const first=page.locator('.ms-account').first();await first.getByRole('button',{name:'设置'}).click()
+ const dialog=page.getByRole('dialog',{name:'邮箱详情与设置'});assert.equal(await page.getByRole('dialog').count(),1);assert.equal(await dialog.getByRole('button',{name:'关闭邮箱设置'}).count(),1)
+ const field=dialog.getByLabel('图标文字 / Emoji');assert.equal(await field.inputValue(),'XJ');
+ await dialog.getByLabel('来源简称').fill('自定义教工');await field.fill('LAB')
+ await dialog.getByRole('button',{name:'保存来源标识'}).click();await dialog.getByText('已保存',{exact:true}).waitFor()
+ assert.equal(await dialog.locator('.am-local-logo').textContent(),'LAB');assert.equal(await first.locator('.am-local-logo').textContent(),'LAB')
+ assert.equal(await first.locator('.ms-account-title').textContent(),'自定义教工')
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0)
+ await field.fill('NOPE');await page.evaluate(()=>window.brandWriteFail=true);await dialog.getByRole('button',{name:'保存来源标识'}).click();await dialog.getByText('邮箱已变化或无权修改，未保存').waitFor()
+ assert.equal(await dialog.locator('.am-local-logo').textContent(),'LAB')
+ await page.evaluate(()=>window.brandWriteFail=false);await dialog.getByRole('button',{name:'关闭邮箱设置'}).click()
+ await page.getByRole('button',{name:'刷新数据'}).click();await page.waitForTimeout(200);await first.getByRole('button',{name:'设置'}).click();assert.equal(await field.inputValue(),'LAB')
+ await dialog.getByRole('button',{name:'关闭邮箱设置'}).click();await page.getByRole('button',{name:'邮件工作台'}).click()
+ await group.getByRole('button',{name:/LAB：lab-0/}).waitFor();assert.ok(await page.locator('.am-source-badge[title="lab-0@example.invalid"] .am-local-logo').first().textContent()==='LAB')
+ await page.evaluate(()=>window.renderOwner('synthetic-other'));await page.waitForFunction(()=>document.querySelectorAll('.am-account-shortcuts button').length===1);
+ assert.equal(await page.locator('.am-source-badge img').count(),0);await page.evaluate(()=>window.renderOwner('synthetic-owner'));await group.getByRole('button',{name:/LAB：lab-0/}).waitFor()
+ assert.deepEqual(errs,[]);await page.screenshot({path:join(out,w+'-collect.png')});results.push({w,top,selected,status,network:req.length});await page.close()
 }}finally{await browser.close()}
 await writeFile(join(out,'metrics.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results))
