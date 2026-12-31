@@ -42,7 +42,7 @@ begin
  if p_manual is null then return null; end if;
  if not p_manual then
   select * into pol from public.mail_bg_policy where user_id=p_owner and enabled and bg_ai_opt_in for update;
-  if not found or p_target<>'zh' or pol.ai_daily_cap<=0 or coalesce(pol.last_ai_at>t-interval '6 hours',false) or (pol.budget_day=d and pol.budget_spent>=least(2,pol.ai_daily_cap)) then return null;end if;
+  if not found or p_target<>'zh' or coalesce(pol.ai_daily_cap,0)<=0 or coalesce(pol.last_ai_at>t-interval '6 hours',false) or (pol.budget_day=d and pol.budget_spent>=least(2,pol.ai_daily_cap)) then return null;end if;
  end if;
  select * into c from public.mail_atx_context(p_owner,p_message);
  if not found or (c.snapshot,c.ep,c.rev) is distinct from (p_snapshot,p_endpoint,p_revision) or (not p_manual and not (c.opted and c.important)) then return null; end if;
@@ -50,7 +50,7 @@ begin
  values(p_owner,p_message,p_target,p_hash,p_part,'working',token,case when p_manual then 'manual' else 'auto' end) on conflict do nothing;
  if not found then return null;end if;
  if not p_manual then
-  select least(ai_daily_limit,50) into lim from public.mail_preferences where user_id=p_owner;
+  select least(coalesce(ai_daily_limit,0),50) into lim from public.mail_preferences where user_id=p_owner;
   if coalesce(lim,0)<1 or not public.mail_claim_ai_slot(p_owner,lim) then
    delete from public.mail_auto_translation_parts where user_id=p_owner and message_id=p_message and target=p_target and source_hash=p_hash and part=p_part and lease=token; return null;
   end if;
