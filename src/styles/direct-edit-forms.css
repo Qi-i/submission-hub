@@ -42,3 +42,10 @@ html[data-ui] body .direct-edit-journal .prep-form-grid{gap:8px!important}
 @media(max-width:380px){html[data-ui] body .direct-edit-journal .prep-form-grid.two{grid-template-columns:minmax(0,1fr)!important}}
 @media(pointer:coarse){html[data-ui] body :is(.direct-edit-paper,.direct-edit-journal) :is(.input,.select,.btn){min-height:44px!important}}
 @media(prefers-reduced-motion:reduce){html[data-ui] body :is(.direct-edit-paper,.direct-edit-journal) *{transition:none!important;scroll-behavior:auto!important}}
+
+/* Older Luminous variants fixed the paper modal at 860px with a permanent
+   scale(.96), and allowed the five-star group to enlarge a mobile grid. */
+html[data-ui] body .modal-overlay>.modal.compact-form-modal.direct-edit-paper{width:min(1120px,calc(100vw - 28px))!important;max-width:none!important;transform:none!important}
+html[data-ui] body .modal-overlay>.modal.compact-form-modal.direct-edit-paper .compact-form-header{min-height:48px!important;padding:8px 14px!important}
+@media(max-width:760px){html[data-ui] body .modal-overlay>.modal.compact-form-modal.direct-edit-paper{width:calc(100vw - 12px)!important}}
+@media(max-width:420px){html[data-ui] body .direct-edit-journal .journal-form-section.identity .prep-form-grid.three{grid-template-columns:minmax(0,1fr)!important}}
