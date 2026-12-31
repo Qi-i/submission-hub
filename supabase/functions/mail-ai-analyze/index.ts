@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import {buildAiRequest,extractAiText,checkedEndpoint,routeFields} from '../_shared/ai-protocol.mjs'
+import {ownerPolicyMode,personalModelAllowed} from '../_shared/mail-auto-policy.mjs'
 import {taskPolicy,endpointEligible} from '../_shared/ai-task-policy.mjs'
 const DB=Deno.env.get('SUPABASE_URL')||'', SECRET=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||''
 const FREE_MODELS=new Set(['glm-4.7-flash','glm-4.5-flash'])
@@ -76,6 +77,10 @@ Deno.serve(async req=>{
   if(Date.now()>deadline-12000||analyzed+errors>=3)break
   if(pref.ai_retry_after&&new Date(pref.ai_retry_after).getTime()>Date.now())continue
   // Explicit off by default; route order is user-editable and strictly owner-scoped.
+  const enrollment=await admin.from('mail_auto_translation_optin').select('user_id').eq('user_id',pref.user_id).maybeSingle()
+  const mode=ownerPolicyMode(pref.user_id,enrollment.data,enrollment.error)
+  if(mode==='unavailable')continue
+  const personal=mode==='personal'
   const policy=taskPolicy(pref,'mail_analysis')
   const fallbackOn=policy.fallback
   const ordered=policy.routes
@@ -94,7 +99,9 @@ Deno.serve(async req=>{
     routes.push({id,name:'GLM '+selectedModel,model:selectedModel,url:glmUrl(pref.ai_glm_platform),secret:key,probeMs:Number(pref.ai_glm_probe_times?.[selectedModel]||pref.ai_glm_probe_ms||0)})
    }else if(id.startsWith('endpoint:')){
     const customId=id.slice(9),cfg=byId.get(customId)
-    if(!endpointEligible(cfg,'mail_analysis',policy))continue
+    if(!cfg||!endpointEligible(cfg,'mail_analysis',policy))continue
+    if(!personalModelAllowed('mail_analysis',cfg.model,{enrolled:personal}))continue
+    if(personal&&(cfg.declared_free!==true||cfg.allow_paid!==false))continue
     if(manual&&!cfg?.declared_free&&!allowPaid)continue
     let url:string,config:ReturnType<typeof routeFields>
     try{config=routeFields(cfg);url=await checkedEndpoint(cfg.api_url,config.protocol,cfg.model,Deno.resolveDns?.bind(Deno))}catch{continue}

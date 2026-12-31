@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import {buildAiRequest,extractAiText,extractAiUsage,checkedEndpoint,routeFields,type AiUsage} from '../_shared/ai-protocol.mjs'
+import {ownerPolicyMode,personalModelAllowed} from '../_shared/mail-auto-policy.mjs'
 import {taskPolicy,endpointEligible} from '../_shared/ai-task-policy.mjs'
 import {ledgerEvidenceId,buildLedgerDraft} from '../_shared/ai-ledger-draft.mjs'
 const cors={'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'https://qi-i.github.io','access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type'}
@@ -57,14 +58,20 @@ Deno.serve(async req=>{
  const batchId=await ledgerEvidenceId(text,images)
  const prefs=await db.from('mail_preferences').select('*').eq('user_id',uid).maybeSingle()
  if(prefs.error||!prefs.data)return reply({error:'请先在 Web 配置共享 AI 线路'},422)
+ const enrollment=await db.from('mail_auto_translation_optin').select('user_id').eq('user_id',uid).maybeSingle()
+ const mode=ownerPolicyMode(uid,enrollment.data,enrollment.error)
+ if(mode==='unavailable')return reply({error:'线路配置暂不可用'},503)
+ const personal=mode==='personal'
  const policy=taskPolicy(prefs.data,task)
- const ids=policy.routes.filter(id=>id.startsWith('endpoint:')).map(id=>id.slice(9))
+ // The enrolled owner's sole vision model must be their configured primary; no automatic backup.
+ const chosen=personal&&task==='ledger_vision'?policy.routes.slice(0,1):policy.routes
+ const ids=chosen.filter(id=>id.startsWith('endpoint:')).map(id=>id.slice(9))
  const list=ids.length?await db.from('mail_ai_endpoints').select('*').eq('user_id',uid).in('id',ids):{data:[],error:null}
  if(list.error)return reply({error:'线路配置暂不可用'},503)
  const deadline=Date.now()+105000
  let attempted=0
  const attempts:Array<{model:string;protocol:string;elapsedMs:number;status:string;usage:AiUsage|null}>=[]
- for(const id of policy.routes){
+ for(const id of chosen){
   if(deadline-Date.now()<12000)break
   let route:{model:string;key:string;url:string;protocol?:string;auth?:string;tokenField?:string;name:string}|null=null
   if(id.startsWith('glm:')){
@@ -74,6 +81,8 @@ Deno.serve(async req=>{
   }else{
    const ep=list.data?.find(e=>'endpoint:'+e.id===id)
    if(!ep||!endpointEligible(ep,task,policy,{consent:input.allow_paid===true}))continue
+   if(!personalModelAllowed(task,ep.model,{enrolled:personal,hasImage:images.length>0,visionTested:ep.vision_test_status==='ok'}))continue
+   if(personal&&task==='ledger_text'&&(ep.declared_free!==true||ep.allow_paid!==false))continue
    try{
     const config=routeFields(ep)
     const destination=await checkedEndpoint(ep.api_url,config.protocol,ep.model,Deno.resolveDns?.bind(Deno))

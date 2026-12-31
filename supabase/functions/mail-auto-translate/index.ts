@@ -7,7 +7,7 @@ import {redactTranslationMail,unchangedMailLanguage,TRANSLATION_FORMAT} from '..
 import {mailReader} from '../_shared/mail-visible.ts';
 import {languageOf} from './language.mjs';
 import {chunksOf} from '../mail-translate/chunks.mjs';
-import {dedicatedRoute,runTranslation,allowedPayload,uuid,FORMAT,translationTokenBudget} from '../_shared/mail-auto-policy.mjs';
+import {dedicatedRoute,runTranslation,allowedPayload,uuid,FORMAT,translationTokenBudget,ownerPolicyMode} from '../_shared/mail-auto-policy.mjs';
 import {routeFields,buildAiRequest,extractAiText,normalizeEndpoint} from '../_shared/ai-protocol.mjs';
 import {pinnedChatPost,providerFailure,isCompleteChatOutput} from './pinned-https.mjs';
 const headers={'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'https://qi-i.github.io','access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type'};
@@ -40,6 +40,13 @@ Deno.serve(async req=>{
  const ctxRow=async(id:string)=>(await rpc('mail_atx_context',{p_owner:uid,p_message:id}))?.[0];
  const args=(c:any,i:number)=>({p_owner:uid,p_message:p.message_id,p_target:p.target_language,p_hash:c.key,p_part:i,p_snapshot:c.sql.snapshot,p_endpoint:c.route.id,p_revision:c.route.config_revision});
  try{
+ const enrollment=await db.from('mail_auto_translation_optin').select('user_id').eq('user_id',uid).maybeSingle();
+ const mode=ownerPolicyMode(uid,enrollment.data,enrollment.error);
+ if(mode==='unavailable')return sendResult({status:'unavailable',complete:false},503);
+ if(mode==='standard'){
+  if(p.action==='capabilities')return resp({schema:1,cache_lookup:false,auto_important:false,manual_document:false,retry_document:false,translate_only:false,personal_translate_only:false,dedicated_models:false});
+  return sendResult({status:'ineligible',complete:false});
+ }
  const pref=await db.from('mail_preferences').select('ai_task_routes,ai_shared_disabled').eq('user_id',uid).maybeSingle();
  if(pref.error)throw Error('policy unavailable');const primary=pref.data?.ai_task_routes?.mail_translation?.routes?.[0];
  const id=typeof primary==='string'&&primary.startsWith('endpoint:')?primary.slice(9):null;
@@ -48,7 +55,7 @@ Deno.serve(async req=>{
  if(p.action==='capabilities'){
   const opt=await db.from('mail_auto_translation_optin').select('endpoint_id,endpoint_revision,endpoint_url_sha256').eq('user_id',uid).eq('enabled',true).maybeSingle();
   const pol=await db.from('mail_bg_policy').select('ai_daily_cap').eq('user_id',uid).eq('enabled',true).eq('bg_ai_opt_in',true).maybeSingle();
-  return resp({schema:1,cache_lookup:!opt.error,translate_only:true,manual_document:!!route&&!opt.error,retry_document:!!route&&!opt.error,auto_important:!!(route&&!opt.error&&!pol.error&&pol.data?.ai_daily_cap>0&&opt.data?.endpoint_id===route.id&&opt.data?.endpoint_revision===route.config_revision&&opt.data?.endpoint_url_sha256===await sha(route.api_url))});
+  return resp({schema:1,cache_lookup:!opt.error,translate_only:true,personal_translate_only:true,dedicated_models:true,manual_document:!!route&&!opt.error,retry_document:!!route&&!opt.error,auto_important:!!(route&&!opt.error&&!pol.error&&pol.data?.ai_daily_cap>0&&opt.data?.endpoint_id===route.id&&opt.data?.endpoint_revision===route.config_revision&&opt.data?.endpoint_url_sha256===await sha(route.api_url))});
  }
  if(!route)return sendResult({status:'unavailable',complete:false});
  const before=await ctxRow(p.message_id);
