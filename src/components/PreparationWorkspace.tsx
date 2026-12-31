@@ -341,9 +341,9 @@ export default function PreparationWorkspace({
               <b>{blockedDrafts + dueSoonDrafts + overdueDrafts + missingJournalDrafts}</b>
             </div>
             <div className="prep-attention-grid">
-              <button data-tone="blocked" onClick={() => setSection('drafts')}><b>{blockedDrafts}</b><span>存在阻碍项</span></button>
-              <button data-tone="due" onClick={() => setSection('drafts')}><b>{dueSoonDrafts}</b><span>14天内截止</span></button>
-              <button data-tone="overdue" onClick={() => setSection('drafts')}><b>{overdueDrafts}</b><span>计划已逾期</span></button>
+              <button data-tone="blocked" data-sh-tone={blockedDrafts ? 'warning' : undefined} onClick={() => setSection('drafts')}><b>{blockedDrafts}</b><span>存在阻碍项</span></button>
+              <button data-tone="due" data-sh-tone={dueSoonDrafts ? 'important' : undefined} onClick={() => setSection('drafts')}><b>{dueSoonDrafts}</b><span>14天内截止</span></button>
+              <button data-tone="overdue" data-sh-tone={overdueDrafts ? 'danger' : undefined} onClick={() => setSection('drafts')}><b>{overdueDrafts}</b><span>计划已逾期</span></button>
               <button data-tone="journal" onClick={() => setSection('drafts')}><b>{missingJournalDrafts}</b><span>未选主投期刊</span></button>
             </div>
           </div>
@@ -365,7 +365,7 @@ export default function PreparationWorkspace({
 
       <div className="prep-overview-grid">
         <section className="prep-panel prep-panel-draft prep-overview-drafts">
-          <PanelHead title="草稿推进" subtitle="按截止时间与投稿就绪度排序" onClick={() => setSection('drafts')} />
+          <PanelHead title="草稿推进" onClick={() => setSection('drafts')} />
           <div className="prep-overview-draft-list">
             {orderedDrafts.slice(0, 4).map(draft => <DraftCard
               key={draft.id}
@@ -383,7 +383,7 @@ export default function PreparationWorkspace({
         </section>
 
         <section className="prep-panel prep-panel-journal prep-overview-journals">
-          <PanelHead title="收藏期刊" subtitle="按期刊类型突出主要分区、核心收录、费用与审稿速度" onClick={() => setSection('journals')} />
+          <PanelHead title="收藏期刊" onClick={() => setSection('journals')} />
           <div className="prep-overview-journal-list">
             {orderedJournals.slice(0, 4).map(journal => <JournalRow key={journal.id} journal={journal} onClick={() => setEditor({ type: 'journal', value: journal })} />)}
           </div>
@@ -394,7 +394,7 @@ export default function PreparationWorkspace({
       <PreparationOverviewModules
         assistant={<PreparationProductivityPanel snapshot={normalized} loading={loading} onSaveDraft={onSaveDraft} />}
         topics={<section className="prep-panel prep-panel-topic prep-topic-overview">
-          <PanelHead title="选题推进" subtitle="综合创新性、数据、方法、可行性与时间条件" onClick={() => setSection('topics')} />
+          <PanelHead title="选题推进" onClick={() => setSection('topics')} />
           <div className="prep-topic-strip">
             {orderedTopics.slice(0, 5).map(topic => <TopicCard
               key={topic.id}
@@ -411,13 +411,13 @@ export default function PreparationWorkspace({
     </>}
 
     {section === 'paper' && <div className="prep-primary-section-grid">
-      <section className="prep-panel prep-panel-topic"><PanelHead title="选题与研究设计" subtitle="从研究问题推进到可执行论文草稿" onClick={() => setSection('topics')} /><div className="prep-topic-strip">{orderedTopics.slice(0, 5).map(topic => <TopicCard key={topic.id} topic={topic} onClick={() => setEditor({ type: 'topic', value: topic })} onCreateDraft={() => void createDraftFromTopic(topic)} creating={creatingTopicId === topic.id} compact />)}{!orderedTopics.length && <Empty text="尚无研究选题" action="新增选题" onClick={() => setEditor({ type: 'topic', value: 'new' })} />}</div></section>
-      <section className="prep-panel prep-panel-draft"><PanelHead title="论文草稿" subtitle="正文、图表、作者、清单与目标期刊统一推进" onClick={() => setSection('drafts')} /><div className="prep-overview-draft-list">{orderedDrafts.slice(0, 5).map(draft => <DraftCard key={draft.id} draft={draft} topic={draft.topic_id ? topicMap.get(draft.topic_id) : undefined} journals={draft.target_journal_ids.map(id => journalMap.get(id)).filter(Boolean) as JournalProfile[]} primaryJournal={draft.primary_journal_id ? journalMap.get(draft.primary_journal_id) : undefined} onEdit={() => setEditor({ type: 'draft', value: draft })} onPromote={onPromoteDraft ? () => promote(draft) : undefined} promoting={promotingId === draft.id} compact />)}{!orderedDrafts.length && <Empty text="尚无论文草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></section>
+      <section className="prep-panel prep-panel-topic"><PanelHead title="选题与研究设计" onClick={() => setSection('topics')} /><div className="prep-topic-strip">{orderedTopics.slice(0, 5).map(topic => <TopicCard key={topic.id} topic={topic} onClick={() => setEditor({ type: 'topic', value: topic })} onCreateDraft={() => void createDraftFromTopic(topic)} creating={creatingTopicId === topic.id} compact />)}{!orderedTopics.length && <Empty text="尚无研究选题" action="新增选题" onClick={() => setEditor({ type: 'topic', value: 'new' })} />}</div></section>
+      <section className="prep-panel prep-panel-draft"><PanelHead title="论文草稿" onClick={() => setSection('drafts')} /><div className="prep-overview-draft-list">{orderedDrafts.slice(0, 5).map(draft => <DraftCard key={draft.id} draft={draft} topic={draft.topic_id ? topicMap.get(draft.topic_id) : undefined} journals={draft.target_journal_ids.map(id => journalMap.get(id)).filter(Boolean) as JournalProfile[]} primaryJournal={draft.primary_journal_id ? journalMap.get(draft.primary_journal_id) : undefined} onEdit={() => setEditor({ type: 'draft', value: draft })} onPromote={onPromoteDraft ? () => promote(draft) : undefined} promoting={promotingId === draft.id} compact />)}{!orderedDrafts.length && <Empty text="尚无论文草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></section>
     </div>}
 
-    {allowFigures && section === 'figures' && <div className="prep-figure-bridge prep-figure-secondary-workspace"><Suspense fallback={<div className="prep-loading"><div className="prep-loading-shell"><LoaderCircle className="prep-loading-icon" size={22} /><div className="prep-loading-copy"><strong>正在加载科研组图工作区</strong><span>图像处理仍在当前浏览器完成。</span></div></div></div>}><FigureComposer key={figureStorageScope} storageScope={figureStorageScope} drafts={normalized.drafts} onDraftFigureCountChange={onDraftFigureCountChange} onBack={() => setSection(lastBusinessSection.current)} /></Suspense></div>}
+    {allowFigures && section === 'figures' && <div className="prep-figure-bridge prep-figure-secondary-workspace"><Suspense fallback={<div className="prep-loading"><div className="prep-loading-shell"><LoaderCircle className="prep-loading-icon" size={22} /><div className="prep-loading-copy"><strong>正在加载科研组图工作区</strong></div></div></div>}><FigureComposer key={figureStorageScope} storageScope={figureStorageScope} drafts={normalized.drafts} onDraftFigureCountChange={onDraftFigureCountChange} onBack={() => setSection(lastBusinessSection.current)} /></Suspense></div>}
 
-    {section === 'materials' && <><div className="prep-primary-section-head"><div><h2>投稿材料</h2><p>围绕每篇 Manuscript Draft 集中核对主文、图表、Cover Letter、Highlights、补充材料和文件命名。</p></div><button className="btn btn-primary btn-sm" onClick={() => setEditor({ type: 'draft', value: 'new' })}><Plus size={13} /> 新建草稿</button></div><div className="prep-draft-list">{orderedDrafts.map(draft => <DraftCard key={draft.id} draft={draft} topic={draft.topic_id ? topicMap.get(draft.topic_id) : undefined} journals={draft.target_journal_ids.map(id => journalMap.get(id)).filter(Boolean) as JournalProfile[]} primaryJournal={draft.primary_journal_id ? journalMap.get(draft.primary_journal_id) : undefined} onEdit={() => setEditor({ type: 'draft', value: draft })} onPromote={onPromoteDraft ? () => promote(draft) : undefined} promoting={promotingId === draft.id} />)}{!orderedDrafts.length && <Empty text="尚无可整理投稿材料的草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></>}
+    {section === 'materials' && <><div className="prep-primary-section-head"><div><h2>投稿材料</h2></div><button className="btn btn-primary btn-sm" onClick={() => setEditor({ type: 'draft', value: 'new' })}><Plus size={13} /> 新建草稿</button></div><div className="prep-draft-list">{orderedDrafts.map(draft => <DraftCard key={draft.id} draft={draft} topic={draft.topic_id ? topicMap.get(draft.topic_id) : undefined} journals={draft.target_journal_ids.map(id => journalMap.get(id)).filter(Boolean) as JournalProfile[]} primaryJournal={draft.primary_journal_id ? journalMap.get(draft.primary_journal_id) : undefined} onEdit={() => setEditor({ type: 'draft', value: draft })} onPromote={onPromoteDraft ? () => promote(draft) : undefined} promoting={promotingId === draft.id} />)}{!orderedDrafts.length && <Empty text="尚无可整理投稿材料的草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></>}
 
     {section === 'match' && <JournalMatchWorkspace
       drafts={orderedDrafts}
@@ -427,7 +427,7 @@ export default function PreparationWorkspace({
       onOpenJournalCenter={onOpenJournalCenter || (() => {})}
     />}
 
-    {section === 'check' && <><div className="prep-primary-section-head"><div><h2>投稿前检查</h2><p>集中暴露草稿缺失项；分辨率、越界、重叠、拉伸和图注检查在“科研组图”内完成。</p></div>{allowFigures && <button className="btn btn-ghost btn-sm" onClick={() => setSection('figures')}><Images size={13} /> 检查科研图件</button>}</div><div className="prep-check-grid">{orderedDrafts.map(draft => { const readiness = draftReadiness(draft); return <article key={draft.id} className="prep-check-card"><h3>{draft.title}</h3><b>{readiness.score}%</b><p>必需项完成度 {checklistProgress(draft.checklist)}%</p><p>{readiness.blockers[0] || readiness.warnings[0] || '未发现阻碍投稿的必需项。'}</p><button className="btn btn-ghost btn-sm" onClick={() => setEditor({ type: 'draft', value: draft })}>打开草稿检查</button></article> })}{!orderedDrafts.length && <Empty text="尚无可检查的论文草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></>}
+    {section === 'check' && <><div className="prep-primary-section-head"><div><h2>投稿前检查</h2></div>{allowFigures && <button className="btn btn-ghost btn-sm" onClick={() => setSection('figures')}><Images size={13} /> 检查科研图件</button>}</div><div className="prep-check-grid">{orderedDrafts.map(draft => { const readiness = draftReadiness(draft); return <article key={draft.id} className="prep-check-card"><h3>{draft.title}</h3><b>{readiness.score}%</b><p>必需项完成度 {checklistProgress(draft.checklist)}%</p>{(readiness.blockers[0] || readiness.warnings[0]) && <p data-sh-tone={readiness.blockers[0] ? 'danger' : 'warning'}>{readiness.blockers[0] || readiness.warnings[0]}</p>}<button className="btn btn-ghost btn-sm" onClick={() => setEditor({ type: 'draft', value: draft })}>打开草稿检查</button></article> })}{!orderedDrafts.length && <Empty text="尚无可检查的论文草稿" action="新建草稿" onClick={() => setEditor({ type: 'draft', value: 'new' })} />}</div></>}
 
     {section === 'topics' && <div className="prep-card-grid">
       {orderedTopics.map(topic => <TopicCard
@@ -480,9 +480,9 @@ export default function PreparationWorkspace({
   </div>
 }
 
-function PanelHead({ title, subtitle, onClick }: { title: string; subtitle: string; onClick: () => void }) {
+function PanelHead({ title, onClick }: { title: string; onClick: () => void }) {
   return <div className="prep-panel-head">
-    <div><h2>{title}</h2><p>{subtitle}</p></div>
+    <div><h2>{title}</h2></div>
     <button onClick={onClick}>查看全部 <ArrowRight size={13} /></button>
   </div>
 }

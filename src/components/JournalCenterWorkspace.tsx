@@ -126,7 +126,7 @@ export default function JournalCenterWorkspace({ userId, guest = false, onChange
     />}
 
     <header className="journal-center-toolbar">
-      <div className="journal-center-toolbar__title"><h1>期刊中心</h1><p>集中维护期刊档案、评价信息、投稿入口和费用；投稿准备中的期刊匹配直接读取这里的数据。</p></div>
+      <div className="journal-center-toolbar__title"><h1>期刊中心</h1></div>
       <div className="journal-center-toolbar__actions">
         <label className="journal-center-search"><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索期刊、缩写、出版商或标签" /></label>
         <button type="button" className={favoritesOnly ? 'active' : ''} onClick={() => setFavoritesOnly(value => !value)}><Star size={14} fill={favoritesOnly ? 'currentColor' : 'none'} /> 收藏</button>

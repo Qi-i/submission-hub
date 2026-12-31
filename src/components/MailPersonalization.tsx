@@ -266,12 +266,12 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
     <div className="am-add-form"><label>API Key<input type="password" autoComplete="new-password" value={endpointKey} onChange={e=>setEndpointKey(e.target.value)} placeholder={editId?'留空保持原授权':'填写接口授权 Key'}/><small>{endpoints.find(e=>e.id===editId)?.credential_source_id?'输入新 Key 会解除共享，转为独立授权。':'轮换共享 Key 后关联模型需重新测试。'}</small></label></div>
     <label className="ma-check"><input type="checkbox" checked={free} onChange={e=>{setFree(e.target.checked);if(e.target.checked)setPaid(false)}}/> 已确认免费接口（服务商实际计费由用户核对）</label>
     <label className="ma-check"><input type="checkbox" checked={paid&&!free} disabled={free} onChange={e=>setPaid(e.target.checked)}/> 允许付费分析调用（仍需任务及执行授权）</label>
-    <small className="ma-hint">配置保存在云端，Android 使用同一线路，无需再次填写 Key。翻译仅使用免费线路。</small>
+    <small className="ma-hint">与 Android 同步；翻译仅用免费线路。</small>
     <div className="ma-detail-actions"><button type="button" className="ma-primary" disabled={saving||busy||!url||!model||!label} onClick={()=>void saveEndpoint()}>{saving?'保存中…':'保存接口'}</button><button type="button" className="ma-secondary" disabled={saving} onClick={resetDraft}>取消编辑</button></div>
    </details>
   </section>
   <details className="am-personal-section am-advanced-models ma-library">
-   <summary>公共免费备用顺序与运行参数</summary><p>切换公共备用后，按已配置顺序使用可用免费模型，不会调用付费备用。</p>
+   <summary>公共免费备用顺序与运行参数</summary>
    <div className="ma-library-list">
     {routeOrder.filter(id=>!availableRoutes.some(r=>r.id===id)).map(id=><div className="ma-library-row" key={id}><div><strong>已移除的模型</strong><small>保留历史配置引用</small></div><button type="button" className="ma-secondary" disabled={busy} onClick={()=>updateOrder(routeOrder.filter(x=>x!==id))}>移除引用</button></div>)}
     {[...availableRoutes].sort((a,b)=>(routeOrder.indexOf(a.id)<0?999:routeOrder.indexOf(a.id))-(routeOrder.indexOf(b.id)<0?999:routeOrder.indexOf(b.id))).map(route=>{const index=routeOrder.indexOf(route.id),active=index>=0;return <div className="ma-library-row" key={route.id}>
@@ -286,7 +286,7 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
    <div className="ma-config-row"><CompactChoice label="每次模型请求最长等待" value={settings?.ai_max_wait_seconds??65} disabled={busy} options={[30,45,65,90].map(x=>({value:x,label:x+' 秒'}))} onChange={x=>void onUpdate({ai_max_wait_seconds:x})}/></div>
   </details>
   <details className="am-personal-section am-analysis-settings ma-library">
-   <summary>分析指令与调用额度</summary><p>这里管理手动分析及原有分析线路设置。</p>
+   <summary>分析指令与调用额度</summary>
    <div className="ma-config-row"><CompactChoice label="分析每日请求额度" value={settings?.ai_daily_limit??20} disabled={busy||analyzing} onChange={v=>void onUpdate({ai_daily_limit:v})} options={[0,5,10,20,30,50].map(n=>({value:n,label:n+' 次'}))}/><button type="button" className="ma-primary" disabled={analyzing||busy||settings?.ai_daily_limit===0} onClick={()=>void analyzePending()}>{analyzing?'分析中…':'立即分析待处理邮件'}</button></div>
    <label className="am-choice-label">分析系统指令<textarea rows={5} maxLength={6000} value={prompt} onChange={e=>setPrompt(e.target.value)} /></label><div className="ma-detail-actions"><button type="button" className="ma-primary" disabled={!prompt.trim()||busy||prompt===settings?.ai_system_prompt} onClick={()=>void onUpdate({ai_system_prompt:prompt.trim()})}>保存分析指令</button><button type="button" className="ma-secondary" onClick={()=>setPrompt(DEFAULT_PROMPT)}>恢复默认文本</button></div>
    {paidWarning&&<label className="ma-check"><input type="checkbox" checked={!!settings?.ai_allow_paid} disabled={busy} onChange={e=>void onUpdate({ai_allow_paid:e.target.checked,ai_enabled:false})}/> 明确允许公共单一模型进行付费分析调用（不会自动开启后台）</label>}

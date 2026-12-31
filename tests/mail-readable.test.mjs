@@ -32,7 +32,7 @@ test('security topics are excluded from translation; an explicit click and prote
  const f=x=>readFileSync(new URL('../'+x,import.meta.url),'utf8')
  const ui=f('src/components/AcademicMailCenter.tsx'),edge=f('supabase/functions/mail-translate/index.ts')
  assert.doesNotMatch(ui,/if\s*\(translationVisible&&active\)void runTranslation/);assert.doesNotMatch(edge,/update\(\{body_text:/)
- assert.match(edge,/hash\(BODY_FORMAT/);assert.match(ui,/onClick=\{\(\)=>void runTranslation\(\)\}/)
+ assert.match(edge,/hash\(BODY_FORMAT/);assert.match(ui,/onClick=\{toggleComparison\}/);assert.match(ui,/if\(!translationError\)void runTranslation\(\)/);assert.match(ui,/capabilities\.translate_only!==true/);assert.match(ui,/\|\|isSecurityMail\|\|translationLang!=='zh'/)
  assert.match(edge,/sensitiveMail\(mail.data.subject,source\)/)
  assert.match(ui,/isSecurityMail&&capabilities\.sensitive_mail_redaction!==true/);assert.ok(ui.indexOf('capabilities.sensitive_mail_redaction')<ui.indexOf('message_id:id,target_language:lang,chunk_index:index'))
  assert.match(edge,/sensitive_mail_gate:true/)

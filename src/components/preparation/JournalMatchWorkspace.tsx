@@ -40,7 +40,7 @@ export default function JournalMatchWorkspace({ drafts, journals, onEditDraft, o
 
   return <section className="journal-match-workspace" aria-label="期刊匹配工作台">
     <header className="prep-primary-section-head journal-match-head">
-      <div><h2>期刊匹配</h2><p>从论文草稿出发查看主投期刊与候选期刊；完整档案维护仍在独立的期刊中心完成。</p></div>
+      <div><h2>期刊匹配</h2></div>
       <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenJournalCenter}><BookOpen size={14} /> 打开期刊中心</button>
     </header>
 

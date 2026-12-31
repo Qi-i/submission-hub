@@ -38,6 +38,7 @@ function RankBlocks({ journal, standalone = false }: { journal: JournalProfile; 
 export default function JournalCatalogCard({ journal, onClick, standalone = false, thirdPartyLinkLimit = 2 }: Props) {
   const oa = OA_OPTIONS.find(item => item.key === journal.oa_type)?.label || '未确认'
   const risk = journal.risk_level === 'warning' ? '预警' : journal.risk_level === 'watch' ? '关注' : '正常'
+  const riskTone = journal.risk_level === 'warning' ? 'danger' : 'warning'
   const rating = journalStarRating(journal as RankedJournalProfile)
   const ratingStars = `${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}`
   const showAbbreviation = !!journal.official_abbreviation && journal.official_abbreviation.toLocaleLowerCase() !== journal.name.toLocaleLowerCase()
@@ -119,6 +120,7 @@ export default function JournalCatalogCard({ journal, onClick, standalone = fals
           <span className="badge journal-rating-pill journal-catalog-card__status" title={`投稿星级：${rating}/5`} aria-label={`投稿星级 ${rating} 星`}>
             <span className="journal-rating-stars" aria-hidden="true">{ratingStars}</span>
           </span>
+          {risk !== '正常' && <span className="journal-catalog-card__substatus" data-sh-tone={riskTone}>{risk}</span>}
         </div>
         <div className="paper-meta-row paper-meta-compact paper-action-rail journal-catalog-card__publisher-rail">
           {publisher && <span className="publisher-mark" data-publisher={publisher.tone} title={`出版社：${publisher.name}`}>
@@ -157,7 +159,7 @@ export default function JournalCatalogCard({ journal, onClick, standalone = fals
       <div className="prep-card-top journal-catalog-card__head">
         <div className="journal-catalog-card__status-area">
           <span className="prep-priority journal-rating-pill journal-catalog-card__status" title={`投稿星级：${rating}/5`}><span className="journal-rating-stars" aria-hidden="true">{ratingStars}</span></span>
-          {risk !== '正常' && <span className={`prep-risk journal-catalog-card__substatus ${journal.risk_level}`}><i aria-hidden="true" />{risk}</span>}
+          {risk !== '正常' && <span className={`prep-risk journal-catalog-card__substatus ${journal.risk_level}`} data-sh-tone={riskTone}><i aria-hidden="true" />{risk}</span>}
         </div>
         <span className="journal-catalog-card__oa" data-tone="oa">{oa}</span>
       </div>

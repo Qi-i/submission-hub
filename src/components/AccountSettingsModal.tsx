@@ -318,7 +318,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
                 maxLength={120}
                 style={{ fontSize: 14, fontWeight: 600 }}
               />
-              <span className="account-settings-help">用于识别您作为作者或通讯作者的论文，并生成个人统计。</span>
+              <span className="account-settings-help">用于个人统计。</span>
             </div>
             <div className="account-settings-action-row">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveAuthorName()} disabled={busy || authorName.trim()===(user?.author_name || '').trim()}>
@@ -333,9 +333,9 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
             <div className="account-settings-identity-row">
               <div>
                 <strong>{loadingProviders ? '正在读取账户邮箱…' : providerLoadFailed ? '未能读取账户邮箱' : emailAddress || '未设置邮箱'}</strong>
-                <span>{loadingProviders ? '' : providerLoadFailed ? '重新读取后可查看验证状态。' : emailConfirmed ? '邮箱已验证，可使用密码或一次性登录链接。' : '邮箱尚未验证。'}</span>
+                
               </div>
-              <span className={`account-settings-status ${emailConfirmed&&!providerLoadFailed ? 'success' : ''}`}>{loadingProviders ? '检查中' : providerLoadFailed ? '读取失败' : emailConfirmed ? '已验证' : '待验证'}</span>
+              <span className={`account-settings-status ${emailConfirmed&&!providerLoadFailed ? 'success' : ''}`} data-sh-tone={loadingProviders ? undefined : providerLoadFailed ? 'danger' : emailConfirmed ? undefined : 'warning'}>{loadingProviders ? '检查中' : providerLoadFailed ? '读取失败' : emailConfirmed ? '已验证' : '待验证'}</span>
             </div>
           </section>
 
@@ -344,7 +344,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
               <span className="account-settings-heading"><Github size={16} /> GitHub 登录</span>
               <span className={`account-settings-status ${githubLinked ? 'success' : providerLoadFailed ? 'danger' : ''}`}>{providerStatus}</span>
             </div>
-            <div className="account-settings-help">绑定后，GitHub 登录与邮箱登录将进入同一账户，共享全部投稿数据。</div>
+            {!githubLinked&&!loadingProviders&&!providerLoadFailed&&<div className="account-settings-help">绑定后使用同一账户。</div>}
             <div className="account-settings-action-row">
               {providerLoadFailed?<button type="button" className="btn btn-ghost btn-sm" onClick={()=>setProviderRetry(n=>n+1)} disabled={busy}>重新读取登录方式</button>:
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void linkGithub()} disabled={loadingProviders || githubLinked || busy}>
@@ -356,7 +356,7 @@ export default function AccountSettingsModal({ onClose }: { onClose: () => void 
 
           <section className="account-settings-section">
             <div className="account-settings-section-header"><LockKeyhole size={16} /> 设置或更新密码</div>
-            <div className="account-settings-help account-settings-password-help">GitHub 创建的账户设置密码后，可直接使用同一邮箱和密码登录；未设置密码时仍可使用邮箱登录链接。</div>
+            
             <div className="account-settings-password-grid">
               <div className="field">
                 <label className="field-label" htmlFor="account-new-password">新密码</label>

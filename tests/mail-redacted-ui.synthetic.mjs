@@ -19,7 +19,7 @@ const query=table=>{let selected='',columns='',head=false,single=false;const q=n
  return (...a)=>{if(k==='select'){columns=a[0];head=!!a[1]?.head}if(k==='maybeSingle')single=true;if(k==='eq'&&a[0]==='id')selected=a[1];return q}
  }});return q}
 globalThis.__mailClient={from:query,rpc:async()=>({data:[]}),channel:()=>({on(_event,_spec,callback){realtime=callback;return this},subscribe(){return this}}),removeChannel:()=>{},auth:{getSession:async()=>({data:{session:{access_token:'fixture'}}})}}
-globalThis.fetch=async(url,init)=>{assert.equal(url,'https://fixture.invalid/functions/v1/mail-translate');const body=JSON.parse(init.body);if(body.action==='capabilities'){capabilityCalls++;return Response.json({body_format:'mail-visible-v2',sensitive_mail_gate:true,archive_read:true,sensitive_mail_redaction:redactionAvailable})};translationCalls.push(body);return Response.json({complete:true,translation:'Synthetic safe body [removed]',model:'Synthetic',redacted:true,omitted_segments:1})}
+globalThis.fetch=async(url,init)=>{assert.equal(url,'https://fixture.invalid/functions/v1/mail-translate');const body=JSON.parse(init.body);if(body.action==='capabilities'){capabilityCalls++;return Response.json({body_format:'mail-visible-v2',sensitive_mail_gate:true,plain_recovery:true,translate_only:true,archive_read:true,sensitive_mail_redaction:redactionAvailable})};translationCalls.push(body);return Response.json({complete:true,translation:'Synthetic safe body [removed]',model:'Synthetic',redacted:true,omitted_segments:1})}
 const bundle=await build({entryPoints:['src/components/AcademicMailCenter.tsx'],bundle:true,platform:'node',format:'cjs',write:false,jsx:'automatic',loader:{'.css':'empty'},external:['react','react-dom','react/jsx-runtime'],define:{'import.meta.env.VITE_SUPABASE_URL':'"https://fixture.invalid"'},plugins:[{name:'fake-client',setup(b){b.onResolve({filter:/lib[\\/]supabase$/},()=>({path:'client',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const supabase=globalThis.__mailClient'}))}}]})
 const mod={exports:{}};new Function('require','module','exports',bundle.outputFiles[0].text)(req,mod,mod.exports)
 const root=createRoot(document.querySelector('#root'));await act(async()=>root.render(React.createElement(mod.exports.default,{userId:'synthetic-owner'})))
@@ -29,13 +29,12 @@ await act(async()=>[...document.querySelectorAll('.am-message')].find(x=>x.textC
 assert.equal(heading(),'Last mail on page')
 assert.doesNotMatch(document.querySelector('.am-original-col').textContent,/\[image: Google\]/i)
 await act(async()=>button('对照').click())
-assert.ok(button('遮蔽后翻译'))
-await act(async()=>button('遮蔽后翻译').click())
+assert.ok(button('重试翻译'))
 assert.equal(capabilityCalls,1);assert.equal(translationCalls.length,0)
 assert.match(document.body.textContent,/当前服务尚未支持敏感字段遮蔽/)
 assert.doesNotMatch(document.querySelector('.am-translation-col').textContent,/已隐藏敏感信息/)
 redactionAvailable=true
-await act(async()=>button('遮蔽后翻译').click())
+await act(async()=>button('重试翻译').click())
 assert.equal(capabilityCalls,2);assert.equal(translationCalls.length,1)
 assert.equal(translationCalls[0].message_id,'id-last')
 assert.doesNotMatch(JSON.stringify(translationCalls[0]),/123456/)

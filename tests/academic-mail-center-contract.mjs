@@ -12,9 +12,10 @@ const dashboard=file('src/components/Dashboard.tsx')
 for(const required of [
   "'inbox' | 'accounts'", "PAGE_SIZE = 40", "loadMetadata", "loadMessages",
   "debouncedSearch", "activeBody", "select('body_text')", "pending",
-  "review_response", "cloud_archive_path", "createSignedUrl", "suggestedPaper",
+  "review_response", "cloud_archive_path", "action:'read_body'", "openFullOriginal", "suggestedPaper",
   "mail-config", "mail-cloud-collector",
 ])assert.ok(ui.includes(required),'missing mail UI contract: '+required)
+assert.ok(!ui.includes('downloadOriginal')&&!ui.includes('createSignedUrl(active.cloud_archive_path)'),'reader must use the in-app archive reader, not export raw EML')
 assert.ok(ui.includes('const [active, setActive] = useState<Message | null>(null)'),'reader state must own its current message snapshot')
 assert.ok(ui.includes('const matching=current&&items.find(m=>m.id===current.id)')&&ui.includes('return matching||(background&&current?current:items[0]||null)'),'background page displacement preserves the selected reader; explicit refresh may reselect')
 assert.ok(ui.includes('loadMessages(false,true)'),'realtime inserts must request background refresh mode')

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8')
 const ui=read('src/components/AcademicMailCenter.tsx')
+const sourceLinks=read('src/lib/mail-source-link.ts')
 const settings=read('src/components/MailPersonalization.tsx')
 const translator=read('supabase/functions/mail-translate/index.ts')
 const chunkSchema=read('supabase/042_mail_resumable_translation.sql')
@@ -27,13 +28,13 @@ const tests=[
  ['Outlook manual connector imports are distinguished from Graph OAuth',
   ui.includes('ChatGPT 手动归档')&&ui.includes('网站自动同步尚未授权')],
 
- ['Translation requires an explicit per-message button',ui.includes('onClick={()=>void runTranslation()}')&&!ui.includes('if(translationVisible&&active)void runTranslation()')],
+ ['Explicit comparison opens and starts the manual Translate route once; automatic requests use an isolated feature-gated endpoint',ui.includes('onClick={toggleComparison}')&&ui.includes('if(!translationError)void runTranslation()')&&ui.includes('translationInFlight.current===key||translationResult.current===key')&&ui.includes('capabilities.translate_only!==true')&&ui.includes("callFunction('mail-auto-translate',{action:'auto_important'")&&ui.includes('capabilities.auto_important!==true')&&!ui.includes('if(translationVisible&&active)void runTranslation()')],
  ['Translation uses versioned server-side SHA-validated source',translator.includes('cached.data?.source_hash===sourceHash')&&translator.includes('hash(BODY_FORMAT')&&!ui.includes("supabase.from('mail_translations')")],
  ['Concurrent mailbox refreshes discard stale results',
    ui.includes('const metadataSequence = useRef(0)')&&
    ui.includes('const sequence = ++metadataSequence.current')&&
    ui.includes('if (sequence !== metadataSequence.current) {if(strict)throw')],
- ['Switching translation language cancels old result',ui.includes('onChange={e=>{stopTranslation();setTranslationLang(')&&ui.includes('return ()=>{translationJob.current++}')],
+ ['Switching translation language cancels old result',ui.includes('stopTranslation();setTranslationLang(target);void runTranslation(target)')&&ui.includes('return ()=>{translationJob.current++}')],
  ['MagicZotero preset uses stated model and endpoint only',settings.includes('https://gpt.magiczotero.top/v1/chat/completions')&&settings.includes('magic-translate-gpt')&&settings.includes('setEndpointKey(\'\')')],
  ['Custom shared route requires explicit selection after successful test',settings.includes("e.declared_free&&e.key_ready&&e.last_test_status==='ok'")&&settings.includes("'设为公共默认'")&&!settings.includes('测试通过，已设为默认翻译模型')],
 
@@ -55,7 +56,7 @@ const tests=[
  ['Per-account dialog does not inherit two-column grid',uiStyles.includes('.am-account-dialog .am-account-list')&&uiStyles.includes('grid-template-columns:minmax(0,1fr)')],
  ['Mail progress shows archive totals, last additions and historical backfill',ui.includes("mail_account_progress")&&ui.includes("archived_count")&&ui.includes("last_added_at")&&ui.includes("history_complete")],
  ['No remote image previews or untrusted markup; explicit safe links only',!ui.includes('src={account.logo_url}')&&ui.includes('readableMailView(activeBody')&&ui.includes('rel="noopener noreferrer nofollow"')&&!ui.includes('dangerouslySetInnerHTML')],
- ['Source mailbox opens trusted webmail',ui.includes('webmailHome')&&ui.includes('https://mail.google.com/mail/')&&ui.includes('https://outlook.live.com/mail/')&&ui.includes('https://mail.qq.com/')],
+ ['Source mailbox opens trusted webmail and only labels stored message-shaped Graph links as original',ui.includes('webmailHome')&&ui.includes('selectedSource.href')&&ui.includes('selectedSource.label')&&sourceLinks.includes('https://mail.google.com/mail/')&&sourceLinks.includes('https://outlook.live.com/mail/')&&sourceLinks.includes('https://mail.qq.com/')&&sourceLinks.includes('graph_message_id')&&sourceLinks.includes("label: '查看原邮件'")&&sourceLinks.includes("label: '打开原邮箱'")],
  ['Storage policy archives only academic priority and minimizes bulk mail',collector.includes('mailStoragePolicy')&&collector.includes('BODY.PEEK[HEADER]')&&collector.includes('storage_tier:mode')&&read('supabase/functions/mail-cloud-collector/storage-policy.ts').includes("tier:'index'")],
  ['Outlook Graph classifies before full MIME download',read('supabase/functions/mail-cloud-collector/outlook.ts').includes("mailStoragePolicy('outlook'")],
  ['NetEase 126 IMAP declares client identity before mailbox access',collector.includes("imap.cmd('ID (\"name\" \"Submission Hub\"")&&cfg.includes('A003 ID (')&&cfg.includes('A004 EXAMINE "INBOX"')],

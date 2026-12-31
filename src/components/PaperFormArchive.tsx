@@ -324,16 +324,16 @@ export default function PaperFormArchive({ paper, allPapers, currentUsername, on
 
       <Section title="成果归档" subtitle="DOI、卷期页码、引用格式" tone="green"><div className="compact-grid two"><Field label="见刊 / 在线发表 URL"><input className="input" value={form.published_url} onChange={event => set('published_url', event.target.value)} placeholder="https://..." /></Field><Field label="DOI"><input className="input" value={form.doi} onChange={event => set('doi', event.target.value)} placeholder="10.xxxx/xxxxx" /></Field></div><Field label="卷期页码 / 在线发表信息" wide><input className="input" value={form.publication_info} onChange={event => set('publication_info', event.target.value)} placeholder="如：50(8), 123–145；Article 70113；Online first" /></Field><Field label="标准引用格式" wide><textarea className="textarea" value={form.citation} onChange={event => set('citation', event.target.value)} placeholder="可粘贴 GB/T、APA 或期刊要求的引用格式" /></Field></Section>
 
-      <Section title="文件与备注" subtitle={onUploadFile ? '可预览、下载或替换；移除仅解除本稿关联' : '离线版仅记录文件名称和可选外部链接'} tone="slate">
+      <Section title="文件与备注" tone="slate">
         <div className="compact-file-head"><span>文件归档</span><button type="button" className="btn btn-ghost btn-sm" disabled={uploading !== null} onClick={addFile}>+ 添加文件</button></div>
-        {form.files.length === 0 && <div className="compact-file-empty">暂无附件，可添加投稿稿、检索证明、见刊文章等文件。</div>}
+        {form.files.length === 0 && <div className="compact-file-empty">暂无附件</div>}
         {form.files.length > 0 && <div className="compact-files">{form.files.map((file, index) => {
           const managed = isSupabaseStoragePath(file.p)
           const external = isWebUrl(file.p)
           const busy = uploading === index
           const readable = managed ? !!onPreviewFile : external
           const downloadable = managed ? !!onDownloadFile : external
-          const storageText = busy ? '正在上传到私有云…' : managed ? '私有云文件 · 临时授权访问' : external ? '外部链接' : onUploadFile ? '尚未上传' : '未设置链接'
+          const storageText = busy ? '正在上传到私有云…' : managed ? '私有云文件' : external ? '外部链接' : onUploadFile ? '尚未上传' : '未设置链接'
           return <div key={index} className={`compact-file-row archive-file-row ${onUploadFile ? 'is-managed' : 'is-offline'}`}>
             <select className="select compact-file-type" value={file.t || '其它'} disabled={uploading !== null} onChange={event => updateFile(index, 't', event.target.value)}>{FILE_TYPE_OPTIONS.map(option => <option key={option} value={option}>{option}</option>)}</select>
             <div className="compact-file-content">
