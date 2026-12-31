@@ -75,7 +75,7 @@ create table public.mail_atx_queue (
 alter table public.mail_atx_queue enable row level security;
 revoke all on public.mail_atx_queue from public,anon,authenticated;
 grant select,insert,update,delete on public.mail_atx_queue to service_role;
-create function public.mail_atx_enqueue() returns trigger language plpgsql security definer set search_path='' as $
+create function public.mail_atx_enqueue() returns trigger language plpgsql security definer set search_path='' as $$
 declare m uuid;begin
  if tg_table_name='mail_triage_results' then
   if new.state<>'done' or new.priority is distinct from 'important' or new.language not in ('en','ja','mixed','other') then return new;end if;
@@ -88,18 +88,18 @@ declare m uuid;begin
   insert into public.mail_atx_queue(user_id,message_id) values(new.user_id,m)
   on conflict(user_id,message_id) do update set next_at=now(),lease=null;
  end if;return new;
-end $;
+end $$;
 revoke execute on function public.mail_atx_enqueue() from public,anon,authenticated;
 create trigger mail_atx_tag_after after insert or update of state,priority,source_sig on public.mail_triage_results for each row execute function public.mail_atx_enqueue();
 create trigger mail_atx_priority_after after insert or update of ai_priority,importance,subject,body_text,cloud_archive_path on public.mail_messages for each row execute function public.mail_atx_enqueue();
-create function public.mail_atx_due() returns table(owner_id uuid,msg_id uuid,ticket uuid) language plpgsql security invoker set search_path='' as $
+create function public.mail_atx_due() returns table(owner_id uuid,msg_id uuid,ticket uuid) language plpgsql security invoker set search_path='' as $$
 declare job public.mail_atx_queue%rowtype; token uuid:=gen_random_uuid();
 begin
  select q.* into job from public.mail_atx_queue q join public.mail_auto_translation_optin o on o.user_id=q.user_id and o.enabled join public.mail_bg_policy p on p.user_id=q.user_id and p.enabled and p.bg_ai_opt_in and p.ai_daily_cap>0
  where q.next_at<=now() and (p.last_ai_at is null or p.last_ai_at<=now()-interval '6 hours') order by q.next_at,q.message_id limit 1 for update of q skip locked;
  if not found then return;end if;update public.mail_atx_queue set lease=token,next_at=now()+interval '6 hours' where user_id=job.user_id and message_id=job.message_id;
  return query select job.user_id,job.message_id,token;
-end $;
+end $$;
 revoke execute on function public.mail_atx_due() from public,anon,authenticated;
 grant execute on function public.mail_atx_due() to service_role;
 commit;
