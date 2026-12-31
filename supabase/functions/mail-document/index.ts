@@ -1,7 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import PostalMime from 'npm:postal-mime@4.0.7'
 import {parse} from 'npm:parse5@7.3.0'
-import {documentFromMime,DOCUMENT_VERSION} from '../_shared/mail-document.mjs'
+import {documentFromMime,DOCUMENT_VERSION,fingerprintDocument} from '../_shared/mail-document.mjs'
 import {ownerArchivePath} from '../_shared/mail-document-owner.mjs'
 import {mailReader} from '../_shared/mail-visible.ts'
 const headers={'Content-Type':'application/json','Cache-Control':'no-store',
@@ -43,6 +43,6 @@ Deno.serve(async req=>{
  }
  try{
   const document=await documentFromMime(parse,parsed,fallback)
-  return respond({document,original_available:Boolean(parsed),archive_state:parsed?'mime':path?'unavailable':'text_only'})
+  return respond({document,document_hash:await fingerprintDocument(document),original_available:Boolean(parsed),archive_state:parsed?'mime':path?'unavailable':'text_only'})
  }catch{return respond({error:'Document exceeds reading limits'},422)}
 })
