@@ -1,7 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import PostalMime from 'npm:postal-mime@4.0.7'
-import {parse} from 'npm:parse5@7.3.0'
-import {documentFromMime,DOCUMENT_VERSION,fingerprintDocument} from '../_shared/mail-document.mjs'
+import {buildMailDocument} from '../_shared/mail-document-runtime.ts'
+import {DOCUMENT_VERSION,fingerprintDocument} from '../_shared/mail-document.mjs'
 import {ownerArchivePath} from '../_shared/mail-document-owner.mjs'
 import {mailReader} from '../_shared/mail-visible.ts'
 const headers={'Content-Type':'application/json','Cache-Control':'no-store',
@@ -22,7 +22,7 @@ Deno.serve(async req=>{
  let p:Record<string,unknown>
  try{p=await req.json()}catch{return respond({error:'Invalid request'},400)}
  if(!p||typeof p!=='object'||Array.isArray(p))return respond({error:'Invalid request'},400)
- if(p.action==='capabilities')return respond({document_version:DOCUMENT_VERSION,inline_png:true,node_translation:false})
+ if(p.action==='capabilities')return respond({document_version:DOCUMENT_VERSION,inline_png:true,inline_baseline_jpeg:true,node_translation:false})
  if(p.action!=='read_document')return respond({error:'Invalid action'},422)
  const id=String(p.message_id||'')
  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))return respond({error:'Invalid message'},422)
@@ -42,7 +42,7 @@ Deno.serve(async req=>{
   }catch{/* gracefully fall back to already archived index */}
  }
  try{
-  const document=await documentFromMime(parse,parsed,fallback)
+  const document=await buildMailDocument(parsed,fallback)
   return respond({document,document_hash:await fingerprintDocument(document),original_available:Boolean(parsed),archive_state:parsed?'mime':path?'unavailable':'text_only'})
  }catch{return respond({error:'Document exceeds reading limits'},422)}
 })
