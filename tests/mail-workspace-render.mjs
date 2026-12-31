@@ -28,7 +28,7 @@ try{for(const [name,w,h,theme,large] of [['wide',2048,1080,'light',false],['desk
   const tabs=[...document.querySelectorAll('.am-tabs>button')].map(r),scopes=[...document.querySelectorAll('.am-quick-scopes>button')].map(r),actions=r(q('.am-header-actions')),head=r(q('.am-command-header')),search=r(q('.am-filterbar')),logo=q('.am-message .am-local-logo')?.textContent
   return {tabs,scopes,actions,head,search,logo,viewport:document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth}
  })
- assert.equal(bar.scopes.length,4);assert.equal(bar.tabs.length,3);assert.equal(bar.logo,'XZU')
+ assert.equal(bar.scopes.length,4);assert.equal(bar.tabs.length,3);assert.equal(bar.logo,'XJ')
  assert.equal(bar.overflow,0,name+' toolbar overflow'); assert.ok([...bar.tabs,...bar.scopes].every(x=>x.x>=bar.head.x-1&&x.x+x.w<=bar.head.x+bar.head.w+1),name+' clipped toolbar button')
  assert.ok([...bar.tabs,...bar.scopes].every(x=>Math.abs(x.h-bar.tabs[0].h)<1.1),'unequal button heights')
  if(w>=1100){assert.ok(bar.scopes.every(x=>Math.abs(x.center-bar.tabs[0].center)<2),'desktop categories not aligned');assert.ok(bar.scopes[0].x>=bar.tabs.at(-1).x+bar.tabs.at(-1).w-1,'category overlaps module tabs');assert.ok(bar.scopes.at(-1).x+bar.scopes.at(-1).w<=bar.actions.x+1,'categories overlap actions')}

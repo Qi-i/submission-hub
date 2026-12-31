@@ -28,7 +28,7 @@ const checks=[
   ui.includes("if(event.key!=='Escape')return")&&
   css.includes(".am-workspace.am-reader-focus")&&
   css.includes(".am-reader-focus-toggle")],
- ['account logo editable while preserving actual email',ui.includes('brandEditing===a.id')&&ui.includes('short_label:brandShort.trim()')],
+ ['account logo editable while preserving actual email',ui.includes('am-inline-brand-editor')&&ui.includes('const short_label=brandShort.trim()')&&ui.includes('.eq(\'user_id\',owner).eq(\'id\',account.id).select(\'id,short_label,logo_symbol,logo_url\')')],
  ['translations are user-only via RLS and stored separately',migration.includes('mail_translations_owner')&&migration.includes('source_hash')],
  ['translation requires authenticated user and owned mail',translate.includes('db.auth.getUser(token)')&&translate.includes(".eq('user_id',uid).eq('id',id)")],
  ['translation only selects the owner-approved tested free Translate route',translate.includes('!ep||!dedicatedRoute(uid,pref,ep)')&&atxPolicy.includes("MODEL='magic-translate-gpt'")&&atxPolicy.includes('row.user_id===owner')&&atxPolicy.includes('row.declared_free===true')&&atxPolicy.includes('row.allow_paid===false')&&atxPolicy.includes("row.last_test_status==='ok'")],

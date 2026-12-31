@@ -61,6 +61,11 @@ try{for(const [w,h,theme,large] of [[2048,1083,'light',false],[390,844,'dark',fa
  await page.getByRole('button',{name:'刷新数据'}).click();await page.waitForTimeout(200);await first.getByRole('button',{name:'设置'}).click();assert.equal(await field.inputValue(),'LAB')
  await dialog.getByRole('button',{name:'关闭邮箱设置'}).click();await page.getByRole('button',{name:'邮件工作台'}).click()
  await group.getByRole('button',{name:/LAB：lab-0/}).waitFor();assert.ok(await page.locator('.am-source-badge[title="lab-0@example.invalid"] .am-local-logo').first().textContent()==='LAB')
+ await page.route('https://fixture.invalid/icon.png',r=>r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/UroAAAAASUVORK5CYII=','base64')}));
+ await page.getByRole('button',{name:'邮箱与同步'}).click();await first.getByRole('button',{name:'设置'}).click()
+ await dialog.getByLabel('自定义图标图片地址').fill('https://fixture.invalid/icon.png');await dialog.getByRole('button',{name:'保存来源标识'}).click();await dialog.getByText('已保存',{exact:true}).waitFor()
+ await dialog.locator('.am-local-logo img').waitFor();await dialog.locator('.am-local-logo img').evaluate(e=>e.decode());assert.equal(await dialog.locator('.am-local-logo img').getAttribute('referrerpolicy'),'no-referrer')
+ await dialog.getByRole('button',{name:'关闭邮箱设置'}).click();await page.getByRole('button',{name:'邮件工作台'}).click();await group.getByRole('button',{name:/LAB：lab-0/}).locator('img').waitFor();await page.locator('.am-source-badge[title="lab-0@example.invalid"] img').first().waitFor()
  await page.evaluate(()=>window.renderOwner('synthetic-other'));await page.waitForFunction(()=>document.querySelectorAll('.am-account-shortcuts button').length===1);
  assert.equal(await page.locator('.am-source-badge img').count(),0);await page.evaluate(()=>window.renderOwner('synthetic-owner'));await group.getByRole('button',{name:/LAB：lab-0/}).waitFor()
  assert.deepEqual(errs,[]);await page.screenshot({path:join(out,w+'-collect.png')});results.push({w,top,selected,status,network:req.length});await page.close()
