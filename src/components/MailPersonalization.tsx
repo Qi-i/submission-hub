@@ -3,7 +3,7 @@ import {AlertCircle,ArrowDown,ArrowUp,Plus,Settings2,Sparkles,Trash2,X} from 'lu
 import {supabase} from '../lib/supabase'
 import type {MailToastKind} from './MailToast'
 import {normalizeEndpoint,authOf,type AiProtocol,type AiAuth,type ChatTokenField} from '../../supabase/functions/_shared/ai-protocol.mjs'
-import {taskPolicy,type AiTask,type AiTaskPolicy} from '../../supabase/functions/_shared/ai-task-policy.mjs'
+import {modelAllowedForTask,taskPolicy,type AiTask,type AiTaskPolicy} from '../../supabase/functions/_shared/ai-task-policy.mjs'
 import {modelBase} from '../../supabase/functions/_shared/ai-model-catalog.mjs'
 import {buildRouteOptions,summarizeTask,type Endpoint,type RouteOption} from './mailAiRouting'
 import {CompactChoice,MailAiRoutingWorkspace,RoutePicker} from './MailAiRoutingWorkspace'
@@ -61,6 +61,9 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
  const [catalogNotice,setCatalogNotice]=useState('')
  const [analyzing,setAnalyzing]=useState(false)
  const [sharedPicker,setSharedPicker]=useState(false)
+ const [modelScope,setModelScope]=useState<{owner:string,dedicated:boolean}|null>(null)
+ const scopeReady=modelScope?.owner===userId
+ const dedicatedModels=scopeReady&&modelScope.dedicated
  const [libraryQuery,setLibraryQuery]=useState('')
  const [libraryFilter,setLibraryFilter]=useState<'all'|'text'|'vision'|'pending'>('all')
  const libraryRef=useRef<HTMLElement>(null),librarySearch=useRef<HTMLInputElement>(null),editorRef=useRef<HTMLDetailsElement>(null)
@@ -82,6 +85,22 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
   else setEndpoints((r.data||[]) as Endpoint[])
  },[userId])
  useEffect(()=>{void reload();return()=>{endpointLoadSequence.current++}},[reload])
+ // The model assignment contract comes from the authenticated server, never endpoint IDs or a guessed username.
+ const loadModelScope=useCallback(async(signal?:AbortSignal)=>{
+  try{
+   const {data,error}=await supabase.auth.getSession()
+   if(error||!data.session?.access_token||data.session.user.id!==userId||signal?.aborted)return
+   const r=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/mail-translate',{
+    method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'capabilities'}),redirect:'error',signal
+   })
+   if(!r.ok||signal?.aborted)return
+   const v=await r.json()
+   if(signal?.aborted)return
+   if(v.dedicated_models===true&&v.personal_translate_only===true&&v.translate_only===true)setModelScope({owner:userId,dedicated:true})
+   else if(v.dedicated_models===false&&v.personal_translate_only===false&&v.translate_only===false)setModelScope({owner:userId,dedicated:false})
+  }catch{/* keep task assignment locked until the authenticated policy is known */}
+ },[userId])
+ useEffect(()=>{const controller=new AbortController();void loadModelScope(controller.signal);return()=>controller.abort()},[loadModelScope])
  const call=async(action:string,details:Record<string,unknown>={})=>{
   const {data,error}=await supabase.auth.getSession()
   if(error||!data.session?.access_token||data.session.user.id!==userId)throw Error('请先重新登录当前账号')
@@ -188,7 +207,7 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
   finally{setCatalogBusy(false)}
  }
  const analyzePending=async()=>{
-  if(analyzing||busy)return
+  if(analyzing||busy||!scopeReady)return
   const p=taskPolicy(settings||{},'mail_analysis')
   if(!p.routes.length){setLocalError('请先配置邮件分析任务线路');return}
   const paidRoute=p.allowPaid&&!p.fallback&&p.routes.some(id=>endpoints.some(e=>'endpoint:'+e.id===id&&!e.declared_free&&e.allow_paid))
@@ -205,15 +224,16 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
   }catch(e){setLocalError(e instanceof Error?e.message:String(e))}
   finally{setAnalyzing(false)}
  }
- const availableRoutes=useMemo(()=>buildRouteOptions(settings||{},endpoints),[settings,endpoints])
+ const availableRoutes=useMemo(()=>buildRouteOptions(settings||{},endpoints,dedicatedModels),[settings,endpoints,dedicatedModels])
  const routeOrder=Array.from(new Set(settings?.ai_route_order??['glm:glm-4.7-flash','glm:glm-4.5-flash'])).slice(0,6)
- const updateOrder=(ids:string[])=>void onUpdate({ai_route_order:ids.slice(0,6),ai_enabled:false})
- const eligibleCount=routeOrder.filter(id=>{const r=availableRoutes.find(v=>v.id===id);return !!r?.free&&!!r?.keyReady&&(id.startsWith('glm:')||!!r?.tested)}).length
+ const updateOrder=(ids:string[])=>scopeReady&&void onUpdate({ai_route_order:ids.slice(0,6),ai_enabled:false})
+ const eligibleCount=routeOrder.filter(id=>{const r=availableRoutes.find(v=>v.id===id);return !!r?.free&&!!r?.keyReady&&modelAllowedForTask(r.model,'ledger_text',dedicatedModels)&&(id.startsWith('glm:')||!!r?.tested)}).length
  const chosen=endpoints.find(e=>e.id===settings?.ai_endpoint_id)
  const paidWarning=!!chosen&&!chosen.declared_free
  const sharedPolicy=summarizeTask({...settings,ai_task_routes:{}},'ledger_text',availableRoutes)
- const updateTask=(task:AiTask,policy:AiTaskPolicy|null)=>onUpdate({ai_task_routes:{...settings?.ai_task_routes,[task]:policy},...(task==='mail_analysis'?{ai_enabled:false}:{})})
+ const updateTask=(task:AiTask,policy:AiTaskPolicy|null)=>!scopeReady?Promise.resolve(false):onUpdate({ai_task_routes:{...settings?.ai_task_routes,[task]:policy},...(task==='mail_analysis'?{ai_enabled:false}:{})})
  const setShared=async(r:RouteOption)=>{
+  if(!scopeReady||!modelAllowedForTask(r.model,'ledger_text',dedicatedModels))return
   const change:Partial<MailSettings>={ai_shared_disabled:false,ai_endpoint_id:r.kind==='endpoint'?r.id.slice(9):null,ai_enabled:false,ai_allow_paid:false,ai_failover_enabled:false}
   if(r.kind==='glm')change.ai_model=r.model
   if(await onUpdate(change))setSharedPicker(false)
@@ -222,11 +242,12 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
  const filteredEndpoints=endpoints.filter(e=>[e.label,e.model,e.api_url].join(' ').toLowerCase().includes(libraryQuery.toLowerCase().trim())&&(libraryFilter==='all'||(libraryFilter==='text'?e.key_ready&&e.last_test_status==='ok':libraryFilter==='vision'?e.key_ready&&e.vision_test_status==='ok':!e.key_ready||e.last_test_status!=='ok'||e.vision_test_status!=='ok')))
  return <section className="am-personalization mail-settings-shell ms-ai-settings">
   <header className="mail-settings-top"><h3>邮件与 AI 工作台设置</h3></header>
-  <MailAiRoutingWorkspace key={userId} pref={settings||{}} options={availableRoutes} disabled={busy||saving||!!testing} onUpdate={updateTask} onReload={async()=>{await reload();await onRefresh()}} manageModels={manageModels}/>
+  {!scopeReady&&<p role="status" className="ma-hint">正在确认模型线路 <button type="button" className="ma-text-button" onClick={()=>void loadModelScope()}>重新确认</button></p>}
+  <MailAiRoutingWorkspace key={userId} pref={settings||{}} options={availableRoutes} disabled={busy||saving||!!testing||!scopeReady} onUpdate={updateTask} onReload={async()=>{await loadModelScope();await reload();await onRefresh()}} manageModels={manageModels}/>
   <section className="am-personal-section ma-shared" aria-label="公共方案">
    <header className="ma-board-head"><div><h4><Settings2 size={18}/> 公共方案</h4></div></header>
-   <div className="ma-shared-summary"><div><span className="ma-summary-label">{settings?.ai_shared_disabled?'已暂停':sharedPolicy.policy.fallback?'免费备用链':'单一模型'}</span><strong>{sharedPolicy.effective?.route?.label||'暂无可用模型'}</strong><small>{sharedPolicy.effective?.state.reason||sharedPolicy.indexed[0]?.state.reason||'未配置公共线路'}{sharedPolicy.backupCount?' · 备用 '+sharedPolicy.backupCount+' 项':''}{sharedPolicy.unavailableCount?' · '+sharedPolicy.unavailableCount+' 项不可用':''}</small></div><button type="button" className="ma-primary" disabled={busy||saving} aria-expanded={sharedPicker} onClick={()=>setSharedPicker(x=>!x)}>更换公共单线</button><button type="button" className="ma-secondary" disabled={busy||saving||settings?.ai_shared_disabled} onClick={()=>void onUpdate({ai_shared_disabled:true,ai_enabled:false})}>暂停公共方案</button></div>
-   {sharedPicker&&<RoutePicker task="ledger_text" mode="shared" options={availableRoutes} current={sharedPolicy.policy.routes} disabled={busy||saving} onSelect={r=>void setShared(r)} onClose={()=>setSharedPicker(false)} manageModels={manageModels}/>}
+   <div className="ma-shared-summary"><div><span className="ma-summary-label">{settings?.ai_shared_disabled?'已暂停':sharedPolicy.policy.fallback?'免费备用链':'单一模型'}</span><strong>{sharedPolicy.effective?.route?.label||'暂无可用模型'}</strong><small>{sharedPolicy.effective?.state.reason||sharedPolicy.indexed[0]?.state.reason||'未配置公共线路'}{sharedPolicy.backupCount?' · 备用 '+sharedPolicy.backupCount+' 项':''}{sharedPolicy.unavailableCount?' · '+sharedPolicy.unavailableCount+' 项不可用':''}</small></div><button type="button" className="ma-primary" disabled={busy||saving||!scopeReady} aria-expanded={sharedPicker} onClick={()=>setSharedPicker(x=>!x)}>更换公共单线</button><button type="button" className="ma-secondary" disabled={busy||saving||settings?.ai_shared_disabled} onClick={()=>void onUpdate({ai_shared_disabled:true,ai_enabled:false})}>暂停公共方案</button></div>
+   {sharedPicker&&<RoutePicker task="ledger_text" mode="shared" options={availableRoutes} current={sharedPolicy.policy.routes} disabled={busy||saving||!scopeReady} onSelect={r=>void setShared(r)} onClose={()=>setSharedPicker(false)} manageModels={manageModels}/>}
    <details className="ma-subsection"><summary>内建 GLM 接口 · {settings?.ai_key_ready?'已授权':'未授权'}</summary>
     <div className="ma-config-row"><CompactChoice label="GLM 平台" value={settings?.ai_glm_platform||'zai'} options={[{value:'bigmodel' as const,label:'智谱 BigModel（中国）'},{value:'zai' as const,label:'Z.AI（国际）'}]} disabled={busy||!!testing} onChange={v=>void onUpdate({ai_glm_platform:v,ai_enabled:false})}/>
     <div className="am-add-form"><label>GLM API Key<input type="password" autoComplete="new-password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={settings?.ai_key_ready?'Key 已保存，留空不修改':'填写 API Key'}/></label><button type="button" className="ma-primary" disabled={!apiKey.trim()||busy} onClick={()=>void onSaveKey(apiKey.trim()).then(()=>setApiKey('')).catch(()=>{})}>保存 Key</button><button type="button" className="ma-secondary" disabled={!settings?.ai_key_ready||!!testing||busy} onClick={()=>void test(null)}>{testing==='default'?'测试中…':'测试当前平台'}</button><button type="button" className="ma-secondary" disabled={!settings?.ai_key_ready||!!testing||busy} onClick={()=>void test(null,true)}>自动检测官方平台</button></div></div>
@@ -275,19 +296,19 @@ export default function MailPersonalization({userId,settings,busy,onUpdate,onSav
    <div className="ma-library-list">
     {routeOrder.filter(id=>!availableRoutes.some(r=>r.id===id)).map(id=><div className="ma-library-row" key={id}><div><strong>已移除的模型</strong><small>保留历史配置引用</small></div><button type="button" className="ma-secondary" disabled={busy} onClick={()=>updateOrder(routeOrder.filter(x=>x!==id))}>移除引用</button></div>)}
     {[...availableRoutes].sort((a,b)=>(routeOrder.indexOf(a.id)<0?999:routeOrder.indexOf(a.id))-(routeOrder.indexOf(b.id)<0?999:routeOrder.indexOf(b.id))).map(route=>{const index=routeOrder.indexOf(route.id),active=index>=0;return <div className="ma-library-row" key={route.id}>
-      <div className="ma-library-name"><label className="ma-check"><input type="checkbox" checked={active} disabled={busy||(!active&&(!route.free||!route.keyReady||(route.kind!=='glm'&&!route.tested)||routeOrder.length>=6))} onChange={e=>updateOrder(e.target.checked?[...routeOrder,route.id]:routeOrder.filter(id=>id!==route.id))}/><strong>{route.label}</strong></label><small>{route.model} · {route.provider}</small></div>
+      <div className="ma-library-name"><label className="ma-check"><input type="checkbox" checked={active} disabled={busy||!scopeReady||(!active&&(!modelAllowedForTask(route.model,'ledger_text',dedicatedModels)||!route.free||!route.keyReady||(route.kind!=='glm'&&!route.tested)||routeOrder.length>=6))} onChange={e=>updateOrder(e.target.checked?[...routeOrder,route.id]:routeOrder.filter(id=>id!==route.id))}/><strong>{route.label}</strong></label><small>{route.model} · {route.provider}</small></div>
       <div className="ma-library-state">{route.free?'免费标记':'可能收费，不得作为自动备用'} · {!route.keyReady?'尚未授权':route.tested?'已验证/测速':'尚未验证或测速'}{route.latency!=null?' · '+(route.latency/1000).toFixed(1)+'秒':''}</div>
       <div className="ma-library-actions">{active&&<><span>第 {index+1} 位</span><button type="button" className="ma-icon" aria-label={route.label+'上移'} disabled={busy||index===0} onClick={()=>{const x=[...routeOrder];[x[index-1],x[index]]=[x[index],x[index-1]];updateOrder(x)}}><ArrowUp size={14}/></button><button type="button" className="ma-icon" aria-label={route.label+'下移'} disabled={busy||index===routeOrder.length-1} onClick={()=>{const x=[...routeOrder];[x[index+1],x[index]]=[x[index],x[index+1]];updateOrder(x)}}><ArrowDown size={14}/></button></>}
       <button type="button" className="ma-secondary" disabled={busy||!!testing||!route.keyReady} onClick={()=>route.id.startsWith('glm:')?void test(null,false,route.id.slice(4)):void test(route.id.slice(9))}>测速度</button></div>
     </div>})}
    </div>
-   <label className="ma-check"><input type="checkbox" checked={!!settings?.ai_failover_enabled} disabled={busy||eligibleCount===0} onChange={e=>void onUpdate({ai_failover_enabled:e.target.checked,ai_enabled:false})}/> 模型失败时切换到已授权的免费备用模型</label>
+   <label className="ma-check"><input type="checkbox" checked={!!settings?.ai_failover_enabled} disabled={busy||!scopeReady||eligibleCount===0} onChange={e=>void onUpdate({ai_failover_enabled:e.target.checked,ai_enabled:false})}/> 模型失败时切换到已授权的免费备用模型</label>
    <label className="ma-check"><input type="checkbox" checked={settings?.ai_slow_mode!==false} disabled={busy} onChange={e=>void onUpdate({ai_slow_mode:e.target.checked})}/> 容忍免费接口慢速响应，按最近实测耗时调整等待时间</label>
    <div className="ma-config-row"><CompactChoice label="每次模型请求最长等待" value={settings?.ai_max_wait_seconds??65} disabled={busy} options={[30,45,65,90].map(x=>({value:x,label:x+' 秒'}))} onChange={x=>void onUpdate({ai_max_wait_seconds:x})}/></div>
   </details>
   <details className="am-personal-section am-analysis-settings ma-library">
    <summary>分析指令与调用额度</summary>
-   <div className="ma-config-row"><CompactChoice label="分析每日请求额度" value={settings?.ai_daily_limit??20} disabled={busy||analyzing} onChange={v=>void onUpdate({ai_daily_limit:v})} options={[0,5,10,20,30,50].map(n=>({value:n,label:n+' 次'}))}/><button type="button" className="ma-primary" disabled={analyzing||busy||settings?.ai_daily_limit===0} onClick={()=>void analyzePending()}>{analyzing?'分析中…':'立即分析待处理邮件'}</button></div>
+   <div className="ma-config-row"><CompactChoice label="分析每日请求额度" value={settings?.ai_daily_limit??20} disabled={busy||analyzing} onChange={v=>void onUpdate({ai_daily_limit:v})} options={[0,5,10,20,30,50].map(n=>({value:n,label:n+' 次'}))}/><button type="button" className="ma-primary" disabled={analyzing||busy||!scopeReady||settings?.ai_daily_limit===0} onClick={()=>void analyzePending()}>{analyzing?'分析中…':'立即分析待处理邮件'}</button></div>
    <label className="am-choice-label">分析系统指令<textarea rows={5} maxLength={6000} value={prompt} onChange={e=>setPrompt(e.target.value)} /></label><div className="ma-detail-actions"><button type="button" className="ma-primary" disabled={!prompt.trim()||busy||prompt===settings?.ai_system_prompt} onClick={()=>void onUpdate({ai_system_prompt:prompt.trim()})}>保存分析指令</button><button type="button" className="ma-secondary" onClick={()=>setPrompt(DEFAULT_PROMPT)}>恢复默认文本</button></div>
    {paidWarning&&<label className="ma-check"><input type="checkbox" checked={!!settings?.ai_allow_paid} disabled={busy} onChange={e=>void onUpdate({ai_allow_paid:e.target.checked,ai_enabled:false})}/> 明确允许公共单一模型进行付费分析调用（不会自动开启后台）</label>}
    {settings?.last_ai_error&&<p className="am-account-error"><AlertCircle size={14}/>{settings.last_ai_error}</p>}

@@ -10,7 +10,7 @@ const acc={id:'box1',provider:'gmail',enabled:true,cloud_state:'ready',address:'
 const make=(id,subject)=>({id,subject,account_id:'box1',sender_name:'Fixture sender',sender_address:'fixture@example.invalid',received_at:'2026-12-29T10:00:00Z',category:'other',storage_tier:'text',snippet:'This is an academic message.',importance:0,user_labels:[]})
 const first=make('id-first','Ordinary'),foreign={...make('id-foreign','Foreign important'),importance:2},chinese={...make('id-chinese','Chinese important'),importance:2},cached={...make('id-cached','Cached important'),importance:2},unavailable={...make('id-unavailable','Unavailable important'),importance:2}
 const uncertain=make('uncertain','Uncertain dispatch'),retryable=make('retryable','Retryable dispatch')
-let list=[first,foreign,chinese,cached,unavailable,uncertain,retryable],realtime=null,bodyReads=[],manualRequests=[],autoRequests=[],completeAuto,manualReady=false,foreignCached=false
+let list=[first,foreign,chinese,cached,unavailable,uncertain,retryable],realtime=null,bodyReads=[],manualRequests=[],autoRequests=[],completeAuto,manualReady=false,foreignCached=false,genericOwner=false
 const hash='a'.repeat(64);const result={status:'translated',complete:true,translation:'Synthetic Translate result',source_hash:hash}
 const query=table=>{let selected='',columns='',head=false,single=false;const q=new Proxy({}, {get(_self,k){
  if(k==='then')return resolve=>{
@@ -24,7 +24,7 @@ globalThis.__mailClient={from:query,rpc:async()=>({data:[]}),channel:()=>({on(_e
 globalThis.fetch=async(url,init)=>{
  const body=JSON.parse(init.body)
  if(url==='https://fixture.invalid/functions/v1/mail-translate'){
-  if(body.action==='capabilities')return Response.json({body_format:'mail-visible-v2',sensitive_mail_gate:true,plain_recovery:true,translate_only:manualReady})
+  if(body.action==='capabilities')return Response.json({body_format:'mail-visible-v2',sensitive_mail_gate:true,dedicated_models:!genericOwner,personal_translate_only:!genericOwner,plain_recovery:!genericOwner,translate_only:!genericOwner&&manualReady})
   manualRequests.push(body)
   if(body.message_id==='uncertain'){
    if(body.action==='cached_plain')return Response.json({status:'needs_review',complete:false})
@@ -39,7 +39,7 @@ globalThis.fetch=async(url,init)=>{
  }
  assert.equal(url,'https://fixture.invalid/functions/v1/mail-auto-translate')
  autoRequests.push(body)
- if(body.action==='capabilities')return Response.json({schema:1,cache_lookup:true,auto_important:true,translate_only:true})
+ if(body.action==='capabilities')return Response.json({schema:1,cache_lookup:!genericOwner,auto_important:!genericOwner,dedicated_models:!genericOwner,personal_translate_only:!genericOwner,translate_only:!genericOwner})
  if(body.action==='cached_translation'){
   if(body.message_id==='id-cached'||body.message_id==='id-foreign'&&foreignCached)return Response.json({...result,status:'cached'})
   if(body.message_id==='id-unavailable')return Response.json({status:'unavailable',complete:false})
@@ -100,5 +100,9 @@ await act(async()=>button('重试翻译').click());assert.equal(manualRequests.l
 assert.equal(manualRequests.at(-1).action,'retry_plain');assert.equal(manualRequests.at(-1).chunk_index,0);assert.ok(button('继续翻译'))
 await act(async()=>button('继续翻译').click());assert.equal(manualRequests.length,6);assert.equal(manualRequests.at(-1).chunk_index,1);assert.equal(manualRequests.at(-1).action,undefined)
 assert.match(document.querySelector('.am-translation-col').textContent,/Manual Translate/)
-await act(async()=>root.unmount());dom.window.close()
+await act(async()=>root.unmount())
+genericOwner=true;const genericRoot=createRoot(document.querySelector('#root'));await act(async()=>genericRoot.render(React.createElement(mod.exports.default,{userId:'different-owner'})))
+await select('Foreign important');await wait();assert.equal(document.querySelector('.am-translation-col'),null)
+await act(async()=>button('对照').click());assert.equal(manualRequests.length,7);assert.match(document.querySelector('.am-translation-col').textContent,/Manual Translate/);assert.equal(autoRequests.filter(x=>x.action==='auto_important').length,1)
+await act(async()=>genericRoot.unmount());dom.window.close()
 console.log('Real React: single click, Translate-only gate, cached auto, Chinese skip, unavailable fail-closed, stale request isolation, cache-only ambiguous dispatch and explicit safe retry passed (synthetic only).')

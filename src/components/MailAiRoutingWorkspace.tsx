@@ -1,6 +1,6 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react'
 import {ArrowDown,ArrowUp,ChevronDown,Image,Mail,MessageSquare,ReceiptText,Search,Settings2,X} from 'lucide-react'
-import {AI_TASKS,taskPolicy,type AiTask,type AiTaskPolicy} from '../../supabase/functions/_shared/ai-task-policy.mjs'
+import {AI_TASKS,modelAllowedForTask,taskPolicy,type AiTask,type AiTaskPolicy} from '../../supabase/functions/_shared/ai-task-policy.mjs'
 import {appendBackup,candidateState,changePrimary,filterRoutes,reorderRoutes,routeState,sameRoutingValue,summarizeTask,taskKinds,taskLabels,type RouteOption} from './mailAiRouting'
 import './MailAiRoutingWorkspace.css'
 type Pref=Parameters<typeof taskPolicy>[0]
@@ -12,7 +12,7 @@ export function RoutePicker({task,options,mode,current,onSelect,onClose,disabled
  const [query,setQuery]=useState(''),[provider,setProvider]=useState(''),[filter,setFilter]=useState<'all'|'available'|'free'>('all')
  const id=useId(),search=useRef<HTMLInputElement>(null)
  useEffect(()=>{search.current?.focus()},[])
- const providers=useMemo(()=>[...new Set(options.map(r=>r.provider))].sort(),[options])
+ const providers=useMemo(()=>[...new Set(options.filter(r=>modelAllowedForTask(r.model,task,r.dedicatedModels===true)).map(r=>r.provider))].sort(),[options,task])
  const list=filterRoutes(options,task,mode,query,provider,filter,current)
  return <section className="ma-picker" role="region" aria-labelledby={id} onKeyDown={e=>{if(e.key==='Escape'&&!disabled){e.stopPropagation();onClose()}}}>
   <header><div><strong id={id}>{mode==='backup'?'添加免费备用':mode==='shared'?'选择公共单线模型':'指定此任务首选'}</strong></div><button type="button" aria-label="关闭模型选择" className="ma-icon" onClick={onClose} disabled={disabled}><X size={18}/></button></header>
@@ -56,13 +56,13 @@ export function MailAiRoutingWorkspace({pref,options,disabled,onUpdate,onReload,
  return <section className="am-personal-section ma-board" aria-labelledby={uid}>
   <header className="ma-board-head"><div><h4 id={uid}><Settings2 size={18}/> 按业务分配模型</h4></div></header>
   <div className="ma-task-list">
-   {AI_TASKS.map(task=>{const summary=summarizeTask(pref,task,options),{policy,effective,indexed,backupCount,unavailableCount}=summary,Icon=icons[task],isOpen=picker?.task===task
+   {AI_TASKS.map(task=>{const summary=summarizeTask(pref,task,options),{policy,effective,indexed,backupCount,unavailableCount}=summary,Icon=icons[task],isOpen=picker?.task===task,dedicatedTranslation=task==='mail_translation'&&options.some(r=>r.dedicatedModels===true)
    const currentPaid=policy.routes.length===1&&!!indexed[0]?.route&&!indexed[0].route!.free
    const paidAvailable=currentPaid&&candidateState(indexed[0].route!,task,'primary').kind==='conditional'
    const paidAction=paidAvailable&&(!policy.allowPaid||policy.fallback)
    return <article key={task} className={'ma-task '+(isOpen?'is-open':'')} data-task={task}>
     <div className="ma-task-row">
-     <div className="ma-task-identity"><span className="ma-task-icon"><Icon size={18}/></span><div><strong>{taskLabels[task]}</strong><small>{taskKinds[task]}</small></div></div>
+     <div className="ma-task-identity"><span className="ma-task-icon"><Icon size={18}/></span><div><strong>{taskLabels[task]}</strong><small>{dedicatedTranslation?'Translate 专线 · 仅免费':taskKinds[task]}</small></div></div>
      <div className="ma-task-current"><div><span className={'ma-mode '+(policy.inherit?'inherit':'custom')}>{policy.inherit?'继承公共':policy.routes.length?'独立配置':'已停用'}</span>{effective?<strong>{effective.route?.label||effective.id}</strong>:<strong className="ma-unready">{!policy.routes.length?'未配置模型':task==='ledger_vision'?'暂无可用视觉模型':'暂无可用模型'}</strong>}</div>
       <small>{effective?(effective.route?.model&&effective.route.model!==effective.route.label?effective.route.model+' · ':'')+effective.state.reason.replace('文本连通性已验证','文本已验证'):policy.routes.length?((indexed[0]?.route?.label?'已配 '+indexed[0].route.label+' · ':'')+indexed[0]?.state.reason):policy.inherit?'公共方案未启用':'本任务不会请求模型'}{effective&&effective.index>0?' · 跳过不可用前置':''}{unavailableCount>0&&effective?' · '+unavailableCount+' 项不可用':''}</small>
       {paidAction&&<div className="ma-inline-paid"><button type="button" className="ma-text-button" aria-label={taskLabels[task]+'允许此任务手动付费'} disabled={blocked} onClick={()=>void save(task,changePrimary(task,policy,indexed[0].route!,true))}>确认本任务付费单线</button><small>{policy.inherit?'仅为此任务建立独立配置 · ':''}价格未配置 · {task==='mail_analysis'?'手工分析需确认':'每次执行仍需确认'}</small></div>}
@@ -75,9 +75,9 @@ export function MailAiRoutingWorkspace({pref,options,disabled,onUpdate,onReload,
      <div className="ma-detail-heading"><strong>已配置顺序 · {policy.routes.length}/6</strong></div>
      {indexed.map(x=><div key={x.id} className="ma-candidate"><span className="ma-order">{x.index+1}</span><div><strong>{x.route?.label||'已移除的模型'}</strong><small>{x.route?.model||'保留的配置引用'} · {x.state.reason}</small></div>{!policy.inherit&&<div className="ma-reorder"><button type="button" className="ma-icon" aria-label={'上移 '+(x.route?.label||'已移除模型')} disabled={blocked||x.index===0} onClick={()=>void save(task,reorderRoutes(policy,x.index,-1))}><ArrowUp size={16}/></button><button type="button" className="ma-icon" aria-label={'下移 '+(x.route?.label||'已移除模型')} disabled={blocked||x.index===indexed.length-1} onClick={()=>void save(task,reorderRoutes(policy,x.index,1))}><ArrowDown size={16}/></button><button type="button" className="ma-icon" aria-label={'移除 '+(x.route?.label||'已移除模型')} disabled={blocked} onClick={()=>void save(task,{routes:policy.routes.filter(id=>id!==x.id),allowPaid:false})}><X size={16}/></button></div>}</div>)}
      <div className="ma-detail-actions">
-      {policy.inherit&&<button type="button" className="ma-secondary" disabled={blocked} onClick={()=>void save(task,{routes:[...policy.routes],allowPaid:false})}>复制公共顺序为独立</button>}
-      {!policy.inherit&&<button type="button" className="ma-secondary" disabled={blocked||policy.routes.length>=6||currentPaid} onClick={e=>openPicker(task,'backup',e.currentTarget)}>＋ 免费备用</button>}
-      {!policy.inherit&&<button type="button" className="ma-secondary" disabled={blocked} onClick={()=>void save(task,null)}>恢复继承</button>}
+      {policy.inherit&&!dedicatedTranslation&&<button type="button" className="ma-secondary" disabled={blocked} onClick={()=>void save(task,{routes:[...policy.routes],allowPaid:false})}>复制公共顺序为独立</button>}
+      {!policy.inherit&&!dedicatedTranslation&&<button type="button" className="ma-secondary" disabled={blocked||policy.routes.length>=6||currentPaid} onClick={e=>openPicker(task,'backup',e.currentTarget)}>＋ 免费备用</button>}
+      {!policy.inherit&&!dedicatedTranslation&&<button type="button" className="ma-secondary" disabled={blocked} onClick={()=>void save(task,null)}>恢复继承</button>}
       {(policy.inherit||policy.routes.length>0)&&<button type="button" className="ma-text-button" disabled={blocked} onClick={()=>void save(task,{routes:[],allowPaid:false})}>停用此任务</button>}
      </div>
      {(policy.allowPaid||paidAvailable)&&!policy.inherit&&task!=='mail_translation'&&<label className="ma-check"><input type="checkbox" checked={policy.allowPaid} disabled={blocked||(!policy.allowPaid&&(!paidAvailable||policy.fallback))} onChange={e=>void save(task,{routes:[...policy.routes],allowPaid:e.target.checked})}/> 明确允许此任务使用付费单线（{task==='mail_analysis'?'手工分析仍需确认，后台保持关闭':'每次执行仍需确认'}）</label>}
