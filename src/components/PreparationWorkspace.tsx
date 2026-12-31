@@ -91,7 +91,7 @@ export default function PreparationWorkspace({
 
   useEffect(() => {
     setLuminousXActionSlot(uiMode === 'luminous-x' ? document.getElementById('lx-preparation-actions-slot') : null)
-  }, [uiMode])
+  }, [uiMode, primarySection])
 
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1421px)')
@@ -290,7 +290,7 @@ export default function PreparationWorkspace({
     </div>
   </div>
 
-  const portalCommandBar = uiMode === 'luminous-x' && canPortalActions && luminousXActionSlot
+  const portalCommandBar = uiMode === 'luminous-x' && canPortalActions && luminousXActionSlot?.isConnected ? luminousXActionSlot : null
   const commandBar = <div className={`prep-command-bar${portalCommandBar ? ' prep-command-bar-portal' : ''}`} aria-label="投稿准备页面工具">
     {!portalCommandBar && <h1>投稿准备</h1>}
     <PreparationNavigation section={primarySection} draftCount={normalized.drafts.length} journalCount={normalized.journals.length} onChange={next => setSection(next)} />
